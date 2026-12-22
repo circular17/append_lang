@@ -13,6 +13,10 @@ namespace Append.AST
                 new UnaryIntrinsic("int", TypeId.Float, v => Value.FromInt(FloatToInt(v.Data.Float)), TypeId.Int),
                 new UnaryIntrinsic("float", TypeId.Int, v => Value.FromFloat(v.Data.Int), TypeId.Float),
 
+                new UnaryIntrinsic("string", TypeId.Bool, ToText, TypeId.String),
+                new UnaryIntrinsic("string", TypeId.Int, ToText, TypeId.String),
+                new UnaryIntrinsic("string", TypeId.Float, ToText, TypeId.String),
+
                 new UnaryIntrinsic("print", TypeId.Bool, Print, TypeId.Void),
                 new UnaryIntrinsic("print", TypeId.Int, Print, TypeId.Void),
                 new UnaryIntrinsic("print", TypeId.Float, Print, TypeId.Void),
@@ -33,6 +37,8 @@ namespace Append.AST
             else
                 return (long)value;
         }
+
+        private static Value ToText(Value value) => Value.FromString(value.ToString());
 
         private static Value Print(Value value)
         {

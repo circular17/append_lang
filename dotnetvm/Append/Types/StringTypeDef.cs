@@ -37,6 +37,12 @@
         /// String literal with its quotes
         /// </summary>
         public static string Escape(string text)
-            => $"\"{text.Replace("\"", "\"\"").Replace("{", "{{").Replace("}", "}}")}\"";
+            => $"\"{EscapeText(text)}\"";
+
+        /// <summary>
+        /// Text as it is written inside the quotes of a literal
+        /// </summary>
+        public static string EscapeText(string text)
+            => text.Replace("\"", "\"\"").Replace("{", "{{").Replace("}", "}}");
     }
 }

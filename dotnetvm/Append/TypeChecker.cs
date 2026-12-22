@@ -50,6 +50,17 @@ namespace Append
                     node.Type = constant.Value.TypeId;
                     break;
 
+                case ASTInterpolation:
+                    node.Type = TypeId.String;
+                    for (int i = 0; i < node.SubNodeCount; i++)
+                    {
+                        var type = CheckSubNode(node, i, scope, context, used: true, tail: false);
+                        if (type is TypeId.None or TypeId.Void)
+                            throw new CompileException("There is no value to write in the string.",
+                                PositionOf(node.GetSubNode(i), node));
+                    }
+                    break;
+
                 case ASTReadVar read:
                     read.Variable = FindVariable(read.VarName, node, scope);
                     read.ParentHops = context.Container.Depth - read.Variable.Container.Depth;

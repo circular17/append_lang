@@ -5,10 +5,10 @@
         private static bool IsWhitespace(char c)
             => c == ' ' || c == '\t';
 
-        public static List<Token> Tokenize(string input)
+        public static List<Token> Tokenize(string input, int start = 0)
         {
             var tokens = new List<Token>();
-            int pos = 0;
+            int pos = start;
             while (pos < input.Length)
             {
                 while (pos < input.Length && IsWhitespace(input[pos]))
@@ -94,10 +94,44 @@
                     pos++;
                     if (pos == input.Length || input[pos] != '"')
                         return new Token(TokenKind.String, startPos, pos - startPos, input);
+                    pos++;
                 }
-                pos++;
+                else if (input[pos] == '{')
+                {
+                    if (pos + 1 < input.Length && input[pos + 1] == '{')
+                        pos += 2;
+                    else if (!SkipStringValue(input, ref pos))
+                        break;
+                }
+                else
+                    pos++;
             }
             throw new ParsingException("Unterminated string.", startPos);
+        }
+
+        /// <summary>
+        /// Skips a value inside a string, from its opening brace to after the closing one.
+        /// It can itself contain strings and blocks.
+        /// </summary>
+        /// <returns>False if it is not closed</returns>
+        internal static bool SkipStringValue(string input, ref int pos)
+        {
+            int depth = 0;
+            while (pos < input.Length)
+            {
+                var c = input[pos];
+                if (c == '"')
+                {
+                    StringToken(input, ref pos);
+                    continue;
+                }
+                pos++;
+                if (c == '{')
+                    depth++;
+                else if (c == '}' && --depth == 0)
+                    return true;
+            }
+            return false;
         }
 
         private static bool IsLineEndingChar(char c)

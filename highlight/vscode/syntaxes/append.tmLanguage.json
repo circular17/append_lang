@@ -44,6 +44,12 @@
 				{
 					"name": "constant.character.escape.append",
 					"match": "{{|}}|\"\""
+				},
+				{
+					"name": "meta.embedded.append",
+					"begin": "{",
+					"end": "}",
+					"patterns": [{ "include": "$self" }]
 				}
 			]
 		},

@@ -13,10 +13,21 @@ A program is a sequence of instructions, one per line. Comments are `// ...` and
 | `int` | `42`, `-3` | 64 bits, wraps around on overflow |
 | `float` | `1.5`, `4.0`, `1e3` | 64 bits |
 | `bool` | `yes`, `no` | |
-| `string` | `"hello"` | `""` for a quote, `{{` and `}}` for braces |
+| `string` | `"hello"` | see [Strings](#strings) |
 | `void` | `()` | absence of value |
 
-There is no implicit conversion. `2 float` and `2.9 int` (which truncates) convert explicitly.
+There is no implicit conversion. `2 float`, `2.9 int` (which truncates) and `2 string` convert explicitly.
+
+## Strings
+
+```
+"n = {n}, double = {n * 2}"      // values in braces are converted to text
+"a" ++ "b"                       // joins strings
+s ++= "c"
+"say ""hi"" {{x}}"               // double a quote or a brace to have it as is
+```
+
+Any expression giving an `int`, `float`, `bool` or `string` can be in braces, including one with strings. `++` only takes strings.
 
 ## Variables
 
@@ -25,7 +36,7 @@ var a: int         // default value: 0, 0.0, no or ""
 var b: int = 5
 var c = 5          // the type is inferred
 a := 1
-a += 2             // also -= *= /= %=
+a += 2             // also -= *= /= %= ++=
 ```
 
 `=` defines a variable or compares, `:=` changes a variable. A variable is visible from its definition to the end of its block. An inner block can define another variable with the same name.
@@ -51,7 +62,7 @@ func () 'answer' => 42
 - The return type can be written after the parameters: `func a: int 'inc' -> int => a + 1`. It is **required if the function is called before the end of its definition**, in particular if it is recursive.
 - With a declared return type, a function can be called anywhere in its block. Otherwise, only after its definition.
 - Several functions can have the same name with different parameter types.
-- The operators `* / % + - < <= = != >= >` can be defined for other types: `func a: int '+' b: float => a float + b`.
+- The operators `* / % + - ++ < <= = != >= >` can be defined for other types: `func a: int '+' b: float => a float + b`.
 - A nested function has access to the variables of the enclosing functions.
 - A function calling itself as its last action does not use more memory.
 
@@ -75,10 +86,11 @@ From the strongest to the weakest:
 3. function calls: `a f b; c`
 4. `* / %`
 5. `+ -`
-6. `< <= = != >= >`
-7. pipe: `a \ f b`
-8. `condition ? a else b`
-9. `:= += -= *= /= %=`
+6. `++`
+7. `< <= = != >= >`
+8. pipe: `a \ f b`
+9. `condition ? a else b`
+10. `:= += -= *= /= %= ++=`
 
 So `6 factorial * 2` is `(6 factorial) * 2`. Operators of the same level group to the left.
 
@@ -108,8 +120,7 @@ Syntax, name and type errors are reported with line and column before running an
 
 ## Not available yet
 
-- logical operators `& or xor not`, exponentiation `^`, concatenation `++`, comparison of strings and booleans
-- values inside strings: `"total: {n}"`
+- logical operators `& or xor not`, exponentiation `^`, comparison of strings and booleans
 - tags and pattern matching: `| #ok @x -> ...`
 - lists, records, lambdas, generic functions
 - traits, effects, `async`, enumerators

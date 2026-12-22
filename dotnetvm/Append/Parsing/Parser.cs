@@ -1,6 +1,7 @@
 ﻿using Append.AST;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
+using System.Text;
 
 namespace Append.Parsing
 {
@@ -13,13 +14,15 @@ namespace Append.Parsing
         public List<Token> Tokens { get; private set; } = [];
         private int _index;
 
-        public ASTMain Parse()
+        public ASTMain Parse() => ParseFrom(0, ParseProgram);
+
+        private T ParseFrom<T>(int start, Func<T> parse)
         {
             _index = 0;
-            Tokens = [.. Tokenizer.Tokenize(Text).Where(t => t.Kind != TokenKind.Comment)];
+            Tokens = [.. Tokenizer.Tokenize(Text, start).Where(t => t.Kind != TokenKind.Comment)];
             try
             {
-                return ParseProgram();
+                return parse();
             }
             catch (ParsingException e) when (e.Position < 0)
             {
@@ -444,12 +447,18 @@ namespace Append.Parsing
         /// Operators that can be used in expressions and overloaded with functions
         /// </summary>
         private static readonly string[] _definableOperators = 
-            [.. (Operations.Multiplication + " " + Operations.Addition + " " + Operations.Comparison).Split(' ')];
+            [.. (Operations.Multiplication + " " + Operations.Addition + " " + Operations.Concat + " " + Operations.Comparison).Split(' ')];
 
         private readonly string[] _comparisonOperators = Operations.Comparison.Split(' ');
         private bool TryComparison([NotNullWhen(true)] out ASTNode? expr)
         {
-            return TryBinaryOperator(out expr, _comparisonOperators, TryAddition);
+            return TryBinaryOperator(out expr, _comparisonOperators, TryConcat);
+        }
+
+        private readonly string[] _concatOperators = Operations.Concat.Split(' ');
+        private bool TryConcat([NotNullWhen(true)] out ASTNode? expr)
+        {
+            return TryBinaryOperator(out expr, _concatOperators, TryAddition);
         }
 
         private readonly string[] _additionOperators = Operations.Addition.Split(' ');
@@ -571,8 +580,11 @@ namespace Append.Parsing
             }
             else if (TryToken(TokenKind.Number, out string numberStr))
                 expr = NumberConstant(numberStr, position);
-            else if (TryToken(TokenKind.String, out string literal))
-                expr = new ASTConst(Value.FromString(ParseString(literal, position)));
+            else if (IsToken(TokenKind.String))
+            {
+                expr = ParseString(Tokens[_index]);
+                _index++;
+            }
             else if (TryToken(TokenKind.Identifier, out string varName))
                 expr = new ASTReadVar(varName);
             else if (TryKeyword("yes"))
@@ -590,19 +602,60 @@ namespace Append.Parsing
             return true;
         }
 
-        private static string ParseString(string literal, int position)
+        /// <summary>
+        /// Parses a string literal, which can contain values in braces
+        /// </summary>
+        private ASTNode ParseString(Token literal)
         {
-            for (int i = 1; i < literal.Length - 1; i++)
+            List<string> texts = [];
+            List<ASTNode> values = [];
+            var text = new StringBuilder();
+            var pos = literal.Start + 1;
+            var end = literal.Start + literal.Length - 1;
+            while (pos < end)
             {
-                if (literal[i] == '{' || literal[i] == '}')
+                var c = Text[pos];
+                if (c is '"' or '{' or '}' && Text[pos + 1] == c)
                 {
-                    if (literal[i + 1] != literal[i])
-                        throw new ParsingException("Values inside strings are not supported yet, " +
-                            "write {{ and }} for braces.", position + i);
-                    i++;
+                    text.Append(c); // doubled character
+                    pos += 2;
+                }
+                else if (c == '{')
+                {
+                    var start = pos + 1;
+                    Tokenizer.SkipStringValue(Text, ref pos);
+                    texts.Add(text.ToString());
+                    text.Clear();
+                    values.Add(ParseStringValue(start, pos - 1));
+                }
+                else if (c == '}')
+                    throw new ParsingException("Unexpected }, write }} to have a brace in a string.", pos);
+                else
+                {
+                    text.Append(c);
+                    pos++;
                 }
             }
-            return Types.StringTypeDef.Unescape(literal);
+            if (values.Count == 0)
+                return new ASTConst(Value.FromString(text.ToString()));
+            texts.Add(text.ToString());
+            return new ASTInterpolation([.. texts], [.. values]);
+        }
+
+        private ASTNode ParseStringValue(int start, int end)
+        {
+            // keep the beginning of the program so that positions are the same
+            var parser = new Parser(Text[..end]);
+            return parser.ParseFrom(start, () =>
+            {
+                parser.SkipEOL();
+                if (!parser.TryExpression(out var value))
+                    throw new ExpressionExpectedException();
+                parser.SkipEOL();
+                if (!parser.Finished)
+                    throw parser.UnexpectedToken();
+                return value;
+            });
         }
     }
 }

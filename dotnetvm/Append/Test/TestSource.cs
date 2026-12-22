@@ -14,6 +14,7 @@ namespace Append.Test
         {
             TestExpressions();
             TestInstructions();
+            TestStrings();
             TestFunctions();
             TestNestedFunctions();
             TestFormatting();
@@ -87,6 +88,25 @@ namespace Append.Test
             Prints("\"hello\" print\n1 print\n4.0 print\nyes print", "hello\n1\n4.0\nyes\n");
         }
 
+        private void TestStrings()
+        {
+            Gives("\"a\" ++ \"b\" ++ \"c\"", "\"abc\"");
+            Gives("\"a\" ++ (1 + 2) string", "\"a3\"");
+            Gives("1.0 string ++ yes string", "\"1.0yes\"");
+            Gives("var s = \"a\"\ns ++= \"b\"\ns ++= s\ns", "\"abab\"");
+            Gives("var s: string\ns ++ \"b\"", "\"b\"");
+            Gives("var n = 5\n\"n = {n}\"", "\"n = 5\"");
+            Gives("\"{1}{2.0} {no}{\"x\"}\"", "\"12.0 nox\"");
+            Gives("\"{ 1 + 2 * 3 }, {1 < 2 ? \"a\" else \"b\"}\"", "\"7, a\"");
+            Gives("\"{{{1}}} \"\"{2}\"\"\"", "\"{{1}} \"\"2\"\"\"");
+            // strings and blocks inside values
+            Gives("\"a{\"b{\"c\" ++ \"}}\"}\"}d\"", "\"abc}}d\"");
+            Gives("\"{yes ? { 1 } else { 2 }}\"", "\"1\"");
+            Gives("func a: int 'f' b: string => \"{a}{b}\"\n\"<{1 f \"x\"}>\"", "\"<1x>\"");
+            Gives("func a: int 'f' {\n \"x{a > 5 ? return \"big\" else a}\"\n}\n6 f ++ 1 f", "\"bigx1\"");
+            Prints("var n = 2\n\"{n} * 2 = {n * 2}\" print", "2 * 2 = 4\n");
+        }
+
         private void TestFunctions()
         {
             Gives("func a: int 'inc' => a + 1\n6 inc", "7");
@@ -144,6 +164,7 @@ namespace Append.Test
             IsFormatted("func n: int 'f' -> int {\n  var a = 1\n  n > 2 ? {\n    a := 2\n    n := 3\n  }\n  loop {\n    break\n  }\n  a\n}\n2 f");
             IsFormatted("func a: int 'f' b: int => a - b\n-1 f (-2)\n(1 f 2) f (3 f 4)\n1 - (2 - 3)");
             IsFormatted("4.0 + 1.0\n\"a\"\"b{{\" print\nno");
+            IsFormatted("var n = 1\n\"a {n + 1} {{b}} \"\"{\"c\"}\" ++ \"d\"");
             IsFormatted("func () 'f' {\n  return\n}\n() f");
         }
 
@@ -155,7 +176,17 @@ namespace Append.Test
             Fails("{ 1", null);
             Fails("\"abc", "line 1, column 1: Unterminated string.");
             Fails("1\n/* abc", "line 2, column 1: Unterminated comment.");
-            Fails("\"a {b}\"", "line 1, column 4: Values inside strings are not supported yet, write {{ and }} for braces.");
+            Fails("1\n\"a {b}\"", "line 2, column 5: There is no variable 'b' here.");
+            Fails("\"a {1 +}\"", "line 1, column 8: Right operand expected.");
+            Fails("\"a {1 2}\"", "line 1, column 7: Unexpected token '2'");
+            Fails("\"a {}\"", "line 1, column 5: Expression expected.");
+            Fails("\"a } b\"", "line 1, column 4: Unexpected }, write }} to have a brace in a string.");
+            Fails("\"a {1\"", "line 1, column 6: Unterminated string.");
+            Fails("\"a {1", "line 1, column 1: Unterminated string.");
+            Fails("\"a {1 print}\"", "line 1, column 7: There is no value to write in the string.");
+            Fails("\"a\" ++ 1", "line 1, column 5: There is no function '++' for (string, int). It exists for (string, string).");
+            Fails("\"a\" ++ 1 + 2 string", "line 1, column 10: There is no function '+' for (int, string). "
+                + "It exists for (int, int) or (float, float).");
             Fails("9223372036854775808", "line 1, column 1: Number out of range: 9223372036854775808");
             Fails("func a 'f' => a", "line 1, column 8: Missing type.");
             Fails("func a: int '^' b: int => a", null);
