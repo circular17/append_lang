@@ -1,76 +1,43 @@
-﻿using Append.AST.Exceptions;
-using Append.Parsing;
-using Append.Types;
+﻿using Append.Parsing;
 
 namespace Append.AST
 {
-    public class ASTResolvedTailCall : ASTNode
+    /// <summary>
+    /// Call of a function by itself as its last action, reusing its frame
+    /// </summary>
+    public class ASTResolvedTailCall(ASTFunction Function, ASTNode[] Parameters) : ASTNode
     {
-        private readonly ASTFunction _function;
-        public ASTFunction Function => _function;
-        private readonly ASTNode[] _parameters;
+        public ASTFunction Function { get; } = Function;
 
-        public ASTResolvedTailCall(ASTFunction Function, ASTNode[] Parameters)
-        {
-            _function = Function;
-            _parameters = Parameters;
-            if (Parameters.Length != Function.ParameterCount)
-                throw new ArgumentException("Parameter count do not match function declaration");
-        }
-
-        internal override TypeId KnownType => _function.KnownType;
-
-        internal override int SubNodeCount => _parameters.Length;
+        internal override int SubNodeCount => Parameters.Length;
         internal override ASTNode GetSubNode(int index)
         {
-            if (index < _parameters.Length)
-                return _parameters[index];
-            else
-                throw new ArgumentOutOfRangeException(nameof(index));
+            return Parameters[index];
         }
         internal override void SetSubNode(int index, ASTNode node)
         {
-            if (index < _parameters.Length)
-                _parameters[index] = node;
-            else
-                throw new ArgumentOutOfRangeException(nameof(index));
+            Parameters[index] = node;
         }
 
         internal override (ASTSignal, ASTNode?) Step(VMThread context, ref int step)
         {
-            if (step < _parameters.Length)
+            if (step > 0)
+                context.PushValue(); // push previous parameter
+
+            if (step < Parameters.Length)
             {
-                if (step > 0)
-                    context.PushValue(); // push previous parameter
-                var nextNode = _parameters[step];
+                var nextNode = Parameters[step];
                 step++;
                 return (ASTSignal.Enter, nextNode);
             }
-            else 
-            {
 #if DEBUG
-                if (step > _parameters.Length)
-                    throw new Exceptions.InvalidStepException();
+            if (step > Parameters.Length)
+                throw new Exceptions.InvalidStepException();
 #endif
-                context.PushValue(); // push last parameter
-                return (ASTSignal.TailCall, _function);
-            }
+            return (ASTSignal.TailCall, Function);
         }
 
         internal override string ToString(int surroundingPriority)
-        {
-            var myPriority = Operations.Priorty(_function.Name);
-            string span;
-            if (_parameters.Length == 0)
-                span = $"() {_function.Name}";
-            else if (_parameters.Length == 1)
-                span = $"{_parameters[0].ToString(myPriority)} {_function.Name}";
-            else
-                span = $"{_parameters[0].ToString(myPriority)} {_function.Name} " 
-                    + string.Join("; ", _parameters.Skip(1).Select(p => p.ToString(myPriority)));
-
-            return Operations.Brackets(
-                span, myPriority, surroundingPriority);
-        }
+            => Operations.CallToString(Function.Name, Parameters, surroundingPriority);
     }
 }

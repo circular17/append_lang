@@ -1,6 +1,6 @@
 ﻿namespace Append.Parsing
 {
-    internal class LeftSideCannotBeAssignedException() : Exception("Left side cannot be assigned.")
+    internal class LeftSideCannotBeAssignedException() : ParsingException("Left side cannot be assigned.")
     {
     }
 }

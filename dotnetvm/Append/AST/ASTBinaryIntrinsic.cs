@@ -4,7 +4,6 @@ namespace Append.AST
 {
     public class ASTBinaryIntrinsic(ASTNode LeftNode, ASTNode RightNode, BinaryIntrinsic Operation) : ASTNode
     {
-        internal override Types.TypeId KnownType => Operation.ResultType;
         public BinaryIntrinsic Operation { get; } = Operation;
 
         internal override int SubNodeCount => 2;
@@ -66,11 +65,6 @@ namespace Append.AST
         }
 
         internal override string ToString(int surroundingPriority)
-        {
-            var myPriority = Operations.Priorty(Operation.Name);
-            return Operations.Brackets(
-                $"{LeftNode.ToString(myPriority)} {Operation.Name} {RightNode.ToString(myPriority)}",
-                myPriority, surroundingPriority);
-        }
+            => Operations.CallToString(Operation.Name, [LeftNode, RightNode], surroundingPriority);
     }
 }

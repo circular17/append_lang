@@ -1,6 +1,6 @@
 ﻿namespace Append.Parsing
 {
-    internal class UnknownTypeException() : Exception("Unkown type.")
+    internal class UnknownTypeException() : ParsingException("Unkown type.")
     {
     }
 }

@@ -1,14 +1,18 @@
-﻿using Append.Memory;
-using Append.Types;
+﻿using Append.Types;
 using System.Globalization;
 using System.Runtime.InteropServices;
 
 namespace Append
 {
-    public struct Value(TypeId typeId, Data64 data)
+    public struct Value(TypeId typeId, Data64 data, object? obj = null)
     {
         public readonly TypeId TypeId = typeId;
         public Data64 Data = data;
+
+        /// <summary>
+        /// Content of a reference type, managed by the .NET garbage collector
+        /// </summary>
+        public readonly object? Object = obj;
 
         public static Value Void => new(TypeId.Void, new Data64());
 
@@ -21,11 +25,14 @@ namespace Append
         public static Value FromFloat(double value)
             => new(TypeId.Float, new Data64 { Float = value });
 
-        public static Value FromHandle(Handle Handle, TypeId Type)
-            => new(Type, new Data64 { Handle = Handle });
+        public static Value FromString(string value)
+            => FromObject(value, TypeId.String);
+
+        public static Value FromObject(object obj, TypeId Type)
+            => new(Type, new Data64(), obj);
 
         public static Value DefaultFor(TypeId Type)
-            => new(Type, new Data64 { Int = 0 });
+            => Type == TypeId.String ? FromString("") : new(Type, new Data64());
 
         public readonly bool IsReference => TypeManager.IsRefType(TypeId);
 
@@ -36,7 +43,8 @@ namespace Append
                 TypeId.Void => VoidTypeDef.VoidLitteral,
                 TypeId.Bool => BoolTypeDef.BoolLitterals[Data.Bool ? 1 : 0],
                 TypeId.Int => Data.Int.ToString(CultureInfo.InvariantCulture),
-                TypeId.Float => Data.Float.ToString(CultureInfo.InvariantCulture),
+                TypeId.Float => FloatTypeDef.Format(Data.Float),
+                TypeId.String => (string)Object!,
                 _ => IsReference ? "<ref>" : "<const>",
             };
         }
@@ -48,6 +56,5 @@ namespace Append
         [FieldOffset(0)] public bool Bool;
         [FieldOffset(0)] public long Int;
         [FieldOffset(0)] public double Float;
-        [FieldOffset(0)] public Handle Handle;
     }
 }

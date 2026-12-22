@@ -1,0 +1,22 @@
+// Values can be written inside strings
+func n: int 'factorial' -> int
+  => n <= 1 ? 1 else (n - 1) factorial * n
+
+var i = 1
+i <= 5 loop {
+  "{i}! = {i factorial}" print
+  i += 1
+}
+
+// "++" joins strings
+func text: string 'times' count: int {
+  var result = ""
+  count > 0 loop {
+    result ++= text
+    count -= 1
+  }
+  result
+}
+
+func value: int 'bar' => "[" ++ "#" times value ++ "]"
+"{3 bar} {5 bar}" print

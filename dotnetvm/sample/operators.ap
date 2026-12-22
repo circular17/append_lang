@@ -1,0 +1,11 @@
+// Operators are functions: they can be defined for other types
+func a: int '+' b: float => a float + b
+func a: float '+' b: int => a + b float
+
+1 + 2.5 \ print
+2.5 + 1 \ print
+
+func a: float 'average' b: float => (a + b) / 2.0
+
+// The pipe applies a function to everything before it
+1.0 average 4.0 \ int \ print

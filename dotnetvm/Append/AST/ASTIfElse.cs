@@ -8,33 +8,7 @@ namespace Append.AST
         public ASTNode YesBody { get; set; } = YesBody;
         public ASTNode NoBody { get; set; } = NoBody;
 
-        internal override TypeId KnownType
-        {
-            get
-            {
-                var yesType = YesBody.KnownType;
-                var noType = YesBody.KnownType;
-                if (yesType != noType)
-                {
-                    if (yesType == TypeId.None)
-                        return noType;
-                    else
-                        return yesType;
-                }
-                else
-                    return yesType;
-            }
-        }
 
-        internal override TypeId ReturnType {
-            get
-            {
-                var yesType = YesBody.ReturnType;
-                if (yesType != TypeId.None)
-                    return yesType;
-                return NoBody.ReturnType;
-            }
-        }
 
         internal override int SubNodeCount => 3;
         internal override ASTNode GetSubNode(int index)

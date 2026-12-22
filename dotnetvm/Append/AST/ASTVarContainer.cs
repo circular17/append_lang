@@ -2,10 +2,36 @@
 
 namespace Append.AST
 {
+    /// <summary>
+    /// Node having its own frame, where parameters come first, followed by local variables
+    /// </summary>
     public abstract class ASTVarContainer : ASTNode
     {
-        public Scope? Scope { get; set; }
+        private readonly List<Variable> _variables = [];
 
-        public abstract Variable AddLocalVariable(string name, string typeName);
+        /// <summary>
+        /// Nesting level: 0 for the main program, 1 for its functions, etc.
+        /// </summary>
+        public int Depth { get; internal set; }
+
+        public int ParameterCount { get; private set; }
+
+        public IReadOnlyList<Variable> Variables => _variables;
+
+        protected void AddParameter(string name, string typeName)
+        {
+            AddLocalVariable(name, typeName, TypeId.None);
+            ParameterCount++;
+        }
+
+        /// <summary>
+        /// Adds a variable. Different blocks may each have a variable with the same name.
+        /// </summary>
+        internal Variable AddLocalVariable(string name, string typeName, TypeId typeId)
+        {
+            var variable = new Variable(name, typeName, this, _variables.Count) { TypeId = typeId };
+            _variables.Add(variable);
+            return variable;
+        }
     }
 }

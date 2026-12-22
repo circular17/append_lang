@@ -1,6 +1,6 @@
 ﻿namespace Append.Parsing
 {
-    internal class MissingTypeException() : Exception("Missiong type.")
+    internal class MissingTypeException() : ParsingException("Missing type.")
     {
     }
 }

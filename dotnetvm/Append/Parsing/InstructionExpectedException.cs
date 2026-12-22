@@ -1,6 +1,6 @@
 ﻿namespace Append.Parsing
 {
-    internal class InstructionExpectedException() : Exception("Instruction expected.")
+    internal class InstructionExpectedException() : ParsingException("Instruction expected.")
     {
     }
 }

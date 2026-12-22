@@ -1,6 +1,6 @@
 ﻿namespace Append.Parsing
 {
-    internal class FunctionNameExpected() : Exception("Function name between single quotes expected.")
+    internal class FunctionNameExpected() : ParsingException("Function name between single quotes expected.")
     {
     }
 }

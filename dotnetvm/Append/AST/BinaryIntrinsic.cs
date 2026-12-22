@@ -31,6 +31,10 @@ namespace Append.AST
                 new BinaryIntrinsic("=", TypeId.Float, TypeId.Float, (l, r) => Value.FromBool(l.Data.Float == r.Data.Float), TypeId.Bool),
                 new BinaryIntrinsic("!=", TypeId.Float, TypeId.Float, (l, r) => Value.FromBool(l.Data.Float != r.Data.Float), TypeId.Bool),
                 new BinaryIntrinsic(">=", TypeId.Float, TypeId.Float, (l, r) => Value.FromBool(l.Data.Float >= r.Data.Float), TypeId.Bool),
-                new BinaryIntrinsic(">", TypeId.Float, TypeId.Float, (l, r) => Value.FromBool(l.Data.Float > r.Data.Float), TypeId.Bool),            ];
+                new BinaryIntrinsic(">", TypeId.Float, TypeId.Float, (l, r) => Value.FromBool(l.Data.Float > r.Data.Float), TypeId.Bool),
+
+                new BinaryIntrinsic("++", TypeId.String, TypeId.String, 
+                    (l, r) => Value.FromString(StringTypeDef.GetValue(l) + StringTypeDef.GetValue(r)), TypeId.String),
+            ];
     }
 }

@@ -7,14 +7,17 @@ namespace Append.AST
     {
         public string VarName { get; } = VarName;
         public Variable? Variable { get; set; }
+        /// <summary>
+        /// Number of levels to go up to find the function having the variable
+        /// </summary>
+        internal int ParentHops { get; set; }
 
-        internal override TypeId KnownType => Variable?.TypeId ?? TypeId.None;
 
         internal override (ASTSignal, ASTNode?) Step(VMThread context, ref int step)
         {
             if (Variable == null)
                 throw new UnresolvedVariableException();
-            context.Value = context.PeekFrame(Variable.StackIndex);
+            context.Value = context.ReadVariable(Variable, ParentHops);
             return (ASTSignal.Done, null);
         }
 

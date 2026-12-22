@@ -6,8 +6,11 @@ namespace Append.AST
     {
         public string VarName { get; } = VarName;
         public Variable? Variable { get; set; }
+        /// <summary>
+        /// Number of levels to go up to find the function having the variable
+        /// </summary>
+        internal int ParentHops { get; set; }
 
-        internal override TypeId KnownType => TypeId.None;
 
         internal override int SubNodeCount => 1;
         internal override ASTNode GetSubNode(int index)
@@ -35,10 +38,11 @@ namespace Append.AST
 
                 default:
 #if DEBUG
-                    if (context.PeekFrame(Variable.StackIndex).TypeId != context.Value.TypeId)
+                    if (Variable.TypeId != context.Value.TypeId)
                         throw new Exceptions.InvalidValueTypeException();
 #endif
-                    context.PokeFrame(Variable.StackIndex, context.Value);
+                    context.WriteVariable(Variable, ParentHops, context.Value);
+                    context.Value = Value.Void;
                     return (ASTSignal.Done, null);
             }
         }

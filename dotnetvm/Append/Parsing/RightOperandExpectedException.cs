@@ -1,6 +1,6 @@
 ﻿namespace Append.Parsing
 {
-    internal class RightOperandExpectedException() : Exception("Right operand expected.")
+    internal class RightOperandExpectedException() : ParsingException("Right operand expected.")
     {
     }
 }

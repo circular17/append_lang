@@ -1,22 +1,7 @@
-﻿
-namespace Append.AST
+﻿namespace Append.AST
 {
     public class ASTBlock(ASTNode[] Instructions) : ASTNode
     {
-        internal override Types.TypeId KnownType => Instructions[^1].KnownType;
-        internal override Types.TypeId ReturnType {
-            get
-            {
-                foreach (ASTNode node in Instructions)
-                {
-                    var curType = node.ReturnType;
-                    if (curType != Types.TypeId.None)
-                        return curType;
-                }
-                return Types.TypeId.None;
-            }
-        }
-
         public ASTNode[] Instructions { get; } = Instructions;
 
         internal override int SubNodeCount => Instructions.Length;
@@ -35,10 +20,7 @@ namespace Append.AST
             {
                 var nextNode = Instructions[step];
                 step++;
-                if (nextNode is ASTFunction)
-                    return (ASTSignal.Continue, null);
-                else
-                    return (ASTSignal.Enter, nextNode);
+                return EnterInstruction(context, nextNode);
             }
             else
             {
@@ -46,11 +28,33 @@ namespace Append.AST
                 if (step > Instructions.Length)
                     throw new Exceptions.InvalidStepException();
 #endif
+                if (Instructions.Length == 0)
+                    context.Value = Value.Void;
                 return (ASTSignal.Done, null);
             }
         }
 
+        /// <summary>
+        /// Enters an instruction of a block. There is nothing to run for a function definition.
+        /// </summary>
+        internal static (ASTSignal, ASTNode?) EnterInstruction(VMThread context, ASTNode instruction)
+        {
+            if (instruction is ASTFunction)
+            {
+                context.Value = Value.Void;
+                return (ASTSignal.Continue, null);
+            }
+            else
+                return (ASTSignal.Enter, instruction);
+        }
+
         internal override string ToString(int surroundingPriority)
-            => string.Join<ASTNode>(Environment.NewLine, Instructions);
+        {
+            if (Instructions.Length == 0)
+                return "{ }";
+            return "{" + Environment.NewLine
+                + Parsing.Formatting.Indent(string.Join<ASTNode>(Environment.NewLine, Instructions))
+                + Environment.NewLine + "}";
+        }
     }
 }

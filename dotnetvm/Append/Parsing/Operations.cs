@@ -19,9 +19,8 @@
         public const string BitXorOr = "xor or";
         public const string BitNegationWeak = "not";
         public const string Ternary = "? else";
-        public const string Lambda = "\\";
         public const string Case = "|";
-        public const string Piping = "->";
+        public const string Piping = "\\";
         public const string Assignment = ":= += -= *= /= %= ^= &= ++=";
 
         public static bool IsOperatorChar(char c)
@@ -60,10 +59,9 @@
             BitAnd,
             BitXorOr,
             BitNegationWeak,
-            Ternary,
-            Lambda,
-            Case,
             Piping,
+            Ternary,
+            Case,
             Assignment,
         ];
 
@@ -87,6 +85,36 @@
             }
             else
                 return _functionCallPriority;
+        }
+
+        /// <summary>
+        /// Formats a call: "() f", "a f", "a f b; c", "a + b" or "-a"
+        /// </summary>
+        internal static string CallToString(string name, AST.ASTNode[] parameters, int surroundingPriority)
+        {
+            if (parameters.Length == 1 && IsOperator(name))
+            {
+                var unaryPriority = Priorty(BitNegationStrong);
+                return Brackets(name + parameters[0].ToString(unaryPriority), unaryPriority, surroundingPriority);
+            }
+
+            var myPriority = Priorty(name);
+            string span;
+            if (parameters.Length == 0)
+                span = $"() {name}";
+            else if (parameters.Length == 1)
+                span = $"{parameters[0].ToString(myPriority)} {name}";
+            else
+                span = $"{parameters[0].ToString(myPriority)} {name} "
+                    + string.Join("; ", parameters.Skip(1).Select(p => ArgumentToString(p, myPriority)));
+            return Brackets(span, myPriority, surroundingPriority);
+        }
+
+        private static string ArgumentToString(AST.ASTNode argument, int priority)
+        {
+            var text = argument.ToString(priority);
+            // "a f -1" would be a subtraction
+            return text.StartsWith('-') ? $"({text})" : text;
         }
 
         internal static string Brackets(string span, string operation, int surroundingPriority)

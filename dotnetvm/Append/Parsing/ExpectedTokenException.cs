@@ -1,7 +1,7 @@
 ﻿namespace Append.Parsing
 {
     internal class ExpectedTokenException(TokenKind token) 
-        : Exception($"Expecting {TokenName(token)} token.")
+        : ParsingException($"Expecting {TokenName(token)} token.")
     {
         public static string TokenName(TokenKind kind)
         {
@@ -10,7 +10,7 @@
                 TokenKind.Unknown => "unknown",
                 TokenKind.Number => "number",
                 TokenKind.Operator => "operator",
-                TokenKind.Identifier => "identifer",
+                TokenKind.Identifier => "identifier",
                 TokenKind.Keyword => "keyword",
                 TokenKind.Comment => "comment",
                 TokenKind.SingleQuote => "single quote",
@@ -18,10 +18,13 @@
                 TokenKind.Void => "()",
                 TokenKind.OpenBrace => "{",
                 TokenKind.CloseBrace => "}",
-                TokenKind.OpenBracket => "'(' or '['",
-                TokenKind.CloseBracket => "')' or ']'",
-                TokenKind.OpenWideBracket => "'{[' or '[|'",
-                TokenKind.CloseWideBracket => "'|}' or '|]'",
+                TokenKind.OpenBracket => "(",
+                TokenKind.CloseBracket => ")",
+                TokenKind.String => "string",
+                TokenKind.OpenSquareBracket => "[",
+                TokenKind.CloseSquareBracket => "]",
+                TokenKind.OpenWideBracket => "{| or [|",
+                TokenKind.CloseWideBracket => "|} or |]",
                 TokenKind.Pipe => "|",
                 TokenKind.DoubleArrow => "=>",
                 TokenKind.Assignment => "assignment",

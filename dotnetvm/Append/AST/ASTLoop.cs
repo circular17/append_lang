@@ -1,13 +1,9 @@
-﻿using Append.Parsing;
-using Append.Types;
+﻿using Append.Types;
 
 namespace Append.AST
 {
     internal class ASTLoop(ASTNode Condition, ASTNode Body) : ASTNode
     {
-        internal override TypeId KnownType => TypeId.None;
-        internal override TypeId ReturnType => Body.ReturnType;
-
         internal override int SubNodeCount => 2;
         internal override ASTNode GetSubNode(int index)
         {
@@ -60,6 +56,7 @@ namespace Append.AST
                         throw new Exceptions.InvalidStepException();
 #endif
                     context.PopUnwind(this);
+                    context.Value = Value.Void;
                     return (ASTSignal.Done, null);
 
             }
@@ -74,11 +71,7 @@ namespace Append.AST
             else
                 conditionStr = $"{Condition} ";
 
-            if (Body is not ASTBlock)
-                return $"{conditionStr}loop {Body.ToString() ?? ""}";
-            else
-                return $"{conditionStr}loop {{{Environment.NewLine}{Formatting.Indent(Body.ToString() ?? "")}"
-                    + $"{Environment.NewLine}}}";
+            return $"{conditionStr}loop {Body}";
         }
     }
 }

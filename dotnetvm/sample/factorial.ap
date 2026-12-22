@@ -1,0 +1,13 @@
+// A recursive function must declare its return type
+func n: int 'factorial' -> int
+  => n <= 1 ? 1 else (n - 1) factorial * n
+
+// The last call reuses the frame, so any depth is possible
+func n: int 'sumTo' acc: int -> int
+  => n = 0 ? acc else (n - 1) sumTo (acc + n)
+
+"6 factorial:" print
+6 factorial \ print
+
+"sum of integers up to 1000000:" print
+1000000 sumTo 0 \ print
