@@ -376,13 +376,15 @@ namespace Append.Parsing
             var operatorPosition = CurrentPosition;
             var assignment = Tokens[_index].ToString();
             var operation = assignment[..^1]; // "+=" applies "+", ":=" just assigns
-            if (operation != ":" && !_definableOperators.Contains(operation))
+            if (operation != ":" && operation != Operations.BitAnd && !_definableOperators.Contains(operation))
                 throw UnexpectedToken();
             _index++;
             SkipEOL();
             if (!TryExpression(out var assignedValue))
                 throw new ExpressionExpectedException();
-            if (operation != ":")
+            if (operation == Operations.BitAnd)
+                assignedValue = At(operatorPosition, new ASTLogical(read, assignedValue, IsAnd: true));
+            else if (operation != ":")
                 assignedValue = At(operatorPosition, new ASTCall(operation, [read, assignedValue]));
             expr = At(position, new ASTWriteVar(read.VarName, assignedValue));
             return true;
@@ -422,7 +424,7 @@ namespace Append.Parsing
         /// </summary>
         private bool TryPipe([NotNullWhen(true)] out ASTNode? expr)
         {
-            if (!TryComparison(out expr))
+            if (!TryNot(out expr))
                 return false;
             while (true)
             {
@@ -439,6 +441,58 @@ namespace Append.Parsing
                     throw new FunctionNameExpected();
                 expr = At(position, new ASTCall(functionName, [expr, .. ParseArguments()]));
             }
+        }
+
+        /// <summary>
+        /// The word "not" applies to everything after it, contrary to "!" which only applies to the next value
+        /// </summary>
+        private bool TryNot([NotNullWhen(true)] out ASTNode? expr)
+        {
+            var position = CurrentPosition;
+            if (!TryKeyword(Operations.BitNegationWeak))
+                return TryOr(out expr);
+            if (!TryNot(out var operand))
+                throw new RightOperandExpectedException();
+            expr = At(position, new ASTCall(Operations.BitNegationWeak, [operand]));
+            return true;
+        }
+
+        private bool TryOr([NotNullWhen(true)] out ASTNode? expr)
+        {
+            var position = CurrentPosition;
+            if (!TryAnd(out expr))
+                return false;
+            while (true)
+            {
+                if (TryKeyword(Operations.Or))
+                    expr = At(position, new ASTLogical(expr, ParseLogicalOperand(TryAnd), IsAnd: false));
+                else if (TryKeyword(Operations.Xor))
+                    expr = At(position, new ASTCall(Operations.Xor, [expr, ParseLogicalOperand(TryAnd)]));
+                else
+                    return true;
+            }
+        }
+
+        private bool TryAnd([NotNullWhen(true)] out ASTNode? expr)
+        {
+            var position = CurrentPosition;
+            if (!TryComparison(out expr))
+                return false;
+            while (TryToken(TokenKind.Operator, Operations.BitAnd))
+                expr = At(position, new ASTLogical(expr, ParseLogicalOperand(TryComparison), IsAnd: true));
+            return true;
+        }
+
+        private ASTNode ParseLogicalOperand(TryLevelHandler nextLevel)
+        {
+            SkipEOL();
+            var position = CurrentPosition;
+            if (TryKeyword(Operations.BitNegationWeak))
+                throw new ParsingException("'not' applies to everything after it: "
+                    + "use '!' or put brackets around it.", position);
+            if (!nextLevel(out var operand))
+                throw new RightOperandExpectedException();
+            return operand;
         }
 
         delegate bool TryLevelHandler([NotNullWhen(true)] out ASTNode? expr);
@@ -524,7 +578,8 @@ namespace Append.Parsing
         private ASTNode[] ParseArguments()
         {
             // "a f - b" is a subtraction, a negative argument needs brackets
-            if (IsToken(TokenKind.Operator) || !TryCall(out var argument))
+            if (IsToken(TokenKind.Operator) && Tokens[_index].ToString() != Operations.BitNegationStrong
+                || !TryCall(out var argument))
                 return [];
             List<ASTNode> arguments = [argument];
             while (TryToken(TokenKind.Semicolon))
@@ -539,6 +594,13 @@ namespace Append.Parsing
         private bool TryUnary([NotNullWhen(true)] out ASTNode? expr)
         {
             var position = CurrentPosition;
+            if (TryToken(TokenKind.Operator, Operations.BitNegationStrong))
+            {
+                if (!TryUnary(out var negated))
+                    throw new RightOperandExpectedException();
+                expr = At(position, new ASTCall(Operations.BitNegationStrong, [negated]));
+                return true;
+            }
             if (!TryToken(TokenKind.Operator, "-"))
                 return TryAtom(out expr);
 

@@ -1,0 +1,18 @@
+// "&" and "or" evaluate the right side only when it is needed
+func n: int 'divides' total: int => n != 0 & total % n = 0
+
+func year: int 'isLeap'
+  => 4 divides year & !(100 divides year) or 400 divides year
+
+func year: int 'show' => "{year}: {year isLeap ? "leap" else "common"}" print
+
+1900 show
+2000 show
+2023 show
+2024 show
+
+// "not" applies to everything after it
+not 0 divides 5 & 1 divides 5 \ print
+
+// strings are compared character by character
+"apple" < "banana" \ print

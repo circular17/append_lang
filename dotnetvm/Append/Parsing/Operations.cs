@@ -16,7 +16,9 @@
         public const string Coalescing = "??";
         public const string Comparison = "< <= = != >= >";
         public const string BitAnd = "&";
-        public const string BitXorOr = "xor or";
+        public const string Xor = "xor";
+        public const string Or = "or";
+        public const string BitXorOr = Xor + " " + Or;
         public const string BitNegationWeak = "not";
         public const string Ternary = "? else";
         public const string Case = "|";
@@ -92,6 +94,12 @@
         /// </summary>
         internal static string CallToString(string name, AST.ASTNode[] parameters, int surroundingPriority)
         {
+            if (parameters.Length == 1 && name == BitNegationWeak)
+            {
+                var notPriority = Priorty(name);
+                return Brackets($"{name} {parameters[0].ToString(notPriority)}", notPriority, surroundingPriority);
+            }
+
             if (parameters.Length == 1 && IsOperator(name))
             {
                 var unaryPriority = Priorty(BitNegationStrong);

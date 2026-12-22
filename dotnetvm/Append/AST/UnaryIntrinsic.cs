@@ -10,6 +10,9 @@ namespace Append.AST
                 new UnaryIntrinsic("-", TypeId.Int, v => Value.FromInt(-v.Data.Int), TypeId.Int),
                 new UnaryIntrinsic("-", TypeId.Float, v => Value.FromFloat(-v.Data.Float), TypeId.Float),
 
+                new UnaryIntrinsic("!", TypeId.Bool, v => Value.FromBool(!v.Data.Bool), TypeId.Bool),
+                new UnaryIntrinsic("not", TypeId.Bool, v => Value.FromBool(!v.Data.Bool), TypeId.Bool),
+
                 new UnaryIntrinsic("int", TypeId.Float, v => Value.FromInt(FloatToInt(v.Data.Float)), TypeId.Int),
                 new UnaryIntrinsic("float", TypeId.Int, v => Value.FromFloat(v.Data.Int), TypeId.Float),
 

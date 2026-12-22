@@ -82,17 +82,33 @@ Other expressions need brackets, including negative numbers: `n f (a + 1)`, `n f
 From the strongest to the weakest:
 
 1. literals, variables, brackets
-2. `-a`
+2. `-a !a`
 3. function calls: `a f b; c`
 4. `* / %`
 5. `+ -`
 6. `++`
 7. `< <= = != >= >`
-8. pipe: `a \ f b`
-9. `condition ? a else b`
-10. `:= += -= *= /= %= ++=`
+8. `&`
+9. `or xor`
+10. `not a`
+11. pipe: `a \ f b`
+12. `condition ? a else b`
+13. `:= += -= *= /= %= ++= &=`
 
 So `6 factorial * 2` is `(6 factorial) * 2`. Operators of the same level group to the left.
+
+## Logic and comparisons
+
+`&`, `or`, `xor`, `!` and `not` take `bool` values. `&` and `or` evaluate the right side only if it is needed, so `n != 0 & 10 / n > 1` is safe.
+
+There are two negations. `!` applies to the next value only, `not` to everything after it:
+
+```
+!a & b               // (!a) & b
+not a & b            // not (a & b)
+```
+
+`=` and `!=` compare two values of the same type: `int`, `float`, `bool` or `string`. The others `< <= >= >` compare numbers and strings. Strings are compared by character code, so capitals come before small letters.
 
 ## Control flow
 
@@ -120,7 +136,7 @@ Syntax, name and type errors are reported with line and column before running an
 
 ## Not available yet
 
-- logical operators `& or xor not`, exponentiation `^`, comparison of strings and booleans
+- exponentiation `^`
 - tags and pattern matching: `| #ok @x -> ...`
 - lists, records, lambdas, generic functions
 - traits, effects, `async`, enumerators

@@ -35,6 +35,23 @@ namespace Append.AST
 
                 new BinaryIntrinsic("++", TypeId.String, TypeId.String, 
                     (l, r) => Value.FromString(StringTypeDef.GetValue(l) + StringTypeDef.GetValue(r)), TypeId.String),
+
+                new BinaryIntrinsic("=", TypeId.Bool, TypeId.Bool, (l, r) => Value.FromBool(l.Data.Bool == r.Data.Bool), TypeId.Bool),
+                new BinaryIntrinsic("!=", TypeId.Bool, TypeId.Bool, (l, r) => Value.FromBool(l.Data.Bool != r.Data.Bool), TypeId.Bool),
+                new BinaryIntrinsic("xor", TypeId.Bool, TypeId.Bool, (l, r) => Value.FromBool(l.Data.Bool != r.Data.Bool), TypeId.Bool),
+
+                new BinaryIntrinsic("<", TypeId.String, TypeId.String, (l, r) => Value.FromBool(Compare(l, r) < 0), TypeId.Bool),
+                new BinaryIntrinsic("<=", TypeId.String, TypeId.String, (l, r) => Value.FromBool(Compare(l, r) <= 0), TypeId.Bool),
+                new BinaryIntrinsic("=", TypeId.String, TypeId.String, (l, r) => Value.FromBool(Compare(l, r) == 0), TypeId.Bool),
+                new BinaryIntrinsic("!=", TypeId.String, TypeId.String, (l, r) => Value.FromBool(Compare(l, r) != 0), TypeId.Bool),
+                new BinaryIntrinsic(">=", TypeId.String, TypeId.String, (l, r) => Value.FromBool(Compare(l, r) >= 0), TypeId.Bool),
+                new BinaryIntrinsic(">", TypeId.String, TypeId.String, (l, r) => Value.FromBool(Compare(l, r) > 0), TypeId.Bool),
             ];
+
+        /// <summary>
+        /// Compares strings by character code, so that the result does not depend on the system language
+        /// </summary>
+        private static int Compare(Value left, Value right)
+            => string.CompareOrdinal(StringTypeDef.GetValue(left), StringTypeDef.GetValue(right));
     }
 }
