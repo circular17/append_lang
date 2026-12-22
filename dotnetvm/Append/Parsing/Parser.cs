@@ -436,10 +436,9 @@ namespace Append.Parsing
                     return true;
                 }
                 SkipEOL();
-                var position = CurrentPosition;
-                if (!TryIdentifier(out var functionName))
+                if (!TryCalledFunction(out var called))
                     throw new FunctionNameExpected();
-                expr = At(position, new ASTCall(functionName, [expr, .. ParseArguments()]));
+                expr = MakeCall(called, [expr, .. ParseArguments()]);
             }
         }
 
@@ -550,29 +549,54 @@ namespace Append.Parsing
 
         /// <summary>
         /// Calls: "() f", "a f" or "a f b; c". An argument can itself be a call,
-        /// so that "a f b g" is "a f (b g)".
+        /// so that "a f b g" is "a f (b g)". The function can be negated: "a !f" is "!(a f)".
         /// </summary>
         private bool TryCall([NotNullWhen(true)] out ASTNode? expr)
         {
-            var position = CurrentPosition;
-            if (IsToken(TokenKind.Void) && _index + 1 < Tokens.Count
-                && Tokens[_index + 1].Kind == TokenKind.Identifier)
+            var start = _index;
+            if (TryToken(TokenKind.Void))
             {
-                _index++;
-                position = CurrentPosition;
-                TryIdentifier(out var name);
-                if (ParseArguments().Length > 0)
-                    throw new ParsingException($"'() {name}' is a call without parameters.", position);
-                expr = At(position, new ASTCall(name!, []));
-                return true;
+                if (TryCalledFunction(out var function))
+                {
+                    if (ParseArguments().Length > 0)
+                        throw new ParsingException($"'() {function.Name}' is a call without parameters.", function.Position);
+                    expr = MakeCall(function, []);
+                    return true;
+                }
+                _index = start;
             }
 
             if (!TryUnary(out expr))
                 return false;
-            position = CurrentPosition;
-            if (TryIdentifier(out var functionName))
-                expr = At(position, new ASTCall(functionName, [expr, .. ParseArguments()]));
+            if (TryCalledFunction(out var called))
+                expr = MakeCall(called, [expr, .. ParseArguments()]);
             return true;
+        }
+
+        /// <summary>
+        /// Name of a function after a value, preceded by "!" to have the opposite of its result
+        /// </summary>
+        private bool TryCalledFunction(out (string Name, int Position, bool Negated) function)
+        {
+            var start = _index;
+            var negated = TryToken(TokenKind.Operator, Operations.BitNegationStrong);
+            var position = CurrentPosition;
+            if (TryIdentifier(out var name))
+            {
+                function = (name, position, negated);
+                return true;
+            }
+            _index = start;
+            function = default;
+            return false;
+        }
+
+        private static ASTNode MakeCall((string Name, int Position, bool Negated) function, ASTNode[] parameters)
+        {
+            var call = At(function.Position, new ASTCall(function.Name, parameters));
+            return function.Negated 
+                ? At(function.Position, new ASTCall(Operations.BitNegationStrong, [call])) 
+                : call;
         }
 
         private ASTNode[] ParseArguments()

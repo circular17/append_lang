@@ -10,6 +10,8 @@ namespace Append.AST
         public string FunctionName { get; } = FunctionName;
         public ASTNode[] Parameters { get; } = Parameters;
 
+        internal override string? CalledFunctionName => FunctionName;
+
         internal override int SubNodeCount => Parameters.Length;
         internal override ASTNode GetSubNode(int index)
         {

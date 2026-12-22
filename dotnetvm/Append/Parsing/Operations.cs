@@ -90,7 +90,7 @@
         }
 
         /// <summary>
-        /// Formats a call: "() f", "a f", "a f b; c", "a + b" or "-a"
+        /// Formats a call: "() f", "a f", "a f b; c", "a + b", "-a" or "a !f"
         /// </summary>
         internal static string CallToString(string name, AST.ASTNode[] parameters, int surroundingPriority)
         {
@@ -100,13 +100,25 @@
                 return Brackets($"{name} {parameters[0].ToString(notPriority)}", notPriority, surroundingPriority);
             }
 
+            if (name == BitNegationStrong && parameters.Length == 1
+                && parameters[0].CalledFunctionName is string negated && !IsOperator(negated))
+            {
+                var negatedParameters = Enumerable.Range(0, parameters[0].SubNodeCount)
+                    .Select(parameters[0].GetSubNode).ToArray();
+                return NamedCallToString(name + negated, negatedParameters, _functionCallPriority, surroundingPriority);
+            }
+
             if (parameters.Length == 1 && IsOperator(name))
             {
                 var unaryPriority = Priorty(BitNegationStrong);
                 return Brackets(name + parameters[0].ToString(unaryPriority), unaryPriority, surroundingPriority);
             }
 
-            var myPriority = Priorty(name);
+            return NamedCallToString(name, parameters, Priorty(name), surroundingPriority);
+        }
+
+        private static string NamedCallToString(string name, AST.ASTNode[] parameters, int myPriority, int surroundingPriority)
+        {
             string span;
             if (parameters.Length == 0)
                 span = $"() {name}";

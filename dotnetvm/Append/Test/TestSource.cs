@@ -114,6 +114,18 @@ namespace Append.Test
             Gives("yes &\nno", "no");
             Gives("func a: bool 'neg' => !a\nyes & no neg", "yes");
             Gives("func a: bool 'and' b: bool => a & b\nyes and !no", "yes");
+            // negated functions
+            const string even = "func n: int 'even' => n % 2 = 0\n";
+            Gives(even + "5 !even", "yes");
+            Gives(even + "4 !even & yes", "no");
+            Gives(even + "!(5 !even)", "no");
+            Gives(even + "2 + 3 \\ !even", "yes");
+            Gives("func a: int 'divides' b: int => b % a = 0\n3 !divides 10 & 5 divides 10", "yes");
+            Gives("func a: int 'f' b: bool => a > 1 & b\n2 f !no", "yes");
+            Gives("func a: int 'f' b: bool => a > 1 & b\n2 !f !no", "no");
+            Gives("func a: bool 'g' b: bool => a & b\n" + even + "yes g 5 !even", "yes");
+            Gives("func 'done' => no\n() !done", "yes");
+            Fails("func n: int 'inc' => n + 1\n5 !inc", "line 2, column 4: There is no function '!' for (int). It exists for (bool).");
             // the right operand is evaluated only if needed
             Gives("var d = 0\nd != 0 & 10 / d > 1", "no");
             Gives("var d = 0\nd = 0 or 10 / d > 1", "yes");
@@ -214,6 +226,7 @@ namespace Append.Test
             IsFormatted("4.0 + 1.0\n\"a\"\"b{{\" print\nno");
             IsFormatted("var n = 1\n\"a {n + 1} {{b}} \"\"{\"c\"}\" ++ \"d\"");
             IsFormatted("var a = yes\na & !a or (a xor no)\nnot a & no\n(not a) & no\n!(a & no)");
+            IsFormatted("func n: int 'even' => n % 2 = 0\n5 !even\n!(1 = 2)\n5 !even = no\n() !done\nfunc () 'done' -> bool => yes");
             IsFormatted("func () 'f' {\n  return\n}\n() f");
         }
 

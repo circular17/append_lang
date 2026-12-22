@@ -83,7 +83,7 @@ From the strongest to the weakest:
 
 1. literals, variables, brackets
 2. `-a !a`
-3. function calls: `a f b; c`
+3. function calls: `a f b; c`, `a !f b`
 4. `* / %`
 5. `+ -`
 6. `++`
@@ -101,12 +101,16 @@ So `6 factorial * 2` is `(6 factorial) * 2`. Operators of the same level group t
 
 `&`, `or`, `xor`, `!` and `not` take `bool` values. `&` and `or` evaluate the right side only if it is needed, so `n != 0 & 10 / n > 1` is safe.
 
-There are two negations. `!` applies to the next value only, `not` to everything after it:
+There are two negations. The short one, `!`, sticks to what comes next: a value or a function. The long one, `not`, applies to everything after it:
 
 ```
 !a & b               // (!a) & b
+5 !even              // !(5 even)
+100 !divides year    // !(100 divides year)
 not a & b            // not (a & b)
 ```
+
+`not` cannot be on the right of another operator: write `a & !(b or c)`.
 
 `=` and `!=` compare two values of the same type: `int`, `float`, `bool` or `string`. The others `< <= >= >` compare numbers and strings. Strings are compared by character code, so capitals come before small letters.
 

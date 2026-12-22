@@ -2,7 +2,7 @@
 func n: int 'divides' total: int => n != 0 & total % n = 0
 
 func year: int 'isLeap'
-  => 4 divides year & !(100 divides year) or 400 divides year
+  => 4 divides year & 100 !divides year or 400 divides year
 
 func year: int 'show' => "{year}: {year isLeap ? "leap" else "common"}" print
 
@@ -10,6 +10,9 @@ func year: int 'show' => "{year}: {year isLeap ? "leap" else "common"}" print
 2000 show
 2023 show
 2024 show
+
+// "!" takes the opposite of a function, or of the next value
+5 !divides 12 \ print
 
 // "not" applies to everything after it
 not 0 divides 5 & 1 divides 5 \ print
