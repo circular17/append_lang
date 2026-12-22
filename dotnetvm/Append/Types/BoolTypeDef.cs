@@ -1,13 +1,11 @@
-﻿using Append.Memory;
-
-namespace Append.Types
+﻿namespace Append.Types
 {
     public class BoolTypeDef()
         : TypeDef("bool", [])
     {
         public static readonly string[] BoolLitterals = ["no", "yes"];
 
-        public override Value MakeValueFromLiteral(TypeId typeId, string text, Heap heap)
+        public override Value MakeValueFromLiteral(TypeId typeId, string text)
         {
             bool value;
             if (text == BoolLitterals[0])
@@ -18,7 +16,7 @@ namespace Append.Types
                 throw new Exception("Bool litteral expected (" + string.Join(", ", BoolLitterals) + ")");
 
             if (TypeManager.IsRefType(typeId))
-                return Value.FromHandle(heap.AddObject(value), typeId);
+                return Value.FromObject(value, typeId);
             else
             {
                 if (typeId != TypeId.Bool)
@@ -28,17 +26,17 @@ namespace Append.Types
             }
         }
 
-        public static bool GetValue(Value value, Heap heap)
+        public static bool GetValue(Value value)
         {
             if (value.IsReference)
-                return (bool)heap.GetObject(value.Data.Handle);
+                return (bool)value.Object!;
             else
                 return value.Data.Bool;
         }
 
-        public override string ToLiteral(Value value, Heap heap)
+        public override string ToLiteral(Value value)
         {
-            return GetValue(value, heap) ? BoolLitterals[1] : BoolLitterals[0];
+            return GetValue(value) ? BoolLitterals[1] : BoolLitterals[0];
         }
     }
 }

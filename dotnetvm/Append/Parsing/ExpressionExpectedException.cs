@@ -1,6 +1,6 @@
 ﻿namespace Append.Parsing
 {
-    internal class ExpressionExpectedException() : Exception("Expression expected.")
+    internal class ExpressionExpectedException() : ParsingException("Expression expected.")
     {
     }
 }

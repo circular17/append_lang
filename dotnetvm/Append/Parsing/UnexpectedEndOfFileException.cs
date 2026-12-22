@@ -1,6 +1,6 @@
 ﻿namespace Append.Parsing
 {
-    internal class UnexpectedEndOfFileException() : Exception("Unexpected end of file.")
+    internal class UnexpectedEndOfFileException() : ParsingException("Unexpected end of file.")
     {
     }
 }

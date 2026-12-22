@@ -5,9 +5,6 @@ namespace Append.AST
 {
     internal class ASTIf(ASTNode Condition, ASTNode YesBody) : ASTNode
     {
-        internal override TypeId KnownType => TypeId.None;
-        internal override TypeId ReturnType => YesBody.ReturnType;
-
         internal override int SubNodeCount => 2;
         internal override ASTNode GetSubNode(int index)
         {
@@ -54,6 +51,7 @@ namespace Append.AST
                     if (step != 2)
                         throw new Exceptions.InvalidStepException();
 #endif
+                    context.Value = Value.Void;
                     return (ASTSignal.Done, null);
             }
         }

@@ -23,17 +23,28 @@ namespace Append.Types
             RegisterType(typeManager, scope, TypeId.BoxedFloat, floatType);
             RegisterType(typeManager, scope, TypeId.String, stringType);
 
-            foreach (var intrinsic in BinaryIntrinsic.BinaryIntrinsics)
+            foreach (var operation in BinaryIntrinsic.BinaryIntrinsics)
+                AddIntrinsic(typeManager, scope, operation.Name, [operation.LeftType, operation.RightType],
+                    operation.ResultType, p => new ASTBinaryIntrinsic(p[0], p[1], operation));
+
+            foreach (var operation in UnaryIntrinsic.UnaryIntrinsics)
+                AddIntrinsic(typeManager, scope, operation.Name, [operation.OperandType],
+                    operation.ResultType, p => new ASTUnaryIntrinsic(p[0], operation));
+        }
+
+        private static void AddIntrinsic(TypeManager typeManager, Scope scope, string name,
+            TypeId[] parameterTypes, TypeId resultType, Func<ASTNode[], ASTNode> intrinsic)
+        {
+            var function = new ASTFunction(name, 
+                [.. parameterTypes.Select((type, i) => ($"p{i}", typeManager.GetTypeDef(type).Name))],
+                returnTypeName: typeManager.GetTypeDef(resultType).Name)
             {
-                scope.AddFunction(new ASTFunction(intrinsic.Name, 
-                    parameters: [("a", typeManager.GetTypeDef(intrinsic.LeftType).Name), 
-                        ("b", typeManager.GetTypeDef(intrinsic.RightType).Name)])
-                {
-                    Body = new ASTBinaryIntrinsic(new ASTReadVar("a"),
-                        new ASTReadVar("b"), intrinsic),
-                    IsIntrinsic = true
-                });
-            }
+                Intrinsic = intrinsic,
+                ReturnType = resultType
+            };
+            for (int i = 0; i < parameterTypes.Length; i++)
+                function.Variables[i].TypeId = parameterTypes[i];
+            scope.AddFunction(function);
         }
 
         private static void RegisterType(TypeManager typeManager, Scope scope, TypeId typeId, TypeDef typeDef)

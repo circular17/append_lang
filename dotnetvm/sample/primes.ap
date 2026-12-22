@@ -1,0 +1,29 @@
+// Prints prime numbers up to a limit
+func n: int 'isPrime' {
+  n < 2 ? return no
+  var divisor = 2
+  divisor * divisor <= n loop {
+    n % divisor = 0 ? return no
+    divisor += 1
+  }
+  yes
+}
+
+func limit: int 'printPrimes' {
+  var count = 0
+  func n: int 'show' {      // has access to the variables of printPrimes
+    n print
+    count += 1
+  }
+
+  var n = 2
+  n <= limit loop {
+    n isPrime ? n show
+    n += 1
+  }
+  count
+}
+
+var count = 30 printPrimes
+"count:" print
+count print

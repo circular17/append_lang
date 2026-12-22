@@ -10,11 +10,8 @@ namespace Append.AST
         public ASTReturn(ASTNode result)
         {
             _result = result;
-            _result.IsReturning = true;
         }
 
-        internal override TypeId KnownType => TypeId.None;
-        internal override TypeId ReturnType => _result.KnownType;
 
         internal override int SubNodeCount => 1;
         internal override ASTNode GetSubNode(int index)
@@ -44,6 +41,6 @@ namespace Append.AST
         }
 
         internal override string ToString(int surroundingPriority)
-            => $"return {_result}";
+            => _result is ASTConst { Value.TypeId: TypeId.Void } ? "return" : $"return {_result}";
     }
 }

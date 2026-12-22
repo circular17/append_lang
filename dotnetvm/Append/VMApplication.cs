@@ -6,7 +6,6 @@ namespace Append
     {
         protected readonly Scope _globalScope = new("Global", null);
         protected readonly Types.TypeManager _types = new();
-        protected readonly Memory.Heap _heap = new();
         protected ASTMain? _main;
 
         public VMApplication()
@@ -21,15 +20,27 @@ namespace Append
             Types.NativeTypes.AddNativeTypes(_types, _globalScope);
         }
 
+        /// <summary>
+        /// Parses and runs a program
+        /// </summary>
+        public Value RunSource(string source, bool verbose = false)
+        {
+            Reset();
+            SetMain(new Parsing.Parser(source).Parse());
+            return CompileAndRun(verbose);
+        }
+
         protected VMThread InitThread()
         {
-            return new VMThread(_types, _heap);
+            return new VMThread(_types);
         }
 
         protected void SetMain(ASTNode main)
         {
             if (main is ASTMain container)
                 _main = container;
+            else if (main is ASTBlock block)
+                _main = new ASTMain(block.Instructions);
             else
                 _main = new ASTMain([main]);
         }
@@ -47,12 +58,7 @@ namespace Append
                     Console.WriteLine("No main.");
                 return Value.Void;
             }
-            var varResolver = new VariableResolver(_globalScope);
-            varResolver.ResolveVariables(_main, _types);
-            foreach (var f in _globalScope.AllFunctions)
-                varResolver.ResolveVariables(f, _types);
-            var funcResolver = new FunctionResolver(_globalScope);
-            funcResolver.ResolveFunctions(_main);
+            new TypeChecker(_globalScope, _types).Check(_main);
             if (verbose)
                 Console.WriteLine(ProgramToString());
             return Run(verbose);
@@ -67,10 +73,21 @@ namespace Append
                 return Value.Void;
             }
             var thread = InitThread();
-            thread.Run(_main, verbose);
+            try
+            {
+                thread.Run(_main, verbose);
+            }
+            catch (DivideByZeroException)
+            {
+                throw new RunException("Division by zero.");
+            }
+            catch (ArithmeticException)
+            {
+                throw new RunException("The result is out of range.");
+            }
             if (verbose)
             {
-                Console.WriteLine("==> " + thread.Value);
+                Console.WriteLine("==> " + thread.DebugValue(thread.Value));
                 Console.WriteLine();
             }
             return thread.Value;

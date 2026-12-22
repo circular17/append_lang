@@ -1,5 +1,4 @@
 ﻿using System.Diagnostics.CodeAnalysis;
-using System.Text;
 
 namespace Append
 {
@@ -18,9 +17,6 @@ namespace Append
         private readonly Dictionary<string, DualType> _types = [];
 
         private readonly Dictionary<string, List<AST.ASTFunction>> _functions = [];
-
-        public IEnumerable<AST.ASTFunction> AllFunctions
-            => _functions.Values.SelectMany(list => list);
 
         private readonly Dictionary<string, AST.Variable> _variables = [];
 
@@ -52,14 +48,26 @@ namespace Append
                 list = [];
                 _functions.Add(function.Name, list);
             }
-            if (list.Any(f => f.SameParameterTypes(function)))
+            if (list.Any(f => f.SameParameterTypes(function.Parameters.Select(p => p.TypeId))))
                 throw new DuplicateSignatureException();
             list.Add(function);
         }
 
-        public void AddVariable(AST.Variable Variable)
+        /// <summary>
+        /// Adds a variable, unless there is already one with this name in this very scope
+        /// </summary>
+        public bool TryAddVariable(AST.Variable variable)
+            => _variables.TryAdd(variable.Name, variable);
+
+        /// <summary>
+        /// All visible functions with this name, from the innermost scope
+        /// </summary>
+        public IEnumerable<AST.ASTFunction> FindFunctions(string name)
         {
-            _variables.Add(Variable.Name, Variable);
+            for (var scope = this; scope != null; scope = scope.Parent)
+                if (scope._functions.TryGetValue(name, out var list))
+                    foreach (var function in list)
+                        yield return function;
         }
 
         public bool TryFindType(string name, out (Types.TypeId ValueTypeId, Types.TypeId RefTypeId) type)
@@ -75,26 +83,6 @@ namespace Append
                 type = (Types.TypeId.None, Types.TypeId.None);
                 return false;
             }
-        }
-
-        public bool TryFindFunction(string functionName, Types.TypeId[] knownParameterTypes,
-            [NotNullWhen(true)] out AST.ASTFunction? function)
-        {
-            if (_functions.TryGetValue(functionName, out var list))
-            {
-                foreach (var f in list)
-                {
-                    if (f.SameParameterTypes(knownParameterTypes))
-                    {
-                        function = f;
-                        return true;
-                    }
-                }
-            }
-            if (Parent != null)
-                return Parent.TryFindFunction(functionName, knownParameterTypes, out function);
-            function = null;
-            return false;
         }
 
         public bool TryFindVariable(string variableName, [NotNullWhen(true)]out AST.Variable? variable)
@@ -114,26 +102,7 @@ namespace Append
         {
             _functions.Clear();
             _types.Clear();
-        }
-
-        internal string FunctionsToString()
-        {
-            var sb = new StringBuilder();
-            bool first = true;
-            foreach (var list in _functions.Values)
-            {
-                foreach (var f in list)
-                    if (!f.IsIntrinsic)
-                    {
-                        if (first)
-                            first = false;
-                        else
-                            sb.AppendLine();
-
-                        sb.AppendLine(f.ToString());
-                    }
-            }
-            return sb.ToString();
+            _variables.Clear();
         }
     }
 }

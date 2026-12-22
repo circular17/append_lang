@@ -41,12 +41,11 @@
     }
 
     /// <summary>
-    /// Gestion de 
+    /// State to restore when leaving a function or a loop (return, break, next)
     /// </summary>
     internal struct UnwindHandler
     {
         public AST.ASTNode Creator;
-        public int FrameDepth;
         public int NodeDepth;
         public int EvalDepth;
         public int ReturnStep;
@@ -68,45 +67,70 @@
     /// <summary>
     /// Thread context with stacks and current instruction
     /// </summary>
-    public class VMThread(Types.TypeManager Types, Memory.Heap Heap)
+    public class VMThread(Types.TypeManager Types)
     {
-        /// <summary>
-        /// Stack for storing frames (parameters et local variables)
-        /// </summary>
-        private readonly Memory.GenericStack _frameStack = new();
+        private const int MaxFrameCount = 1_000_000;
 
         /// <summary>
-        /// Allocates space on the frame stack, initializing with values from evaluation stack
+        /// Parameters and local variables of all frames
         /// </summary>
-        /// <param name="frameSize"></param>
-        internal void EnterFrame(int frameSize)
+        private readonly Memory.GenericStack _variableStack = new();
+
+        /// <summary>
+        /// Frames of the functions being called. Start is the index of the first variable, Parent is
+        /// the index of the frame of the enclosing function, which is not necessarily the caller.
+        /// </summary>
+        private readonly List<(int Start, int Parent)> _frames = [];
+
+        /// <summary>
+        /// Adds a frame, taking the parameters from the evaluation stack
+        /// </summary>
+        internal void EnterFrame(AST.ASTVarContainer container, int parentHops)
         {
-            _frameStack.EnterFrame(_evaluationStack, frameSize);
+            if (_frames.Count == MaxFrameCount)
+                throw new RunException("Too many nested calls.");
+
+            var parent = _frames.Count == 0 ? -1 : FindFrame(parentHops);
+            _frames.Add((_variableStack.Count, parent));
+            for (int i = 0; i < container.Variables.Count; i++)
+                _variableStack.Push(Value.Void);
+            InitFrame(container);
         }
 
         /// <summary>
-        /// Deallocates space on the frame (<paramref name="frameSize"/> need to be the same as when calling EnterFrame)
+        /// Sets parameters from the evaluation stack and local variables to their default value
         /// </summary>
-        internal void ExitFrame(int frameSize)
+        private void InitFrame(AST.ASTVarContainer container)
         {
-            _frameStack.ExitFrame(frameSize);
+            var start = _frames[^1].Start;
+            for (int i = container.Variables.Count - 1; i >= container.ParameterCount; i--)
+                _variableStack.Poke(start + i, Value.DefaultFor(container.Variables[i].TypeId));
+            for (int i = container.ParameterCount - 1; i >= 0; i--)
+                _variableStack.Poke(start + i, _evaluationStack.Pop());
         }
 
         /// <summary>
-        /// Reads a local variable or a parameter (index starting from last value)
+        /// Removes the last frame
         /// </summary>
-        internal Value PeekFrame(int index)
+        internal void ExitFrame()
         {
-            return _frameStack.Peek(index);
+            _variableStack.Truncate(_frames[^1].Start);
+            _frames.RemoveAt(_frames.Count - 1);
         }
 
-        /// <summary>
-        /// Sets a local variable or parameter (negative index to start from last value)
-        /// </summary>
-        internal void PokeFrame(int index, Value value)
+        private int FindFrame(int parentHops)
         {
-            _frameStack.Poke(index, value);
+            var index = _frames.Count - 1;
+            for (int i = 0; i < parentHops; i++)
+                index = _frames[index].Parent;
+            return index;
         }
+
+        internal Value ReadVariable(AST.Variable variable, int parentHops)
+            => _variableStack.Peek(_frames[FindFrame(parentHops)].Start + variable.Index);
+
+        internal void WriteVariable(AST.Variable variable, int parentHops, Value value)
+            => _variableStack.Poke(_frames[FindFrame(parentHops)].Start + variable.Index, value);
 
         private readonly List<UnwindHandler> _unwindStack = [];
 
@@ -115,7 +139,6 @@
             _unwindStack.Add(new UnwindHandler
             {
                 Creator = creator,
-                FrameDepth = _frameStack.Count,
                 EvalDepth = _evaluationStack.Count,
                 NodeDepth = _nodeStack.Count,
                 ReturnStep = returnStep,
@@ -133,35 +156,26 @@
         }
 
         /// <summary>
-        /// Prepare a tail call
+        /// Prepare a tail call: the current frame is reused with new parameters
         /// </summary>
-        /// <param name="parameterCount">Parameters to be copied from evaluation stack</param>
-        private void PrepareTailCall(int parameterCount)
+        private void PrepareTailCall(AST.ASTFunction function)
         {
-            for (int i = _unwindStack.Count - 1; i >= 0; --i)
-            {
-                var handler = _unwindStack[i];
-                if (handler.ReturnStep != -1)
-                {
-                    while (_frameStack.Count > handler.FrameDepth)
-                        _frameStack.Pop();
-                    // update parameters
-                    for (int j = parameterCount - 1; j >= 0; j--)
-                        _frameStack.Poke(-1 - j, _evaluationStack.Pop());
-
-                    while (_nodeStack.Count > handler.NodeDepth + 1)
-                        _nodeStack.Pop();
-                    while (_evaluationStack.Count > handler.EvalDepth)
-                        _evaluationStack.Pop();
-
-                    _unwindStack.RemoveRange(i + 1, _unwindStack.Count - (i + 1));
-                    return;
-                }
-            }
-            throw new InvalidOperationException();
+            InitFrame(function);
+            RestoreHandler(ASTSignal.Return);
         }
 
         private void UnwindTo(ASTSignal kind)
+        {
+            var step = RestoreHandler(kind);
+            (_currentNode, _) = _nodeStack.Pop();
+            _nodeStep = step;
+        }
+
+        /// <summary>
+        /// Restores the stacks as they were for the last handler of the signal,
+        /// and returns the step to go to
+        /// </summary>
+        private int RestoreHandler(ASTSignal kind)
         {
             for (int i = _unwindStack.Count - 1; i >= 0; --i)
             {
@@ -169,16 +183,11 @@
                 var restoreStep = handler.GetStep(kind);
                 if (restoreStep != -1)
                 {
-                    while (_frameStack.Count > handler.FrameDepth)
-                        _frameStack.Pop();
                     while (_nodeStack.Count > handler.NodeDepth + 1)
                         _nodeStack.Pop();
-                    while (_evaluationStack.Count > handler.EvalDepth)
-                        _evaluationStack.Pop();
+                    _evaluationStack.Truncate(handler.EvalDepth);
                     _unwindStack.RemoveRange(i + 1, _unwindStack.Count - (i + 1));
-                    (_currentNode, _) = _nodeStack.Pop();
-                    _nodeStep = restoreStep;
-                    return;
+                    return restoreStep;
                 }
             }
             throw new InvalidOperationException();
@@ -226,7 +235,9 @@
         {
             _currentNode = node;
             _nodeStep = 0;
-            _frameStack.Clear();
+            _variableStack.Clear();
+            _frames.Clear();
+            _unwindStack.Clear();
             _nodeStack.Clear();
             _evaluationStack.Clear();
             Value = Value.Void;
@@ -268,7 +279,7 @@
                         var function = (AST.ASTFunction?)nextNode;
                         if (function == null)
                             throw new AST.Exceptions.MissingNodeException();
-                        PrepareTailCall(function.ParameterCount);
+                        PrepareTailCall(function);
                         _currentNode = function;
                         _nodeStep = 0;
                         return true;
@@ -312,12 +323,12 @@
             if (value.TypeId == Append.Types.TypeId.None)
                 return "undefined";
             var typeDef = Types.GetTypeDef(value.TypeId);
-            return typeDef.ToLiteral(value, Heap);
+            return typeDef.ToLiteral(value);
         }
 
         public string GetStateDebugInfo()
         {
-            return $"[frames={_frameStack.Count}, unwind={_unwindStack.Count}, nodes={_nodeStack.Count}, evals={_evaluationStack.Count}] {_currentNode?.GetType()?.Name} at {_nodeStep}";
+            return $"[frames={_frames.Count}, unwind={_unwindStack.Count}, nodes={_nodeStack.Count}, evals={_evaluationStack.Count}] {_currentNode?.GetType()?.Name} at {_nodeStep}";
         }
 
     }

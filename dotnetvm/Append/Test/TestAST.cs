@@ -1,6 +1,5 @@
 ﻿using Append.AST;
 using Append.Parsing;
-using System.Diagnostics;
 
 namespace Append.Test
 {
@@ -43,8 +42,8 @@ namespace Append.Test
                 new ASTCall(f.Name, [new ASTConst(Value.FromInt(6L))])
             ]));
             var result = ParseCompileAndRun();
-            Debug.Assert(result.TypeId == Types.TypeId.Int && result.Data.Int == 720);
-            Debug.Assert(ProgramToString() ==
+            Assert(result.TypeId == Types.TypeId.Int && result.Data.Int == 720);
+            Assert(ProgramToString().ReplaceLineEndings("\n") ==
 @"func N: int 'factorialNoReturn' {
   var result: int = 1
   loop {
@@ -54,14 +53,30 @@ namespace Append.Test
   }
   result
 }
-6 factorialNoReturn");
+6 factorialNoReturn".ReplaceLineEndings("\n"));
         }
 
+        /// <summary>
+        /// Runs the program, then checks that its source code gives the same result
+        /// </summary>
         private Value ParseCompileAndRun()
         {
-            var p = new Parser(ProgramToString());
-            p.Parse();
-            return CompileAndRun();
+            var source = ProgramToString();
+            var result = CompileAndRun();
+            Assert(ProgramToString() == source);
+
+            var other = new VMApplication();
+            var otherResult = other.RunSource(source);
+            Assert(other.ProgramToString() == source);
+            Assert(otherResult.TypeId == result.TypeId && otherResult.Data.Int == result.Data.Int);
+            return result;
+        }
+
+        private static void Assert(bool condition, 
+            [System.Runtime.CompilerServices.CallerArgumentExpression(nameof(condition))] string? text = null)
+        {
+            if (!condition)
+                throw new Exception("Test failed: " + text);
         }
 
         private void TestFactorialFunctionWhileComparaisonWithReturn()
@@ -83,11 +98,11 @@ namespace Append.Test
                 );
             SetMain(new ASTBlock([
                 f,
-                new ASTResolvedCall(f, [new ASTConst(Value.FromInt(6L))])
+                new ASTCall(f.Name, [new ASTConst(Value.FromInt(6L))])
             ]));
             var result = ParseCompileAndRun();
-            Debug.Assert(result.TypeId == Types.TypeId.Int && result.Data.Int == 720);
-            Debug.Assert(ProgramToString() ==
+            Assert(result.TypeId == Types.TypeId.Int && result.Data.Int == 720);
+            Assert(ProgramToString().ReplaceLineEndings("\n") ==
 @"func N: int 'factorialWhileComp' {
   var result: int
   result := 1
@@ -97,7 +112,7 @@ namespace Append.Test
   }
   return result
 }
-6 factorialWhileComp");
+6 factorialWhileComp".ReplaceLineEndings("\n"));
         }
 
         private void TestFactorialFunctionRecursive()
@@ -110,16 +125,16 @@ namespace Append.Test
                     new ASTConst(Value.FromInt(1L)),
                     new ASTCall("*",
                         [new ASTCall("factorialRec", [new ASTCall("-", [new ASTReadVar("N"), new ASTConst(Value.FromInt(1L))])]),
-                        new ASTReadVar("N")]))
-                );
+                        new ASTReadVar("N")])),
+                returnTypeName: "int");
             SetMain(
-                new ASTBlock([f, new ASTResolvedCall(f, [new ASTConst(Value.FromInt(6L))])])
+                new ASTBlock([f, new ASTCall(f.Name, [new ASTConst(Value.FromInt(6L))])])
             );
             var result = ParseCompileAndRun();
-            Debug.Assert(result.TypeId == Types.TypeId.Int && result.Data.Int == 720);
-            Debug.Assert(ProgramToString() ==
-@"func N: int 'factorialRec' => N <= 1 ? 1 else (N - 1) factorialRec * N
-6 factorialRec");
+            Assert(result.TypeId == Types.TypeId.Int && result.Data.Int == 720);
+            Assert(ProgramToString().ReplaceLineEndings("\n") ==
+@"func N: int 'factorialRec' -> int => N <= 1 ? 1 else (N - 1) factorialRec * N
+6 factorialRec".ReplaceLineEndings("\n"));
         }
 
         private Value TestFactorialFunctionRecursiveAccumulationTailCall()
@@ -129,15 +144,15 @@ namespace Append.Test
             var f = FactorialFunctionRecursiveAccumulationTailCall();
             SetMain(new ASTMain([
                 f,
-                new ASTResolvedCall(f,
+                new ASTCall(f.Name,
                 [new ASTConst(Value.FromInt(6)), new ASTConst(Value.FromInt(1L))])
                 ]));
-            result = CompileAndRun();
-            Debug.Assert(result.TypeId == Types.TypeId.Int && result.Data.Int == 720);
-            Debug.Assert(ProgramToString() ==
-@"func acc: int 'factorialTail' N: int
+            result = ParseCompileAndRun();
+            Assert(result.TypeId == Types.TypeId.Int && result.Data.Int == 720);
+            Assert(ProgramToString().ReplaceLineEndings("\n") ==
+@"func N: int 'factorialTail' acc: int -> int
   => N <= 1 ? acc else (N - 1) factorialTail (acc * N)
-6 factorialTail 1");
+6 factorialTail 1".ReplaceLineEndings("\n"));
             return result;
         }
 
@@ -150,8 +165,8 @@ namespace Append.Test
                     new ASTCall("factorialTail", [
                         new ASTCall("-", [new ASTReadVar("N"), new ASTConst(Value.FromInt(1L))]),
                         new ASTCall("*", [new ASTReadVar("acc"), new ASTReadVar("N")])
-                        ], TailCall: true))
-                );
+                        ])),
+                returnTypeName: "int");
 
         private void TestFactorialFunctionRecursiveTailCall()
         {
@@ -159,10 +174,10 @@ namespace Append.Test
             var f = FactorialFunctionRecursiveTailCall();
             SetMain(new ASTMain([
                 f,
-                new ASTResolvedCall(f, [new ASTConst(Value.FromInt(6L))])
+                new ASTCall(f.Name, [new ASTConst(Value.FromInt(6L))])
             ]));
             var result = ParseCompileAndRun();
-            Debug.Assert(result.TypeId == Types.TypeId.Int && result.Data.Int == 720);
+            Assert(result.TypeId == Types.TypeId.Int && result.Data.Int == 720);
         }
 
         private static ASTFunction FactorialFunctionRecursiveTailCall()
@@ -181,14 +196,14 @@ namespace Append.Test
         {
             Reset();
             var addOneFunc = AddOne();
-            var callNode = new ASTResolvedCall(addOneFunc, [new ASTConst(Value.FromInt(3L))]);
+            var callNode = new ASTCall(addOneFunc.Name, [new ASTConst(Value.FromInt(3L))]);
             var compNode = new ASTCall("<", [callNode, new ASTConst(Value.FromInt(8L))]);
             SetMain(new ASTMain([
                 addOneFunc,
                 compNode
                 ]));
             var result = ParseCompileAndRun();
-            Debug.Assert(result.TypeId == Types.TypeId.Bool && result.Data.Bool == true);
+            Assert(result.TypeId == Types.TypeId.Bool && result.Data.Bool);
         }
 
         private static ASTFunction AddOne()
@@ -197,8 +212,8 @@ namespace Append.Test
                 body: new ASTReturn(
                         new ASTCall(
                             "+",
-                            [new ASTCastFloatToInt(
-                                new ASTConst(Value.FromFloat(1.2))),
+                            [new ASTCall("int",
+                                [new ASTConst(Value.FromFloat(1.2))]),
                             new ASTReadVar("a")]))
                 );
 
@@ -215,7 +230,7 @@ namespace Append.Test
                 new ASTReadVar("a")
             ]));
             var result = ParseCompileAndRun();
-            Debug.Assert(result.TypeId == Types.TypeId.Int && result.Data.Int == 42);
+            Assert(result.TypeId == Types.TypeId.Int && result.Data.Int == 42);
         }
     }
 }

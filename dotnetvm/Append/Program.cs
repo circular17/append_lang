@@ -1,4 +1,30 @@
-﻿// See https://aka.ms/new-console-template for more information
-var app = new Append.Test.TestAST();
-app.DoTest();
+﻿// Append.exe program.ap    runs a program
+// Append.exe               runs the tests
+if (args.Length == 0)
+{
+    new Append.Test.TestAST().DoTest();
+    new Append.Test.TestSource().DoTest();
+    return 0;
+}
 
+string source;
+try
+{
+    source = File.ReadAllText(args[0]);
+}
+catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+{
+    Console.Error.WriteLine(e.Message);
+    return 2;
+}
+
+try
+{
+    new Append.VMApplication().RunSource(source);
+    return 0;
+}
+catch (Append.AppendException e)
+{
+    Console.Error.WriteLine($"{args[0]}: {e.Describe(source)}");
+    return 1;
+}

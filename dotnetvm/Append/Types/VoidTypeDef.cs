@@ -1,13 +1,11 @@
-﻿using Append.Memory;
-
-namespace Append.Types
+﻿namespace Append.Types
 {
     public class VoidTypeDef()
         : TypeDef("void", [])
     {
         public const string VoidLitteral = "()";
 
-        public override Value MakeValueFromLiteral(TypeId typeId, string text, Heap heap)
+        public override Value MakeValueFromLiteral(TypeId typeId, string text)
         {
             if (TypeManager.IsRefType(typeId))
                 throw new Exception("Void cannot be referenced");
@@ -18,7 +16,7 @@ namespace Append.Types
             return Value.Void;
         }
 
-        public override string ToLiteral(Value value, Heap heap)
+        public override string ToLiteral(Value value)
         {
             return VoidLitteral;
         }

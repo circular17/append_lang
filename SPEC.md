@@ -1,0 +1,115 @@
+# Append: syntax of the virtual machine
+
+This describes what the virtual machine in `dotnetvm/` runs today. What is planned is listed at the end.
+
+## Program
+
+A program is a sequence of instructions, one per line. Comments are `// ...` and `/* ... */`.
+
+## Types and values
+
+| Type | Literals | |
+|---|---|---|
+| `int` | `42`, `-3` | 64 bits, wraps around on overflow |
+| `float` | `1.5`, `4.0`, `1e3` | 64 bits |
+| `bool` | `yes`, `no` | |
+| `string` | `"hello"` | `""` for a quote, `{{` and `}}` for braces |
+| `void` | `()` | absence of value |
+
+There is no implicit conversion. `2 float` and `2.9 int` (which truncates) convert explicitly.
+
+## Variables
+
+```
+var a: int         // default value: 0, 0.0, no or ""
+var b: int = 5
+var c = 5          // the type is inferred
+a := 1
+a += 2             // also -= *= /= %=
+```
+
+`=` defines a variable or compares, `:=` changes a variable. A variable is visible from its definition to the end of its block. An inner block can define another variable with the same name.
+
+## Functions
+
+A function is defined the way it is called: the first parameter comes before the name.
+
+```
+func a: int 'inc' => a + 1
+func a: int 'clamp' low: int; high: int {
+  a < low ? return low
+  a > high ? return high
+  a                            // the last value is returned
+}
+func () 'answer' => 42
+
+5 inc
+15 clamp 0; 10
+() answer
+```
+
+- The return type can be written after the parameters: `func a: int 'inc' -> int => a + 1`. It is **required if the function is called before the end of its definition**, in particular if it is recursive.
+- With a declared return type, a function can be called anywhere in its block. Otherwise, only after its definition.
+- Several functions can have the same name with different parameter types.
+- The operators `* / % + - < <= = != >= >` can be defined for other types: `func a: int '+' b: float => a float + b`.
+- A nested function has access to the variables of the enclosing functions.
+- A function calling itself as its last action does not use more memory.
+
+### Arguments
+
+An argument can be a call, so calls group **to the right**. The pipe `\` applies a function to everything before it, and can start a line:
+
+```
+2 add 3 squared      // 2 add (3 squared)
+2 add 3 \ squared    // (2 add 3) squared
+```
+
+Other expressions need brackets, including negative numbers: `n f (a + 1)`, `n f (-1)`. `n f - 1` is a subtraction.
+
+## Priorities
+
+From the strongest to the weakest:
+
+1. literals, variables, brackets
+2. `-a`
+3. function calls: `a f b; c`
+4. `* / %`
+5. `+ -`
+6. `< <= = != >= >`
+7. pipe: `a \ f b`
+8. `condition ? a else b`
+9. `:= += -= *= /= %=`
+
+So `6 factorial * 2` is `(6 factorial) * 2`. Operators of the same level group to the left.
+
+## Control flow
+
+```
+a > 5 ? "big" print                  // without else, there is no value
+var b = a > 5 ? 1 else 2             // both values must have the same type
+
+i < 10 loop {
+  i += 1
+  i = 3 ? next                       // goes to the next iteration
+  i = 7 ? break                      // exits the loop
+}
+loop { ... }                         // until break or return
+```
+
+Each branch is an instruction or a block `{ ... }`. The `else` can be on the next line.
+
+## Output
+
+`value print` writes an `int`, `float`, `bool` or `string` and ends the line.
+
+## Errors
+
+Syntax, name and type errors are reported with line and column before running anything. While running, a division by zero or too many nested calls stop the program.
+
+## Not available yet
+
+- logical operators `& or xor not`, exponentiation `^`, concatenation `++`, comparison of strings and booleans
+- values inside strings: `"total: {n}"`
+- tags and pattern matching: `| #ok @x -> ...`
+- lists, records, lambdas, generic functions
+- traits, effects, `async`, enumerators

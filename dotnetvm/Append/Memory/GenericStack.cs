@@ -19,31 +19,17 @@
             return result;
         }
 
-        public Value Peek(int index)
-        {
-            if (index < 0)
-                return _stack[^(-index)];
-            else
-                return _stack[index];
-        }
+        public Value Peek(int index) => _stack[index];
 
-        public void Poke(int index, Value value)
-        {
-            if (index < 0)
-              _stack[^(-index)] = value;
-            else
-              _stack[index] = value;
-        }
+        public void Poke(int index, Value value) => _stack[index] = value;
 
-        public void EnterFrame(GenericStack source, int frameSize)
+        /// <summary>
+        /// Removes the last values, so that there remains the specified count
+        /// </summary>
+        public void Truncate(int count)
         {
-            for (int i = 0; i < frameSize; i++)
-                Push(source.Pop());
-        }
-
-        public void ExitFrame(int frameSize)
-        {
-            _stack.RemoveRange(_stack.Count - frameSize, frameSize);
+            if (count < _stack.Count)
+                _stack.RemoveRange(count, _stack.Count - count);
         }
 
         public void Clear()

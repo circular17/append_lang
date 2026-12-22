@@ -1,85 +1,58 @@
 ﻿using Append.Parsing;
-using Append.Types;
 
 namespace Append.AST
 {
-    public class ASTResolvedCall : ASTNode
+    /// <summary>
+    /// Call of a known function. ParentHops is the number of levels to go up from 
+    /// the calling function to find the one where the called function is defined.
+    /// </summary>
+    public class ASTResolvedCall(ASTFunction Function, ASTNode[] Parameters, int ParentHops) : ASTNode
     {
-        private readonly ASTFunction _function;
-        public ASTFunction Function => _function;
+        public ASTFunction Function { get; } = Function;
 
-        private readonly ASTNode[] _parameters;
-
-        public ASTResolvedCall(ASTFunction Function, ASTNode[] Parameters)
-        {
-            _function = Function;
-            _parameters = Parameters;
-            if (Parameters.Length != Function.ParameterCount)
-                throw new ArgumentException("Parameter count do not match function declaration");
-        }
-
-        internal override TypeId KnownType => _function.KnownType;
-
-        internal override int SubNodeCount => _parameters.Length;
+        internal override int SubNodeCount => Parameters.Length;
         internal override ASTNode GetSubNode(int index)
         {
-            if (index < _parameters.Length)
-                return _parameters[index];
-            else 
-                throw new ArgumentOutOfRangeException(nameof(index));
+            return Parameters[index];
         }
         internal override void SetSubNode(int index, ASTNode node)
         {
-            if (index < _parameters.Length)
-                _parameters[index] = node;
-            else
-                throw new ArgumentOutOfRangeException(nameof(index));
+            Parameters[index] = node;
         }
 
         internal override (ASTSignal, ASTNode?) Step(VMThread context, ref int step)
         {
-            if (step < _parameters.Length)
+            if (step > 0 && step <= Parameters.Length)
+                context.PushValue(); // push previous parameter
+
+            if (step < Parameters.Length)
             {
-                if (step > 0)
-                    context.PushValue(); // push previous parameter
-                var nextNode = _parameters[step];
+                var nextNode = Parameters[step];
                 step++;
                 return (ASTSignal.Enter, nextNode);
             }
-            else if (step == _parameters.Length)
+            else if (step == Parameters.Length)
             {
-                context.PushValue(); // push last parameter
-                context.EnterFrame(_parameters.Length);
+                context.EnterFrame(Function, ParentHops);
                 step++;
-                context.PushUnwind(this,returnStep: step);
-                return (ASTSignal.Enter, _function);
+                context.PushUnwind(this, returnStep: step);
+                return (ASTSignal.Enter, Function);
             }
             else
             {
 #if DEBUG
-                if (step > _parameters.Length + 1)
+                if (step > Parameters.Length + 1)
                     throw new Exceptions.InvalidStepException();
 #endif
                 context.PopUnwind(this);
-                context.ExitFrame(_parameters.Length);
+                context.ExitFrame();
+                if (Function.ReturnType == Types.TypeId.Void)
+                    context.Value = Value.Void;
                 return (ASTSignal.Done, null);
             }
         }
 
         internal override string ToString(int surroundingPriority)
-        {
-            var myPriority = Operations.Priorty(_function.Name);
-            string span;
-            if (_parameters.Length == 0)
-                span = $"() {_function.Name}";
-            else if (_parameters.Length == 1)
-                span = $"{_parameters[0].ToString(myPriority)} {_function.Name}";
-            else
-                span = $"{_parameters[0].ToString(myPriority)} {_function.Name} "
-                    + string.Join("; ", _parameters.Skip(1).Select(p => p.ToString(myPriority)));
-        
-            return Operations.Brackets(
-                span, myPriority, surroundingPriority);
-        }
+            => Operations.CallToString(Function.Name, Parameters, surroundingPriority);
     }
 }

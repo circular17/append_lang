@@ -17,9 +17,8 @@
                     break;
 
                 char c = input[pos];
-                if (IsDigit(c) || 
-                    (IsSign(c) || c == '.') && pos + 1 < input.Length 
-                    && IsDigit(input[pos + 1]))
+                // the sign is not part of the number, otherwise "5-3" would not be a subtraction
+                if (IsDigit(c) || c == '.' && IsDigitAt(input, pos + 1))
                 {
                     tokens.Add(NumberToken(input, ref pos));
                     continue;
@@ -29,6 +28,10 @@
                 {
                     tokens.Add(CommentToken(input, ref pos));
                     continue;
+                }
+                else if (c == '"')
+                {
+                    tokens.Add(StringToken(input, ref pos));
                 }
                 else if (Operations.IsOperatorChar(c))
                 {
@@ -50,6 +53,9 @@
         private static bool IsDigit(char c)
             => c >= '0' && c <= '9';
 
+        private static bool IsDigitAt(string input, int pos)
+            => pos < input.Length && IsDigit(input[pos]);
+
         private static bool IsE(char c)
             => c == 'e' || c == 'E';
 
@@ -60,18 +66,38 @@
         {
             int startPos = pos;
             while (pos < input.Length && IsDigit(input[pos])) pos++;
-            if (pos < input.Length && input[pos] == '.')
+            // a range like "1..5" is not a decimal number
+            if (pos < input.Length && input[pos] == '.' && IsDigitAt(input, pos + 1))
             {
                 pos++;
                 while (pos < input.Length && IsDigit(input[pos])) pos++;
             }
-            if (pos < input.Length && IsE(input[pos]))
+            if (pos < input.Length && IsE(input[pos]) &&
+                (IsDigitAt(input, pos + 1) || 
+                pos + 1 < input.Length && IsSign(input[pos + 1]) && IsDigitAt(input, pos + 2)))
             {
                 pos++;
                 if (pos < input.Length && IsSign(input[pos])) pos++;
                 while (pos < input.Length && IsDigit(input[pos])) pos++;
             }
             return new Token(TokenKind.Number, startPos, pos - startPos, input);
+        }
+
+        private static Token StringToken(string input, ref int pos)
+        {
+            int startPos = pos;
+            pos++;
+            while (pos < input.Length && !IsLineEndingChar(input[pos]))
+            {
+                if (input[pos] == '"')
+                {
+                    pos++;
+                    if (pos == input.Length || input[pos] != '"')
+                        return new Token(TokenKind.String, startPos, pos - startPos, input);
+                }
+                pos++;
+            }
+            throw new ParsingException("Unterminated string.", startPos);
         }
 
         private static bool IsLineEndingChar(char c)
@@ -93,8 +119,9 @@
                 while (pos + 1 < input.Length && 
                     (input[pos] != '*' || input[pos + 1] != '/'))
                     pos++;
-                if (pos == input.Length - 1)
-                    pos++;
+                if (pos + 1 >= input.Length)
+                    throw new ParsingException("Unterminated comment.", startPos);
+                pos += 2;
             }
             return new Token(TokenKind.Comment, startPos, pos - startPos, input);
         }
@@ -103,7 +130,7 @@
             => c == '_' || char.IsLetter(c) || char.IsDigit(c);
 
         public static readonly string[] Keywords = 
-            ["func", "var", "loop", "else"];
+            ["func", "var", "loop", "else", "return", "break", "next", "yes", "no"];
 
         private static Token IdentifierToken(string input, ref int pos)
         {
@@ -144,7 +171,7 @@
                 return TokenKind.CloseBracket;
             else if (c == '|')
             {
-                if (c2 == ']' && c2 == '}')
+                if (c2 == ']' || c2 == '}')
                 {
                     pos++;
                     return TokenKind.CloseWideBracket;
@@ -167,8 +194,10 @@
                 else if (c == '{')
                     return TokenKind.OpenBrace;
                 else
-                    return TokenKind.OpenBracket;
+                    return TokenKind.OpenSquareBracket;
             }
+            else if (c == ']')
+                return TokenKind.CloseSquareBracket;
             else if (c == '=')
             {
                 if (c2 == '>')
@@ -215,9 +244,10 @@
             }
             else if (c == '>')
             {
-                if (c2 == '>')
+                if (c2 == '>' || c2 == '=')
                 {
                     // composition ">>"
+                    // greater than or equal ">="
                     pos++;
                 }
                 return TokenKind.Operator;
@@ -293,9 +323,11 @@
                     pos++;
                 return TokenKind.EndOfLine;
             }
+            else if (c == '\n')
+                return TokenKind.EndOfLine;
             else
             {
-                if (c2 == '=')
+                if (c2 == '=' && "*/%^&".Contains(c))
                 {
                     pos++;
                     return TokenKind.Assignment;

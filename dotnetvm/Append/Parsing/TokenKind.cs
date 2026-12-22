@@ -4,6 +4,7 @@
     {
         Unknown,
         Number,
+        String,           // "..."
         Operator,
         Identifier,
         Keyword,
@@ -13,8 +14,10 @@
         Void,             // ()
         OpenBrace,        // {
         CloseBrace,       // }
-        OpenBracket,      // (, [
-        CloseBracket,     // ), ]
+        OpenBracket,      // (
+        CloseBracket,     // )
+        OpenSquareBracket,  // [
+        CloseSquareBracket, // ]
         OpenWideBracket,  // {|, [|
         CloseWideBracket, // |}, |]   
         Pipe,             // |

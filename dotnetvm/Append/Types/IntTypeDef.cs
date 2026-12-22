@@ -1,17 +1,16 @@
-﻿using Append.Memory;
-using System.Globalization;
+﻿using System.Globalization;
 
 namespace Append.Types
 {
     public class IntTypeDef()
         : TypeDef("int", [])
     {
-        public override Value MakeValueFromLiteral(TypeId typeId, string text, Heap heap)
+        public override Value MakeValueFromLiteral(TypeId typeId, string text)
         {
             if (long.TryParse(text, CultureInfo.InvariantCulture, out var value))
             {
                 if (TypeManager.IsRefType(typeId))
-                    return Value.FromHandle(heap.AddObject(value), typeId);
+                    return Value.FromObject(value, typeId);
                 else
                 {
                     if (typeId != TypeId.Int)
@@ -25,17 +24,17 @@ namespace Append.Types
                 throw new Exception($"Integer litteral expected ({long.MinValue}..{long.MaxValue})");
         }
 
-        public static long GetValue(Value value, Heap heap)
+        public static long GetValue(Value value)
         {
             if (value.IsReference)
-                return (long)heap.GetObject(value.Data.Handle);
+                return (long)value.Object!;
             else
                 return value.Data.Int;
         }
 
-        public override string ToLiteral(Value value, Heap heap)
+        public override string ToLiteral(Value value)
         {
-            return GetValue(value, heap).ToString(CultureInfo.InvariantCulture);
+            return GetValue(value).ToString(CultureInfo.InvariantCulture);
         }
     }
 }

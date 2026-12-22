@@ -1,6 +1,6 @@
 ﻿namespace Append.Parsing
 {
-    internal class FunctionBodyExpected() : Exception("Function body expected.")
+    internal class FunctionBodyExpected() : ParsingException("Function body expected.")
     {
     }
 }

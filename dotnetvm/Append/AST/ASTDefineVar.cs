@@ -9,7 +9,6 @@ namespace Append.AST
         public ASTNode? InitialValue { get; set; } = InitialValue;
         internal Variable? Variable { get; set; }
 
-        internal override TypeId KnownType => TypeId.None; // a variable definition doesn't yield a value
 
         internal override int SubNodeCount => InitialValue == null ? 0 : 1;
 
@@ -35,8 +34,8 @@ namespace Append.AST
                 case 0:
                     if (InitialValue == null)
                     {
-                        context.Value = Value.DefaultFor(Variable.TypeId);
-                        context.PokeFrame(Variable.StackIndex, context.Value);
+                        context.WriteVariable(Variable, 0, Value.DefaultFor(Variable.TypeId));
+                        context.Value = Value.Void;
                         return (ASTSignal.Done, null);
                     }
                     else
@@ -50,14 +49,15 @@ namespace Append.AST
                     if (step != 1)
                         throw new Exceptions.InvalidStepException();
 #endif
-                    context.PokeFrame(Variable.StackIndex, context.Value);
+                    context.WriteVariable(Variable, 0, context.Value);
+                    context.Value = Value.Void;
                     return (ASTSignal.Done, null);
             }
         }
 
         internal override string ToString(int surroundingPriority)
         {
-            return $"var {Name}: {TypeName}" +
+            return $"var {Name}" + (TypeName == "" ? "" : $": {TypeName}") +
                 (InitialValue == null ? "" : $" = {InitialValue}");
         }
     }

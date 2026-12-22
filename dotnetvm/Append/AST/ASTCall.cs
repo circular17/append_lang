@@ -1,17 +1,14 @@
 ﻿using Append.Parsing;
-using Append.Types;
 
 namespace Append.AST
 {
-    internal class ASTCall(string FunctionName, ASTNode[] Parameters, bool TailCall = false) : ASTNode
+    /// <summary>
+    /// Call by name, replaced by the type checker once the function is known
+    /// </summary>
+    internal class ASTCall(string FunctionName, ASTNode[] Parameters) : ASTNode
     {
         public string FunctionName { get; } = FunctionName;
         public ASTNode[] Parameters { get; } = Parameters;
-        public bool TailCall { get; } = TailCall;
-
-        internal override TypeId KnownType => TypeId.None;
-        public TypeId[] KnownParameterTypes =>
-            [.. from p in Parameters select p.KnownType];
 
         internal override int SubNodeCount => Parameters.Length;
         internal override ASTNode GetSubNode(int index)
@@ -29,19 +26,6 @@ namespace Append.AST
         }
 
         internal override string ToString(int surroundingPriority)
-        {
-            var myPriority = Operations.Priorty(FunctionName);
-            string span;
-            if (Parameters.Length == 0)
-                span = $"() {FunctionName}";
-            else if (Parameters.Length == 1)
-                span = $"{Parameters[0].ToString(myPriority)} {FunctionName}";
-            else
-                span = $"{Parameters[0].ToString(myPriority)} {FunctionName} " 
-                    + string.Join("; ", Parameters.Skip(1).Select(p => p.ToString(myPriority)));
-            
-            return Operations.Brackets(
-                   span, myPriority, surroundingPriority);
-        }
+            => Operations.CallToString(FunctionName, Parameters, surroundingPriority);
     }
 }
