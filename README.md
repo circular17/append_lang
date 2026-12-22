@@ -4,6 +4,18 @@ Append is a programming language crafted on the core philosophy of appending act
 
 [Documentation](https://github.com/circular17/append_lang/wiki) available as wiki.
 
+## Status
+
+Append runs on a virtual machine in .NET, in `dotnetvm/`. The syntax is described in [SPEC.md](SPEC.md), with examples in `dotnetvm/sample/`.
+
+The first prototype, a transpiler to JavaScript with a different syntax, is archived in [legacy/](legacy/README.md).
+
+```
+cd dotnetvm/Append
+dotnet run -- ../sample/factorial.ap     # runs a program
+dotnet run                               # runs the tests
+```
+
 ## Characteristics and goals of Append
 
 **Simplicity and Brevity**: Distilled to its essence, Append strips away redundant symbols, offering a succinct syntax tailored for frequently-used constructs.
