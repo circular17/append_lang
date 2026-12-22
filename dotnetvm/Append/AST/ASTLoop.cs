@@ -1,5 +1,7 @@
 ﻿using Append.Types;
 
+using Append.Parsing;
+
 namespace Append.AST
 {
     internal class ASTLoop(ASTNode Condition, ASTNode Body) : ASTNode
@@ -69,9 +71,9 @@ namespace Append.AST
                 && c.Value.Data.Bool == true)
                 conditionStr = "";
             else
-                conditionStr = $"{Condition} ";
+                conditionStr = $"{Condition.ToString(Operations.Priorty(Operations.Case))} ";
 
-            return $"{conditionStr}loop {Body}";
+            return $"{conditionStr}loop {Body.ToString(surroundingPriority)}";
         }
     }
 }

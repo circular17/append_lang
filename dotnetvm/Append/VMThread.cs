@@ -127,7 +127,12 @@
         }
 
         internal Value ReadVariable(AST.Variable variable, int parentHops)
-            => _variableStack.Peek(_frames[FindFrame(parentHops)].Start + variable.Index);
+        {
+            var value = _variableStack.Peek(_frames[FindFrame(parentHops)].Start + variable.Index);
+            if (value.IsReference && value.Object == null)
+                throw new RunException($"The variable '{variable.Name}' is used before its definition.");
+            return value;
+        }
 
         internal void WriteVariable(AST.Variable variable, int parentHops, Value value)
             => _variableStack.Poke(_frames[FindFrame(parentHops)].Start + variable.Index, value);

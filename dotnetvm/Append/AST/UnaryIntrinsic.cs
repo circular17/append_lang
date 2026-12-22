@@ -41,9 +41,9 @@ namespace Append.AST
                 return (long)value;
         }
 
-        private static Value ToText(Value value) => Value.FromString(value.ToString());
+        internal static Value ToText(Value value) => Value.FromString(value.ToString());
 
-        private static Value Print(Value value)
+        internal static Value Print(Value value)
         {
             Console.WriteLine(value.ToString());
             return Value.Void;

@@ -48,6 +48,6 @@ namespace Append.AST
         }
 
         internal override string ToString(int surroundingPriority)
-            => $"{VarName} := {NewValue}";
+            => $"{VarName} := {NewValue.ToString(surroundingPriority)}";
     }
 }

@@ -76,6 +76,8 @@ namespace Append.AST
             var body = Body?.ToString() ?? VoidTypeDef.VoidLitteral;
             if (Body is ASTBlock)
                 return $"{header} {body}";
+            else if (Body is ASTMatch { IsFunctionBody: true })
+                return header + Environment.NewLine + Parsing.Formatting.Indent(body);
             else if (header.Length + 4 + body.Length > 79)
                 return header + Environment.NewLine + Parsing.Formatting.Indent("=> " + body);
             else

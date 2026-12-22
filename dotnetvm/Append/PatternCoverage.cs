@@ -1,0 +1,99 @@
+﻿using Append.AST;
+using Append.Types;
+
+namespace Append
+{
+    /// <summary>
+    /// Finds values that are not handled by patterns. Tags and booleans can be enumerated, 
+    /// other types are only entirely handled by patterns accepting everything.
+    /// </summary>
+    internal class PatternCoverage(TypeManager Types, TypeId Type)
+    {
+        private readonly List<Pattern[]> _handled = [];
+
+        /// <summary>
+        /// Adds a pattern
+        /// </summary>
+        /// <returns>False if the previous ones already handle all its values</returns>
+        public bool Add(Pattern pattern)
+        {
+            var useful = FindUnhandled(_handled, [pattern], [Type]) != null;
+            _handled.Add([pattern]);
+            return useful;
+        }
+
+        /// <summary>
+        /// Example of value that is not handled, or null if there is none
+        /// </summary>
+        public string? FindUnhandled()
+            => FindUnhandled(_handled, [new AnyPattern()], [Type])?[0];
+
+        /// <summary>
+        /// Looks for values accepted by the searched patterns but by none of the rows. 
+        /// There is one pattern for each type.
+        /// </summary>
+        private string[]? FindUnhandled(List<Pattern[]> rows, Pattern[] searched, TypeId[] types)
+        {
+            if (types.Length == 0)
+                return rows.Count == 0 ? [] : null;
+
+            var searchedName = NameOf(searched[0]);
+            if (searchedName != null || searched[0].IsAny && rows.Any(r => NameOf(r[0]) != null))
+            {
+                foreach (var (name, fields) in GetPossibilities(types[0]))
+                {
+                    if (searchedName != null && searchedName != name)
+                        continue;
+                    var unhandled = FindUnhandled(
+                        [.. rows.Select(r => Expand(r, name, fields.Length)).OfType<Pattern[]>()],
+                        Expand(searched, name, fields.Length)!,
+                        [.. fields, .. types[1..]]);
+                    if (unhandled != null)
+                    {
+                        var values = unhandled[..fields.Length].Select(v => v.Contains(' ') ? $"({v})" : v);
+                        return [$"{name} {string.Join("; ", values)}".TrimEnd(), .. unhandled[fields.Length..]];
+                    }
+                }
+                return null;
+            }
+
+            var others = FindUnhandled([.. rows.Where(r => r[0].IsAny).Select(r => r[1..])], searched[1..], types[1..]);
+            return others == null ? null : ["_", .. others];
+        }
+
+        private (string Name, TypeId[] Fields)[] GetPossibilities(TypeId type)
+        {
+            if (Types.GetTypeDef(type) is TagTypeDef tagType)
+                return [.. tagType.Tags.Select(t => ("#" + t.Name, t.Fields.Select(f => f.TypeId).ToArray()))];
+            else
+                return [.. BoolTypeDef.BoolLitterals.Select(b => (b, Array.Empty<TypeId>()))];
+        }
+
+        /// <summary>
+        /// Name of the possibility accepted by the pattern, or null if it is not limited to a specific one
+        /// </summary>
+        private static string? NameOf(Pattern pattern)
+        {
+            return pattern switch
+            {
+                TagPattern tag => "#" + tag.TagName,
+                ComparisonPattern { OperatorName: "=", Value: ASTConst { Value.TypeId: TypeId.Bool } constant }
+                    => constant.Value.ToString(),
+                _ => null
+            };
+        }
+
+        /// <summary>
+        /// Replaces the first pattern by the patterns of the values it contains, 
+        /// or returns null if it does not accept this possibility
+        /// </summary>
+        private static Pattern[]? Expand(Pattern[] row, string name, int fieldCount)
+        {
+            if (row[0].IsAny)
+                return [.. Enumerable.Repeat(new AnyPattern(), fieldCount), .. row[1..]];
+            if (NameOf(row[0]) != name)
+                return null;
+            return row[0] is TagPattern tag ? [.. tag.Values, .. row[1..]] : row[1..];
+        }
+    }
+}

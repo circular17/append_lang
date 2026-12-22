@@ -31,6 +31,9 @@ namespace Append
         public static Value FromObject(object obj, TypeId Type)
             => new(Type, new Data64(), obj);
 
+        /// <summary>
+        /// Value of a variable before it is defined. There is none for a type with tags.
+        /// </summary>
         public static Value DefaultFor(TypeId Type)
             => Type == TypeId.String ? FromString("") : new(Type, new Data64());
 
@@ -45,6 +48,7 @@ namespace Append
                 TypeId.Int => Data.Int.ToString(CultureInfo.InvariantCulture),
                 TypeId.Float => FloatTypeDef.Format(Data.Float),
                 TypeId.String => (string)Object!,
+                _ when Object is TagValue => Object.ToString()!,
                 _ => IsReference ? "<ref>" : "<const>",
             };
         }

@@ -14,6 +14,14 @@ namespace Append.Parsing
         public List<Token> Tokens { get; private set; } = [];
         private int _index;
 
+        /// <summary>
+        /// Whether an expression can be followed by cases. Otherwise the cases belong 
+        /// to an outer expression, unless there are brackets.
+        /// </summary>
+        private bool _casesAllowed = true;
+
+        private int _blockDepth;
+
         public ASTMain Parse() => ParseFrom(0, ParseProgram);
 
         private T ParseFrom<T>(int start, Func<T> parse)
@@ -76,7 +84,12 @@ namespace Append.Parsing
 
         private bool TryInstructionOrDefinition([NotNullWhen(true)] out ASTNode? instruction)
         {
-            if (TryFunction(out ASTFunction? function))
+            if (TryTypeDef(out ASTTypeDef? type))
+            {
+                instruction = type;
+                return true;
+            }
+            else if (TryFunction(out ASTFunction? function))
             {
                 instruction = function;
                 return true;
@@ -147,6 +160,135 @@ namespace Append.Parsing
                 return TryInstruction(out instruction);
         }
 
+        private bool TryTypeDef([NotNullWhen(true)] out ASTTypeDef? type)
+        {
+            var position = CurrentPosition;
+            if (!TryKeyword("type"))
+            {
+                type = null;
+                return false;
+            }
+
+            if (_blockDepth > 0)
+                throw new ParsingException("A type must be defined outside of blocks.", position);
+            if (!TryIdentifier(out var typeName))
+                throw new ExpectedTokenException(TokenKind.Identifier);
+            if (!TryToken(TokenKind.Operator, "="))
+                throw new ParsingException("Expecting '=' and the tags of the type.");
+            SkipEOL();
+            TryToken(TokenKind.Pipe); // optional before the first tag
+
+            List<(string, (string, string)[])> tags = [];
+            do
+            {
+                SkipEOL();
+                if (!TryToken(TokenKind.Tag, out string tag))
+                    throw new ExpectedTokenException(TokenKind.Tag);
+                tags.Add((tag[1..], [.. ParseVariablesAndTypes()]));
+            } while (TryNextCase());
+            type = At(position, new ASTTypeDef(typeName, [.. tags]));
+            return true;
+        }
+
+        /// <summary>
+        /// Goes after the next pipe, which can be on the following lines
+        /// </summary>
+        private bool TryNextCase()
+        {
+            var start = _index;
+            SkipEOL();
+            if (TryToken(TokenKind.Pipe))
+                return true;
+            _index = start;
+            return false;
+        }
+
+        private List<(string Name, string TypeName)> ParseVariablesAndTypes()
+        {
+            List<(string Name, string TypeName)> variables = [];
+            if (TryVariableAndType(out var variable))
+            {
+                variables.Add(variable);
+                while (TryToken(TokenKind.Semicolon))
+                {
+                    if (!TryVariableAndType(out variable))
+                        throw new ExpectedTokenException(TokenKind.Identifier);
+                    variables.Add(variable);
+                }
+            }
+            return variables;
+        }
+
+        /// <summary>
+        /// Parses cases: "| pattern, pattern -> body"
+        /// </summary>
+        private MatchCase[] ParseCases()
+        {
+            List<MatchCase> cases = [];
+            while (TryNextCase())
+            {
+                List<Pattern> patterns = [];
+                do
+                {
+                    SkipEOL();
+                    if (!TryPattern(out var pattern))
+                        throw new ParsingException("Pattern expected.");
+                    patterns.Add(pattern);
+                } while (TryToken(TokenKind.Comma));
+                ExpectToken(TokenKind.SingleArrow);
+                cases.Add(new MatchCase([.. patterns], ParseBranch()));
+            }
+            return [.. cases];
+        }
+
+        private static readonly string[] _patternOperators = ["<", "<=", ">", ">=", "!="];
+
+        private bool TryPattern([NotNullWhen(true)] out Pattern? pattern)
+        {
+            var position = CurrentPosition;
+            if (TryToken(TokenKind.AnyValue))
+                pattern = new AnyPattern();
+            else if (TryToken(TokenKind.Capture, out string capture))
+                pattern = new CapturePattern(capture[1..]);
+            else if (TryToken(TokenKind.Tag, out string tag))
+            {
+                List<Pattern> values = [];
+                if (TryPattern(out var value))
+                {
+                    values.Add(value);
+                    while (TryToken(TokenKind.Semicolon))
+                    {
+                        if (!TryPattern(out value))
+                            throw new ParsingException("Pattern expected.");
+                        values.Add(value);
+                    }
+                }
+                pattern = new TagPattern(tag[1..], [.. values]);
+            }
+            else if (IsToken(TokenKind.OpenBracket) && _index + 1 < Tokens.Count
+                && Tokens[_index + 1].Kind is TokenKind.Tag or TokenKind.Capture or TokenKind.AnyValue)
+            {
+                _index++;
+                TryPattern(out pattern);
+                ExpectToken(TokenKind.CloseBracket);
+            }
+            else
+            {
+                var comparison = TryOperator(out var operatorName, _patternOperators);
+                if (TryConcat(out var compared))
+                    pattern = new ComparisonPattern(comparison ? operatorName! : "=", compared);
+                else if (comparison)
+                    throw new RightOperandExpectedException();
+                else
+                {
+                    pattern = null;
+                    return false;
+                }
+            }
+            pattern!.Position = position;
+            return true;
+        }
+
         private bool TryVarDef([NotNullWhen(true)] out ASTDefineVar? def)
         {
             var position = CurrentPosition;
@@ -195,16 +337,8 @@ namespace Append.Parsing
                 throw new FunctionNameExpected();
             ExpectToken(TokenKind.SingleQuote);
 
-            if (parameters.Count > 0 && TryVariableAndType(out var nextParam))
-            {
-                parameters.Add(nextParam);
-                while (TryToken(TokenKind.Semicolon))
-                {
-                    if (!TryVariableAndType(out nextParam))
-                        throw new ExpectedTokenException(TokenKind.Identifier);
-                    parameters.Add(nextParam);
-                }
-            }
+            if (parameters.Count > 0)
+                parameters.AddRange(ParseVariablesAndTypes());
 
             string? returnTypeName = "";
             if (TryToken(TokenKind.SingleArrow) && !TryIdentifier(out returnTypeName))
@@ -218,6 +352,11 @@ namespace Append.Parsing
                 if (!TryInstruction(out var body))
                     throw new InstructionExpectedException();
                 function.Body = body;
+            }
+            else if (IsToken(TokenKind.Pipe) && parameters.Count > 0)
+            {
+                var subject = At(position, new ASTReadVar(parameters[0].Name));
+                function.Body = At(position, new ASTMatch(subject, ParseCases(), IsFunctionBody: true));
             }
             else
             {
@@ -236,6 +375,9 @@ namespace Append.Parsing
                 block = null;
                 return false;
             }
+            var casesAllowed = _casesAllowed;
+            _casesAllowed = true;
+            _blockDepth++;
             SkipEOL();
             List<ASTNode> instructions = [];
             while (!TryToken(TokenKind.CloseBrace))
@@ -247,6 +389,8 @@ namespace Append.Parsing
                     throw UnexpectedToken();
                 SkipEOL();
             }
+            _blockDepth--;
+            _casesAllowed = casesAllowed;
             block = At(position, new ASTBlock([.. instructions]));
             return true;
         }
@@ -396,7 +540,15 @@ namespace Append.Parsing
             if (!TryPipe(out expr))
                 return false;
             if (!TryToken(TokenKind.Operator, "?"))
+            {
+                if (_casesAllowed)
+                {
+                    var cases = ParseCases();
+                    if (cases.Length > 0)
+                        expr = At(position, new ASTMatch(expr, cases));
+                }
                 return true;
+            }
 
             var yesBody = ParseBranch();
             var beforeElse = _index;
@@ -413,9 +565,12 @@ namespace Append.Parsing
 
         private ASTNode ParseBranch()
         {
+            var casesAllowed = _casesAllowed;
+            _casesAllowed = false;
             SkipEOL();
             if (!TryBlockOrInstruction(out var branch))
                 throw new InstructionExpectedException();
+            _casesAllowed = casesAllowed;
             return branch;
         }
 
@@ -566,6 +721,13 @@ namespace Append.Parsing
                 _index = start;
             }
 
+            var position = CurrentPosition;
+            if (TryToken(TokenKind.Tag, out string tag))
+            {
+                expr = At(position, new ASTTag(tag[1..], ParseArguments()));
+                return true;
+            }
+
             if (!TryUnary(out expr))
                 return false;
             if (TryCalledFunction(out var called))
@@ -657,11 +819,14 @@ namespace Append.Parsing
             var position = CurrentPosition;
             if (TryToken(TokenKind.OpenBracket))
             {
+                var casesAllowed = _casesAllowed;
+                _casesAllowed = true;
                 SkipEOL();
                 if (!TryExpression(out expr))
                     throw new ExpressionExpectedException();
                 SkipEOL();
                 ExpectToken(TokenKind.CloseBracket);
+                _casesAllowed = casesAllowed;
                 return true;
             }
             else if (TryToken(TokenKind.Number, out string numberStr))

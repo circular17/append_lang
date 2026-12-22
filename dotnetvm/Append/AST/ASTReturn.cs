@@ -41,6 +41,6 @@ namespace Append.AST
         }
 
         internal override string ToString(int surroundingPriority)
-            => _result is ASTConst { Value.TypeId: TypeId.Void } ? "return" : $"return {_result}";
+            => _result is ASTConst { Value.TypeId: TypeId.Void } ? "return" : $"return {_result.ToString(surroundingPriority)}";
     }
 }
