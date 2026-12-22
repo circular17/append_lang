@@ -86,6 +86,12 @@ namespace Append
                     CheckInstructions(node, new Scope("block", scope), context, used, tail);
                     break;
 
+                case ASTLogical logical:
+                    CheckValue(node, 0, scope, context, TypeId.Bool, $"operand of '{logical.OperatorName}'");
+                    CheckValue(node, 1, scope, context, TypeId.Bool, $"operand of '{logical.OperatorName}'");
+                    node.Type = TypeId.Bool;
+                    break;
+
                 case ASTIf:
                     CheckValue(node, 0, scope, context, TypeId.Bool, "condition");
                     CheckSubNode(node, 1, scope, context, used: false, tail: false);

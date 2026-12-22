@@ -13,6 +13,11 @@
         /// </summary>
         public int Position { get; internal set; } = -1;
 
+        /// <summary>
+        /// Name of the function if the node is a call, the subnodes being its parameters
+        /// </summary>
+        internal virtual string? CalledFunctionName => null;
+
         internal abstract int SubNodeCount { get; }
         internal abstract ASTNode GetSubNode(int index);
         internal abstract void SetSubNode(int index, ASTNode node);

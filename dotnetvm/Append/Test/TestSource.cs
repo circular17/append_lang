@@ -14,6 +14,7 @@ namespace Append.Test
         {
             TestExpressions();
             TestInstructions();
+            TestLogic();
             TestStrings();
             TestFunctions();
             TestNestedFunctions();
@@ -86,6 +87,65 @@ namespace Append.Test
             Gives("var a = 1\nyes ? {\n var a = 2.5\n a := 3.5\n}\na", "1");
             Gives("var i = 0\nvar s = 0\ni < 3 loop {\n var k: int\n k += 1\n s += k\n i += 1\n}\ns", "3");
             Prints("\"hello\" print\n1 print\n4.0 print\nyes print", "hello\n1\n4.0\nyes\n");
+        }
+
+        private void TestLogic()
+        {
+            foreach (var (a, b, and, or, xor) in new[] { ("no", "no", "no", "no", "no"), ("no", "yes", "no", "yes", "yes"),
+                ("yes", "no", "no", "yes", "yes"), ("yes", "yes", "yes", "yes", "no") })
+            {
+                Gives($"{a} & {b}", and);
+                Gives($"{a} or {b}", or);
+                Gives($"{a} xor {b}", xor);
+            }
+            Gives("!yes", "no");
+            Gives("!!yes", "yes");
+            Gives("not yes", "no");
+            Gives("not not yes", "yes");
+            // priorities
+            Gives("yes or yes & no", "yes");
+            Gives("(yes or yes) & no", "no");
+            Gives("1 < 2 & 2 < 3", "yes");
+            Gives("!no & no", "no");
+            Gives("not no & no", "yes");
+            Gives("!(1 = 2)", "yes");
+            Gives("not 1 = 2", "yes");
+            Gives("not yes ? 1 else 2", "2");
+            Gives("yes &\nno", "no");
+            Gives("func a: bool 'neg' => !a\nyes & no neg", "yes");
+            Gives("func a: bool 'and' b: bool => a & b\nyes and !no", "yes");
+            // negated functions
+            const string even = "func n: int 'even' => n % 2 = 0\n";
+            Gives(even + "5 !even", "yes");
+            Gives(even + "4 !even & yes", "no");
+            Gives(even + "!(5 !even)", "no");
+            Gives(even + "2 + 3 \\ !even", "yes");
+            Gives("func a: int 'divides' b: int => b % a = 0\n3 !divides 10 & 5 divides 10", "yes");
+            Gives("func a: int 'f' b: bool => a > 1 & b\n2 f !no", "yes");
+            Gives("func a: int 'f' b: bool => a > 1 & b\n2 !f !no", "no");
+            Gives("func a: bool 'g' b: bool => a & b\n" + even + "yes g 5 !even", "yes");
+            Gives("func 'done' => no\n() !done", "yes");
+            Fails("func n: int 'inc' => n + 1\n5 !inc", "line 2, column 4: There is no function '!' for (int). It exists for (bool).");
+            // the right operand is evaluated only if needed
+            Gives("var d = 0\nd != 0 & 10 / d > 1", "no");
+            Gives("var d = 0\nd = 0 or 10 / d > 1", "yes");
+            Prints("func n: int 'say' {\n n print\n n > 0\n}\n0 say & 1 say\n2 say or 3 say\n4 say & 5 say", "0\n2\n4\n5\n");
+            Gives("var a = yes\na &= no\na", "no");
+            // comparisons
+            Gives("yes = yes", "yes");
+            Gives("yes != yes", "no");
+            Gives("\"a\" = \"a\" & \"a\" != \"b\"", "yes");
+            Gives("var a = \"x\"\na ++ \"y\" = \"xy\"", "yes");
+            Gives("\"a\" < \"b\" & \"b\" > \"a\" & \"a\" <= \"a\" & \"ab\" >= \"a\"", "yes");
+            Gives("\"Z\" < \"a\"", "yes");
+
+            Fails("yes & not no", "line 1, column 7: 'not' applies to everything after it: use '!' or put brackets around it.");
+            Fails("yes &", "line 1, column 6: Right operand expected.");
+            Fails("1 & yes", "line 1, column 1: The operand of '&' is of type bool but the value is of type int.");
+            Fails("yes or 1", "line 1, column 8: The operand of 'or' is of type bool but the value is of type int.");
+            Fails("!1", "line 1, column 1: There is no function '!' for (int). It exists for (bool).");
+            Fails("1 < 2 < 3", null);
+            Fails("var a = 1\na &= yes", "line 2, column 1: The operand of '&' is of type bool but the value is of type int.");
         }
 
         private void TestStrings()
@@ -165,6 +225,8 @@ namespace Append.Test
             IsFormatted("func a: int 'f' b: int => a - b\n-1 f (-2)\n(1 f 2) f (3 f 4)\n1 - (2 - 3)");
             IsFormatted("4.0 + 1.0\n\"a\"\"b{{\" print\nno");
             IsFormatted("var n = 1\n\"a {n + 1} {{b}} \"\"{\"c\"}\" ++ \"d\"");
+            IsFormatted("var a = yes\na & !a or (a xor no)\nnot a & no\n(not a) & no\n!(a & no)");
+            IsFormatted("func n: int 'even' => n % 2 = 0\n5 !even\n!(1 = 2)\n5 !even = no\n() !done\nfunc () 'done' -> bool => yes");
             IsFormatted("func () 'f' {\n  return\n}\n() f");
         }
 

@@ -376,13 +376,15 @@ namespace Append.Parsing
             var operatorPosition = CurrentPosition;
             var assignment = Tokens[_index].ToString();
             var operation = assignment[..^1]; // "+=" applies "+", ":=" just assigns
-            if (operation != ":" && !_definableOperators.Contains(operation))
+            if (operation != ":" && operation != Operations.BitAnd && !_definableOperators.Contains(operation))
                 throw UnexpectedToken();
             _index++;
             SkipEOL();
             if (!TryExpression(out var assignedValue))
                 throw new ExpressionExpectedException();
-            if (operation != ":")
+            if (operation == Operations.BitAnd)
+                assignedValue = At(operatorPosition, new ASTLogical(read, assignedValue, IsAnd: true));
+            else if (operation != ":")
                 assignedValue = At(operatorPosition, new ASTCall(operation, [read, assignedValue]));
             expr = At(position, new ASTWriteVar(read.VarName, assignedValue));
             return true;
@@ -422,7 +424,7 @@ namespace Append.Parsing
         /// </summary>
         private bool TryPipe([NotNullWhen(true)] out ASTNode? expr)
         {
-            if (!TryComparison(out expr))
+            if (!TryNot(out expr))
                 return false;
             while (true)
             {
@@ -434,11 +436,62 @@ namespace Append.Parsing
                     return true;
                 }
                 SkipEOL();
-                var position = CurrentPosition;
-                if (!TryIdentifier(out var functionName))
+                if (!TryCalledFunction(out var called))
                     throw new FunctionNameExpected();
-                expr = At(position, new ASTCall(functionName, [expr, .. ParseArguments()]));
+                expr = MakeCall(called, [expr, .. ParseArguments()]);
             }
+        }
+
+        /// <summary>
+        /// The word "not" applies to everything after it, contrary to "!" which only applies to the next value
+        /// </summary>
+        private bool TryNot([NotNullWhen(true)] out ASTNode? expr)
+        {
+            var position = CurrentPosition;
+            if (!TryKeyword(Operations.BitNegationWeak))
+                return TryOr(out expr);
+            if (!TryNot(out var operand))
+                throw new RightOperandExpectedException();
+            expr = At(position, new ASTCall(Operations.BitNegationWeak, [operand]));
+            return true;
+        }
+
+        private bool TryOr([NotNullWhen(true)] out ASTNode? expr)
+        {
+            var position = CurrentPosition;
+            if (!TryAnd(out expr))
+                return false;
+            while (true)
+            {
+                if (TryKeyword(Operations.Or))
+                    expr = At(position, new ASTLogical(expr, ParseLogicalOperand(TryAnd), IsAnd: false));
+                else if (TryKeyword(Operations.Xor))
+                    expr = At(position, new ASTCall(Operations.Xor, [expr, ParseLogicalOperand(TryAnd)]));
+                else
+                    return true;
+            }
+        }
+
+        private bool TryAnd([NotNullWhen(true)] out ASTNode? expr)
+        {
+            var position = CurrentPosition;
+            if (!TryComparison(out expr))
+                return false;
+            while (TryToken(TokenKind.Operator, Operations.BitAnd))
+                expr = At(position, new ASTLogical(expr, ParseLogicalOperand(TryComparison), IsAnd: true));
+            return true;
+        }
+
+        private ASTNode ParseLogicalOperand(TryLevelHandler nextLevel)
+        {
+            SkipEOL();
+            var position = CurrentPosition;
+            if (TryKeyword(Operations.BitNegationWeak))
+                throw new ParsingException("'not' applies to everything after it: "
+                    + "use '!' or put brackets around it.", position);
+            if (!nextLevel(out var operand))
+                throw new RightOperandExpectedException();
+            return operand;
         }
 
         delegate bool TryLevelHandler([NotNullWhen(true)] out ASTNode? expr);
@@ -496,35 +549,61 @@ namespace Append.Parsing
 
         /// <summary>
         /// Calls: "() f", "a f" or "a f b; c". An argument can itself be a call,
-        /// so that "a f b g" is "a f (b g)".
+        /// so that "a f b g" is "a f (b g)". The function can be negated: "a !f" is "!(a f)".
         /// </summary>
         private bool TryCall([NotNullWhen(true)] out ASTNode? expr)
         {
-            var position = CurrentPosition;
-            if (IsToken(TokenKind.Void) && _index + 1 < Tokens.Count
-                && Tokens[_index + 1].Kind == TokenKind.Identifier)
+            var start = _index;
+            if (TryToken(TokenKind.Void))
             {
-                _index++;
-                position = CurrentPosition;
-                TryIdentifier(out var name);
-                if (ParseArguments().Length > 0)
-                    throw new ParsingException($"'() {name}' is a call without parameters.", position);
-                expr = At(position, new ASTCall(name!, []));
-                return true;
+                if (TryCalledFunction(out var function))
+                {
+                    if (ParseArguments().Length > 0)
+                        throw new ParsingException($"'() {function.Name}' is a call without parameters.", function.Position);
+                    expr = MakeCall(function, []);
+                    return true;
+                }
+                _index = start;
             }
 
             if (!TryUnary(out expr))
                 return false;
-            position = CurrentPosition;
-            if (TryIdentifier(out var functionName))
-                expr = At(position, new ASTCall(functionName, [expr, .. ParseArguments()]));
+            if (TryCalledFunction(out var called))
+                expr = MakeCall(called, [expr, .. ParseArguments()]);
             return true;
+        }
+
+        /// <summary>
+        /// Name of a function after a value, preceded by "!" to have the opposite of its result
+        /// </summary>
+        private bool TryCalledFunction(out (string Name, int Position, bool Negated) function)
+        {
+            var start = _index;
+            var negated = TryToken(TokenKind.Operator, Operations.BitNegationStrong);
+            var position = CurrentPosition;
+            if (TryIdentifier(out var name))
+            {
+                function = (name, position, negated);
+                return true;
+            }
+            _index = start;
+            function = default;
+            return false;
+        }
+
+        private static ASTNode MakeCall((string Name, int Position, bool Negated) function, ASTNode[] parameters)
+        {
+            var call = At(function.Position, new ASTCall(function.Name, parameters));
+            return function.Negated 
+                ? At(function.Position, new ASTCall(Operations.BitNegationStrong, [call])) 
+                : call;
         }
 
         private ASTNode[] ParseArguments()
         {
             // "a f - b" is a subtraction, a negative argument needs brackets
-            if (IsToken(TokenKind.Operator) || !TryCall(out var argument))
+            if (IsToken(TokenKind.Operator) && Tokens[_index].ToString() != Operations.BitNegationStrong
+                || !TryCall(out var argument))
                 return [];
             List<ASTNode> arguments = [argument];
             while (TryToken(TokenKind.Semicolon))
@@ -539,6 +618,13 @@ namespace Append.Parsing
         private bool TryUnary([NotNullWhen(true)] out ASTNode? expr)
         {
             var position = CurrentPosition;
+            if (TryToken(TokenKind.Operator, Operations.BitNegationStrong))
+            {
+                if (!TryUnary(out var negated))
+                    throw new RightOperandExpectedException();
+                expr = At(position, new ASTCall(Operations.BitNegationStrong, [negated]));
+                return true;
+            }
             if (!TryToken(TokenKind.Operator, "-"))
                 return TryAtom(out expr);
 
