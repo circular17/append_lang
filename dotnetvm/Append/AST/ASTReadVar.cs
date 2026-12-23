@@ -12,12 +12,20 @@ namespace Append.AST
         /// </summary>
         internal int ParentHops { get; set; }
 
+        /// <summary>
+        /// Whether the value is only looked at, without being kept. A list then does not
+        /// need to be copied when the variable is modified afterwards.
+        /// </summary>
+        internal bool IsBorrowed { get; set; }
+
 
         internal override (ASTSignal, ASTNode?) Step(VMThread context, ref int step)
         {
             if (Variable == null)
                 throw new UnresolvedVariableException();
             context.Value = context.ReadVariable(Variable, ParentHops);
+            if (!IsBorrowed)
+                context.Value.Share();
             return (ASTSignal.Done, null);
         }
 

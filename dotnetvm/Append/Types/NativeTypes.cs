@@ -22,6 +22,7 @@ namespace Append.Types
             RegisterType(typeManager, scope, TypeId.BoxedInt, intType);
             RegisterType(typeManager, scope, TypeId.BoxedFloat, floatType);
             RegisterType(typeManager, scope, TypeId.String, stringType);
+            RegisterType(typeManager, scope, TypeId.Range, new RangeTypeDef());
 
             foreach (var operation in BinaryIntrinsic.BinaryIntrinsics)
                 AddIntrinsic(typeManager, scope, operation.Name, [operation.LeftType, operation.RightType],
@@ -30,16 +31,59 @@ namespace Append.Types
             foreach (var operation in UnaryIntrinsic.UnaryIntrinsics)
                 AddIntrinsic(typeManager, scope, operation.Name, [operation.OperandType],
                     operation.ResultType, p => new ASTUnaryIntrinsic(p[0], operation));
+
+            AddCommonFunctions(typeManager, scope, TypeId.Range);
+            AddUnary(typeManager, scope, new("count", TypeId.Range, r => Value.FromInt(RangeValue.Of(r).Count), TypeId.Int));
+            AddBinary(typeManager, scope, new(RangeValue.Included, TypeId.Int, TypeId.Int, 
+                (start, end) => MakeRange(start, end, true), TypeId.Range));
+            AddBinary(typeManager, scope, new(RangeValue.Excluded, TypeId.Int, TypeId.Int, 
+                (start, end) => MakeRange(start, end, false), TypeId.Range));
+        }
+
+        private static Value MakeRange(Value start, Value end, bool isEndIncluded)
+            => Value.FromObject(new RangeValue(start.Data.Int, end.Data.Int, isEndIncluded), TypeId.Range);
+
+        private static void AddUnary(TypeManager typeManager, Scope scope, UnaryIntrinsic operation)
+            => AddIntrinsic(typeManager, scope, operation.Name, [operation.OperandType],
+                operation.ResultType, p => new ASTUnaryIntrinsic(p[0], operation));
+
+        private static void AddBinary(TypeManager typeManager, Scope scope, BinaryIntrinsic operation)
+            => AddIntrinsic(typeManager, scope, operation.Name, [operation.LeftType, operation.RightType],
+                operation.ResultType, p => new ASTBinaryIntrinsic(p[0], p[1], operation));
+
+        /// <summary>
+        /// Adds the functions of a type of list
+        /// </summary>
+        /// <param name="optional">Type of an element that can be missing</param>
+        public static void AddListFunctions(TypeManager typeManager, Scope scope, TypeId type, 
+            TypeId element, TypeId optional, OutcomeTypeDef optionalDefinition)
+        {
+            Value GetItem(Value list, long index)
+            {
+                var items = ListValue.Of(list).Items;
+                return Value.FromObject(index >= 0 && index < items.Count
+                    ? new TagValue(optionalDefinition.Ok, [items[(int)index].Share()])
+                    : new TagValue(optionalDefinition.Missing, []), optional);
+            }
+
+            AddCommonFunctions(typeManager, scope, type);
+            AddUnary(typeManager, scope, new("count", type, l => Value.FromInt(ListValue.Of(l).Items.Count), TypeId.Int));
+            AddUnary(typeManager, scope, new("first", type, l => GetItem(l, 0), optional));
+            AddUnary(typeManager, scope, new("last", type, l => GetItem(l, ListValue.Of(l).Items.Count - 1), optional));
+            AddBinary(typeManager, scope, new("at", type, TypeId.Int, (l, i) => GetItem(l, i.Data.Int), optional));
+            AddBinary(typeManager, scope, new("++", type, type, ListValue.Concat, type));
+            if (element == TypeId.Int)
+                AddUnary(typeManager, scope, new("list", TypeId.Range, r => RangeValue.ToList(r, type), type));
         }
 
         /// <summary>
-        /// Adds the functions that are available for all types with tags
+        /// Adds the functions that are available for all types containing other values
         /// </summary>
-        public static void AddTagTypeFunctions(TypeManager typeManager, Scope scope, TypeId type)
+        public static void AddCommonFunctions(TypeManager typeManager, Scope scope, TypeId type)
         {
             foreach (var operation in new BinaryIntrinsic[] {
-                new("=", type, type, (l, r) => Value.FromBool(TagValue.AreEqual(l, r)), TypeId.Bool),
-                new("!=", type, type, (l, r) => Value.FromBool(!TagValue.AreEqual(l, r)), TypeId.Bool) })
+                new("=", type, type, (l, r) => Value.FromBool(NestedValue.AreEqual(l, r)), TypeId.Bool),
+                new("!=", type, type, (l, r) => Value.FromBool(!NestedValue.AreEqual(l, r)), TypeId.Bool) })
                 AddIntrinsic(typeManager, scope, operation.Name, [type, type],
                     operation.ResultType, p => new ASTBinaryIntrinsic(p[0], p[1], operation));
 

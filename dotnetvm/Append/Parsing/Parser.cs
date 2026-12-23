@@ -131,7 +131,7 @@ namespace Append.Parsing
             else if (TryExpression(out ASTNode? expr))
             {
                 if (TryKeyword("loop"))
-                    instruction = At(position, new ASTLoop(expr, ParseLoopBody()));
+                    instruction = At(position, ParseLoop(expr));
                 else
                     instruction = expr;
                 return true;
@@ -139,6 +139,23 @@ namespace Append.Parsing
 
             instruction = null;
             return false;
+        }
+
+        /// <summary>
+        /// Parses what follows "a loop": "body", "@name body" or cases
+        /// </summary>
+        private ASTLoop ParseLoop(ASTNode source)
+        {
+            if (TryToken(TokenKind.Capture, out string capture))
+                return new ASTLoop(source, ParseLoopBody()) { Capture = capture[1..] };
+
+            var position = CurrentPosition;
+            var cases = _casesAllowed ? ParseCases() : [];
+            if (cases.Length == 0)
+                return new ASTLoop(source, ParseLoopBody());
+            // the value to compare is set by the type checker
+            return new ASTLoop(source, At(position, 
+                new ASTMatch(new ASTConst(Value.Void), cases) { IsLoopBody = true }));
         }
 
         private ASTNode ParseLoopBody()
@@ -421,11 +438,18 @@ namespace Append.Parsing
         }
 
         /// <summary>
-        /// Name of a type, followed by "?" if the value is optional or "!" if it can be an error
+        /// Name of a type or "[type]" for a list, followed by "?" if the value is optional or "!" if it can be an error
         /// </summary>
         private bool TryTypeName([NotNullWhen(true)] out string? typeName)
         {
-            if (!TryIdentifier(out typeName))
+            if (TryToken(TokenKind.OpenSquareBracket))
+            {
+                if (!TryTypeName(out var elementTypeName))
+                    throw new MissingTypeException();
+                ExpectToken(TokenKind.CloseSquareBracket);
+                typeName = Types.ListTypeDef.NameFor(elementTypeName);
+            }
+            else if (!TryIdentifier(out typeName))
                 return false;
             if (TryOperator(out var suffix, _typeSuffixes))
             {
@@ -534,7 +558,14 @@ namespace Append.Parsing
             if (!IsToken(TokenKind.Assignment))
                 return true;
 
-            if (expr is not ASTReadVar read)
+            List<ASTNode> indexes = [];
+            var target = expr;
+            while (target is ASTIndex indexed)
+            {
+                indexes.Insert(0, indexed.GetSubNode(1));
+                target = indexed.GetSubNode(0);
+            }
+            if (target is not ASTReadVar read)
                 throw new LeftSideCannotBeAssignedException();
             var operatorPosition = CurrentPosition;
             var assignment = Tokens[_index].ToString();
@@ -545,6 +576,11 @@ namespace Append.Parsing
             SkipEOL();
             if (!TryExpression(out var assignedValue))
                 throw new ExpressionExpectedException();
+            if (indexes.Count > 0)
+            {
+                expr = At(operatorPosition, new ASTWriteIndex(read.VarName, [.. indexes], assignment, assignedValue));
+                return true;
+            }
             if (operation == Operations.BitAnd)
                 assignedValue = At(operatorPosition, new ASTLogical(read, assignedValue, IsAnd: true));
             else if (operation != ":")
@@ -685,7 +721,13 @@ namespace Append.Parsing
         private readonly string[] _concatOperators = Operations.Concat.Split(' ');
         private bool TryConcat([NotNullWhen(true)] out ASTNode? expr)
         {
-            return TryBinaryOperator(out expr, _concatOperators, TryAddition);
+            return TryBinaryOperator(out expr, _concatOperators, TryRange);
+        }
+
+        private readonly string[] _rangeOperators = Operations.Range.Split(' ');
+        private bool TryRange([NotNullWhen(true)] out ASTNode? expr)
+        {
+            return TryBinaryOperator(out expr, _rangeOperators, TryAddition);
         }
 
         private readonly string[] _additionOperators = Operations.Addition.Split(' ');
@@ -816,7 +858,7 @@ namespace Append.Parsing
                 return true;
             }
             if (!TryToken(TokenKind.Operator, "-"))
-                return TryAtom(out expr);
+                return TryIndexed(out expr);
 
             if (TryToken(TokenKind.Number, out string numberStr))
                 expr = At(position, NumberConstant("-" + numberStr, position));
@@ -840,6 +882,48 @@ namespace Append.Parsing
             else if (long.TryParse(text, CultureInfo.InvariantCulture, out var intValue))
                 return new ASTConst(Value.FromInt(intValue));
             throw new ParsingException($"Number out of range: {text}", position);
+        }
+
+        /// <summary>
+        /// Value that can be followed by indexes: "a[i][j]"
+        /// </summary>
+        private bool TryIndexed([NotNullWhen(true)] out ASTNode? expr)
+        {
+            if (!TryAtom(out expr))
+                return false;
+            while (IsToken(TokenKind.OpenSquareBracket))
+            {
+                var position = CurrentPosition;
+                var indexes = ParseItems();
+                if (indexes.Length != 1)
+                    throw new ParsingException("Expecting one index.", position);
+                expr = At(position, new ASTIndex(expr, indexes[0]));
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// Parses expressions in square brackets, separated by commas
+        /// </summary>
+        private ASTNode[] ParseItems()
+        {
+            ExpectToken(TokenKind.OpenSquareBracket);
+            var casesAllowed = _casesAllowed;
+            _casesAllowed = true;
+            List<ASTNode> items = [];
+            SkipEOL();
+            if (!IsToken(TokenKind.CloseSquareBracket))
+                do
+                {
+                    SkipEOL();
+                    if (!TryExpression(out var item))
+                        throw new ExpressionExpectedException();
+                    items.Add(item);
+                    SkipEOL();
+                } while (TryToken(TokenKind.Comma));
+            ExpectToken(TokenKind.CloseSquareBracket);
+            _casesAllowed = casesAllowed;
+            return [.. items];
         }
 
         private bool TryAtom([NotNullWhen(true)] out ASTNode? expr)
@@ -866,6 +950,8 @@ namespace Append.Parsing
             }
             else if (TryToken(TokenKind.Identifier, out string varName))
                 expr = new ASTReadVar(varName);
+            else if (IsToken(TokenKind.OpenSquareBracket))
+                expr = new ASTList(ParseItems());
             else if (TryKeyword("yes"))
                 expr = new ASTConst(Value.FromBool(true));
             else if (TryKeyword("no"))

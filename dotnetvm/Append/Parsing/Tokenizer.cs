@@ -309,7 +309,7 @@
                         return TokenKind.ThreeDots;
                     }
 
-                    if (pos < input.Length && input[pos] == '=') // inclusive "..="
+                    if (pos < input.Length && input[pos] is '=' or '<') // end included "..=" or not "..<"
                         pos++;
                     return TokenKind.Operator;
                 }

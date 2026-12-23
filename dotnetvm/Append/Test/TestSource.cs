@@ -14,6 +14,10 @@ namespace Append.Test
         {
             TestExpressions();
             TestInstructions();
+            TestLists();
+            TestListCopies();
+            TestLoopOnValues();
+            TestListErrors();
             TestOutcomes();
             TestOutcomeErrors();
             TestTags();
@@ -92,6 +96,145 @@ namespace Append.Test
             Gives("var a = 1\nyes ? {\n var a = 2.5\n a := 3.5\n}\na", "1");
             Gives("var i = 0\nvar s = 0\ni < 3 loop {\n var k: int\n k += 1\n s += k\n i += 1\n}\ns", "3");
             Prints("\"hello\" print\n1 print\n4.0 print\nyes print", "hello\n1\n4.0\nyes\n");
+        }
+
+        private void TestLists()
+        {
+            Gives("[1, 2, 3]", "[1, 2, 3]");
+            Gives("[\n 1,\n 2\n]", "[1, 2]");
+            Gives("[-1, 2 * 3]", "[-1, 6]");
+            Gives("[\"a\", \"b \"\"\"]", "[\"a\", \"b \"\"\"]");
+            Gives("var a: [int]\na", "[]");
+            Gives("var a: [int] = []\na count", "0");
+            Gives("var a = [10, 20, 30]\na[0] + a[2]", "40");
+            Gives("[10, 20][1]", "20");
+            Gives("var a = [10, 20, 30]\nvar i = 1\n-a[i + 1]", "-30");
+            Gives("[1, 2] ++ [3]", "[1, 2, 3]");
+            // the type does not depend on the other lists of the program
+            Gives("var a = [1]\n[yes] \\ string", "\"[yes]\"");
+            Gives("var a = [[1]]\n[[\"b\"]] count", "1");
+            Gives("[1, 2] = [1, 2] & [1, 2] != [1, 3] & [1] != [1, 2]", "yes");
+            Gives("[[1], [2, 3]] = [[1], [2, 3]]", "yes");
+            Gives("var a = [[1], [2, 3]]\na[1][0]", "2");
+            Gives("var a = [1]\na = []", "no");
+            Gives("[1, 2] | [] -> 0 | [1, 2] -> 1 | _ -> 2", "1");
+            Gives("[5, 6] count", "2");
+            Gives("[5, 6] first", "#ok 5");
+            Gives("[5, 6] last \\ fill 0", "6");
+            Gives("var a: [int]\na first", "#none");
+            Gives("[5, 6] at 1", "#ok 6");
+            Gives("[5, 6] at 2 \\ fill 9", "9");
+            Gives("[5, 6] at (-1)", "#none");
+            Gives("\"{[1, 2]} {[\"a\"]}\"", "\"[1, 2] [\"\"a\"\"]\"");
+            Prints("[1, 2] print\n[yes] \\ string \\ print", "[1, 2]\n[yes]\n");
+            // changes
+            Gives("var a = [1, 2]\na[0] := 5\na[1] += 3\na", "[5, 5]");
+            Gives("var a = [[1, 2], [3]]\na[0][1] *= 10\na[1] ++= [4]\na", "[[1, 20], [3, 4]]");
+            Gives("var a = [yes, no]\na[0] &= no\na", "[no, no]");
+            Gives("var a = [1]\na ++= [2, 3]\na := a ++ a\na", "[1, 2, 3, 1, 2, 3]");
+            Gives("var a = [1, 2]\na ++= a\na", "[1, 2, 1, 2]");
+            // the index is evaluated once
+            Prints("func () 'i' {\n \"i\" print\n 1\n}\nvar a = [1, 2]\na[() i] += 5\na print", "i\n[1, 7]\n");
+            // with functions, optional values and tags
+            Gives("func l: [int] 'f' i: int -> int => l[i] + l count\n[4, 5] f 1", "7");
+            Gives("func n: int 'f' -> [int] => n = 0 ? [] else [n] ++ (n - 1) f\n3 f", "[3, 2, 1]");
+            Gives("func n: int 'f' -> [int]? => n = 0 ? #none else [n]\n3 f", "#ok [3]");
+            Gives("var a: [int?] = [#ok 1, #none]\na[1]", "#none");
+            Gives("var a: [int?] = [#ok 1, #none]\na first", "#ok (#ok 1)");
+            Gives("type t = #node name: string; items: [t]\n#node \"a\"; [#node \"b\"; [], #node \"c\"; []]", 
+                "#node \"a\"; [#node \"b\"; [], #node \"c\"; []]");
+        }
+
+        /// <summary>
+        /// Changing a variable never changes another one
+        /// </summary>
+        private void TestListCopies()
+        {
+            Gives("var a = [1, 2]\nvar b = a\nb[0] := 9\nb ++= [3]\n\"{a} {b}\"", "\"[1, 2] [9, 2, 3]\"");
+            Gives("var a = [1, 2]\nvar b = a\na[0] := 9\na ++= [3]\n\"{a} {b}\"", "\"[9, 2, 3] [1, 2]\"");
+            Gives("var a = [1]\nvar b = [a, a]\na[0] := 2\nb[0][0] := 3\n\"{a} {b}\"", "\"[2] [[3], [1]]\"");
+            Gives("var a = [[1], [2]]\nvar b = a\nb[0][0] := 9\n\"{a} {b}\"", "\"[[1], [2]] [[9], [2]]\"");
+            Gives("var a = [[1], [2]]\nvar b = a[0]\na[0][0] := 9\nb ++= [5]\n\"{a} {b}\"", "\"[[9], [2]] [1, 5]\"");
+            Gives("var a = [[1]]\nvar b = a ++ a\nb[0][0] := 9\n\"{a} {b}\"", "\"[[1]] [[9], [1]]\"");
+            Gives("var a = [[1]]\nvar b = [[0]]\nb ++= a\nb[1][0] := 9\n\"{a} {b}\"", "\"[[1]] [[0], [9]]\"");
+            Gives("func l: [int] 'f' {\n l[0] := 9\n l\n}\nvar a = [1]\nvar b = a f\n\"{a} {b}\"", "\"[1] [9]\"");
+            Gives("var a = [1]\nfunc () 'f' {\n a[0] := 9\n a\n}\nvar b = () f\nb[0] := 5\n\"{a} {b}\"", "\"[9] [5]\"");
+            // a list is evaluated before the change made by the index or the argument
+            Gives("var a = [1, 2]\nfunc () 'f' {\n a[0] := 9\n 0\n}\na[() f]", "1");
+            Gives("var a = [1, 2]\nfunc () 'f' {\n a[0] := 9\n 0\n}\na at (() f)", "#ok 1");
+            Gives("var a = [1, 2]\nfunc () 'f' {\n a ++= [3]\n a\n}\na = (() f)", "no");
+            // through tags, optional values and cases
+            Gives("type t = #a l: [int]\nvar x = [1]\nvar y = #a x\nx[0] := 2\ny | #a @l -> { l[0] := 3 }\n\"{x} {y}\"", "\"[2] #a [1]\"");
+            Gives("var x: [int]? = #ok [1]\nvar y = x \\ fill []\ny[0] := 2\n\"{x} {y}\"", "\"#ok [1] [2]\"");
+            Gives("var x: [int]? = #none\nvar d = [1]\nvar y = x \\ fill d\ny[0] := 2\n\"{d} {y}\"", "\"[1] [2]\"");
+            Gives("var x: [int]? = #ok [1]\nvar y = x \\ require\ny[0] := 2\n\"{x} {y}\"", "\"#ok [1] [2]\"");
+            Gives("var x = [[1]]\nvar y = x first \\ require\ny[0] := 2\n\"{x} {y}\"", "\"[[1]] [2]\"");
+            Gives("func () 'f' => [1]\nvar a = () f\na[0] := 2\n() f", "[1]");
+            // a loop goes through the list as it was at the beginning
+            Gives("var a = [1, 2]\na loop @x { a ++= [x * 10] }\na", "[1, 2, 10, 20]");
+            Gives("var a = [[1], [2]]\na loop @x { x[0] := 5 }\na", "[[1], [2]]");
+            Gives("var i = 0\nvar r: [[int]]\ni < 2 loop {\n var l: [int]\n l ++= [i]\n r ++= [l]\n i += 1\n}\nr", "[[0], [1]]");
+        }
+
+        private void TestLoopOnValues()
+        {
+            Prints("[1, 2] loop @x { x print }", "1\n2\n");
+            Prints("[1, 2] loop @x x print", "1\n2\n");
+            Prints("1..=3 loop @i { i print }", "1\n2\n3\n");
+            Prints("0..<3 loop { \"a\" print }", "a\na\na\n");
+            Prints("3..=1 loop @i { i print }", "");
+            Prints("var n = 2\n-1..<n + 1 loop @i { i print }", "-1\n0\n1\n2\n");
+            Prints("1..=9 loop @i {\n i = 2 ? next\n i = 5 ? break\n i print\n}", "1\n3\n4\n");
+            Prints("1..=2 loop @i { 1..=2 loop @j { j = 2 ? next\n \"{i}{j}\" print } }", "11\n21\n");
+            Prints("var a: [int!] = [#ok 1, #err \"e\"]\na loop\n| #ok @x -> x print\n| #err @m -> m print", "1\ne\n");
+            Prints("[1, 5] loop | 1 -> \"one\" print | _ -> \"other\" print", "one\nother\n");
+            Prints("var i = 7\n[1] loop @i { i print }\ni print", "1\n7\n");
+            Gives("func l: [int] 'find' x: int -> int? {\n 0..<l count loop @i { l[i] = x ? return i }\n #none\n}\n\"{[5, 6] find 6} {[5, 6] find 7}\"", "\"#ok 1 #none\"");
+            Gives("func n: int 'f' -> int {\n var s = 0\n 1..=n loop @i { s += i + (i - 1) f }\n s\n}\n4 f", "26");
+            Gives("9223372036854775806..=9223372036854775807 \\ count", "2");
+            Prints("9223372036854775806..=9223372036854775807 loop @i { i print }", "9223372036854775806\n9223372036854775807\n");
+            // ranges are values
+            Gives("var r = 1..=4\nr", "1..=4");
+            Gives("0..<4 \\ count", "4");
+            Gives("(1..=4) list", "[1, 2, 3, 4]");
+            Gives("5..<5 \\ list", "[]");
+            Gives("func r: range 'f' => r count\n0..=9 \\ f", "10");
+            Gives("1..=2 = 1..=2", "yes");
+            // without copying the list each time
+            Gives("var a: [int]\n0..<20000 loop @i { a ++= [i] }\n0..<20000 loop @i { a[i] += a count }\na[19999]", "39999");
+            IsFormatted("var a: [int?] = []\na loop\n| #ok @x -> x print\n| #none -> ()\n0..<a count + 1 loop @i {\n  i print\n}");
+            IsFormatted("var a = [[1], [2]]\na[0][1 + 1] += a[1][0]\n([1] ++ [2])[0] print\n(1..=2) count");
+        }
+
+        private void TestListErrors()
+        {
+            Fails("[]", "line 1, column 1: The type of [] is not known here: store it in a variable with a type.");
+            Fails("[1, \"a\"]", "line 1, column 5: The element of the list is of type int but the value is of type string.");
+            Fails("var a: [int] = [\"a\"]", "line 1, column 17: The element of the list is of type int but the value is of type string.");
+            Fails("var a: [int?] = [5]", "line 1, column 18: The element of the list is of type int? but the value is of type int. Write #ok before the value.");
+            Fails("var a: [void]", "line 1, column 1: The type '[void]' does not exist, as there is no value.");
+            Fails("var a: [foo]", "line 1, column 1: Unknown type 'foo'.");
+            Fails("var a: []", null);
+            Fails("[1, 2", null);
+            Fails("[1, ]", null);
+            Fails("var a = [1]\na[]", "line 2, column 2: Expecting one index.");
+            Fails("var a = [1]\na[0, 0]", "line 2, column 2: Expecting one index.");
+            Fails("var a = [1]\na[\"a\"]", "line 2, column 3: The index is of type int but the value is of type string.");
+            Fails("var a = 1\na[0]", "line 2, column 2: An index applies to a list but the value is of type int.");
+            Fails("var a = [1]\na[0][0] := 1", null);
+            Fails("var a = [1]\na[0] := \"a\"", "line 2, column 9: The element of 'a' is of type int but the value is of type string.");
+            Fails("[1][0] := 2", null);
+            Fails("var a = [1, 2]\na[2]", "line 2, column 2: There is no element 2: the list goes from 0 to 1.");
+            Fails("var a = [1, 2]\na[-1]", "line 2, column 2: There is no element -1: the list goes from 0 to 1.");
+            Fails("var a: [int]\na[0] := 1", "line 2, column 6: There is no element 0: the list is empty.");
+            Fails("var a = [1]\na[3] += 1", null);
+            Fails("5 loop { }", "line 1, column 1: 'loop' applies to a condition, a list or a range but the value is of type int.");
+            Fails("yes loop @x { }", "line 1, column 1: There is no value to use, as the loop repeats while a condition is true.");
+            Fails("[1] loop @x { }\nx", "line 2, column 1: There is no variable 'x' here.");
+            Fails("[1] loop | 1 -> ()", "line 1, column 10: Some values are not handled, add a case '| _ -> ...'.");
+            Fails("1..5", null);
+            Fails("1..=2.5", null);
+            Fails("0..<9999999999 \\ list", "The range is too long to be a list.");
         }
 
         private const string _divide = "func a: int 'divide' b: int -> int? => b = 0 ? #none else a / b\n";

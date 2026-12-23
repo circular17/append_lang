@@ -10,7 +10,7 @@
         public const string FunctionCall = "( )";
         public const string Multiplication = "* / %";
         public const string Addition = "+ -";
-        public const string Range = "..";
+        public const string Range = Types.RangeValue.Included + " " + Types.RangeValue.Excluded;
         public const string Concat = "++";
         public const string Link = "::";
         public const string Coalescing = "??";
@@ -124,6 +124,8 @@
                 span = $"() {name}";
             else if (parameters.Length == 1)
                 span = $"{parameters[0].ToString(myPriority)} {name}";
+            else if (name is Types.RangeValue.Included or Types.RangeValue.Excluded)
+                span = parameters[0].ToString(myPriority) + name + parameters[1].ToString(myPriority);
             else
                 span = $"{parameters[0].ToString(myPriority)} {name} "
                     + string.Join("; ", parameters.Skip(1).Select(p => ArgumentToString(p, myPriority)));

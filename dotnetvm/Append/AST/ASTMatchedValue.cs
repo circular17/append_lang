@@ -27,7 +27,7 @@ namespace Append.AST
 
         internal override (ASTSignal, ASTNode?) Step(VMThread context, ref int step)
         {
-            context.Value = Read(context, _variable, _path);
+            context.Value = Read(context, _variable, _path).Share();
             return (ASTSignal.Done, null);
         }
 
