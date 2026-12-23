@@ -48,7 +48,7 @@
         {
             if (outcome.Tag.Name != OkTag)
                 return null;
-            return outcome.Values.Length == 0 ? Value.Void : outcome.Values[0];
+            return outcome.Values.Length == 0 ? Value.Void : outcome.Values[0].Share();
         }
     }
 }

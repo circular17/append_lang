@@ -9,6 +9,11 @@ namespace Append.AST
         public ASTNode? InitialValue { get; set; } = InitialValue;
         internal Variable? Variable { get; set; }
 
+        /// <summary>
+        /// Whether the variable is a list, which is empty by default
+        /// </summary>
+        internal bool IsList { get; set; }
+
 
         internal override int SubNodeCount => InitialValue == null ? 0 : 1;
 
@@ -34,7 +39,8 @@ namespace Append.AST
                 case 0:
                     if (InitialValue == null)
                     {
-                        context.WriteVariable(Variable, 0, Value.DefaultFor(Variable.TypeId));
+                        context.WriteVariable(Variable, 0, IsList 
+                            ? Value.FromObject(new ListValue(), Variable.TypeId) : Value.DefaultFor(Variable.TypeId));
                         context.Value = Value.Void;
                         return (ASTSignal.Done, null);
                     }

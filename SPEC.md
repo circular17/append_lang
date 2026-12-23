@@ -81,20 +81,21 @@ Other expressions need brackets, including negative numbers: `n f (a + 1)`, `n f
 
 From the strongest to the weakest:
 
-1. literals, variables, brackets
+1. literals, variables, brackets, `a[i]`
 2. `-a !a`
 3. function calls: `a f b; c`, `a !f b`, and tags: `#tag a; b`
 4. `* / %`
 5. `+ -`
-6. `++`
-7. `< <= = != >= >`
-8. `&`
-9. `or xor`
-10. `not a`
-11. pipe: `a \ f b`
-12. `condition ? a else b`
-13. `a | pattern -> b`
-14. `:= += -= *= /= %= ++= &=`
+6. `..= ..<`
+7. `++`
+8. `< <= = != >= >`
+9. `&`
+10. `or xor`
+11. `not a`
+12. pipe: `a \ f b`
+13. `condition ? a else b`
+14. `a | pattern -> b`
+15. `:= += -= *= /= %= ++= &=`
 
 So `6 factorial * 2` is `(6 factorial) * 2`. Operators of the same level group to the left.
 
@@ -219,6 +220,40 @@ age ticket_price \ require           // leaves the function with the same #err
 - In the main program, `require` stops the program and shows the message.
 - An error cannot be ignored: calling a function that returns a type with `!` without using the result does not compile.
 
+## Lists
+
+A list contains values of the same type. The type is written `[int]`:
+
+```
+var a = [1, 2, 3]
+var names: [string]              // empty by default
+var b: [int] = []                // [] needs a type
+
+a[0]                             // the first index is 0
+a[0] := 10
+a[1] += 5
+a ++= [4, 5]                     // adds elements
+[1, 2] ++ [3]                    // [1, 2, 3]
+var grid = [[1, 2], [3, 4]]
+grid[1][0] := 9
+```
+
+- **A list behaves like a number**: after `var b = a`, changing `b` does not change `a`. In the same way, a function cannot change the list of the caller. The content is only copied when it is needed.
+- An index outside of the list stops the program. `a at 5` gives an optional value instead.
+- The elements can be on several lines.
+
+| Function | |
+|---|---|
+| `a count` | number of elements |
+| `a first`, `a last`, `a at 5` | optional value: `#ok` or `#none` |
+| `=`, `!=`, `string`, `print` | |
+
+## Ranges
+
+`1..=10` goes from 1 to 10 included, `0..<10` from 0 to 9. The type is `range`. If the end is before the start, it is empty. `r count` is the number of values and `r list` makes a list of them.
+
+A range has a lower priority than calculations, so `0..<n + 1` is `0..<(n + 1)` but `(1..=3) list` needs brackets, or `1..=3 \ list`.
+
 ## Control flow
 
 ```
@@ -231,21 +266,31 @@ i < 10 loop {
   i = 7 ? break                      // exits the loop
 }
 loop { ... }                         // until break or return
+
+a loop @x { x print }                // for each value of a list
+1..=10 loop @i { i print }           // or of a range
+1..=3 loop { "hip" print }           // three times
+
+results loop                         // the cases apply to each value
+| #ok @x -> x print
+| #err @message -> message print
 ```
+
+`break` and `next` work the same way in all loops. The list is evaluated once, so changing it during the loop does not change what the loop goes through.
 
 Each branch is an instruction or a block `{ ... }`. The `else` can be on the next line.
 
 ## Output
 
-`value print` writes an `int`, `float`, `bool` or `string` and ends the line.
+`value print` writes any value and ends the line.
 
 ## Errors
 
-Syntax, name and type errors are reported with line and column before running anything. While running, a division by zero or too many nested calls stop the program. For errors that the program handles, see [Missing values and errors](#missing-values-and-errors).
+Syntax, name and type errors are reported with line and column before running anything. While running, a division by zero, an index outside of a list or too many nested calls stop the program. For errors that the program handles, see [Missing values and errors](#missing-values-and-errors).
 
 ## Not available yet
 
 - exponentiation `^`
 - tags that are not declared in a type
-- lists, records, lambdas, generic functions
+- records, lambdas, generic functions
 - traits, effects, `async`, enumerators

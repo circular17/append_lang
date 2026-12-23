@@ -4,8 +4,22 @@ using Append.Parsing;
 
 namespace Append.AST
 {
+    /// <summary>
+    /// Loop while a condition is true, or on each value of a list or range: 
+    /// "condition loop body", "a loop @x body", "a loop | pattern -> body"
+    /// </summary>
     internal class ASTLoop(ASTNode Condition, ASTNode Body) : ASTNode
     {
+        /// <summary>
+        /// Name of the variable having the current value, or null if it is not used
+        /// </summary>
+        public string? Capture { get; init; }
+
+        /// <summary>
+        /// Whether the body consists of cases for the current value
+        /// </summary>
+        public bool HasCases => Body is ASTMatch { IsLoopBody: true };
+
         internal override int SubNodeCount => 2;
         internal override ASTNode GetSubNode(int index)
         {
@@ -73,7 +87,10 @@ namespace Append.AST
             else
                 conditionStr = $"{Condition.ToString(Operations.Priorty(Operations.Case))} ";
 
-            return $"{conditionStr}loop {Body.ToString(surroundingPriority)}";
+            if (HasCases)
+                return $"{conditionStr}loop{Environment.NewLine}{Body}";
+            var capture = Capture == null ? "" : $"@{Capture} ";
+            return $"{conditionStr}loop {capture}{Body.ToString(surroundingPriority)}";
         }
     }
 }

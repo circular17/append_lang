@@ -37,6 +37,16 @@ namespace Append
         public static Value DefaultFor(TypeId Type)
             => Type == TypeId.String ? FromString("") : new(Type, new Data64());
 
+        /// <summary>
+        /// Tells that the value is going to be used in several places
+        /// </summary>
+        internal readonly Value Share()
+        {
+            if (Object is ListValue list)
+                list.IsShared = true;
+            return this;
+        }
+
         public readonly bool IsReference => TypeManager.IsRefType(TypeId);
 
         public override readonly string ToString()
@@ -48,7 +58,8 @@ namespace Append
                 TypeId.Int => Data.Int.ToString(CultureInfo.InvariantCulture),
                 TypeId.Float => FloatTypeDef.Format(Data.Float),
                 TypeId.String => (string)Object!,
-                _ when Object is TagValue => Object.ToString()!,
+                TypeId.Range => Object!.ToString()!,
+                _ when Object is TagValue or ListValue => NestedValue.ToText(this),
                 _ => IsReference ? "<ref>" : "<const>",
             };
         }

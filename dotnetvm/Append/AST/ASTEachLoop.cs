@@ -1,0 +1,68 @@
+﻿using Append.Types;
+
+namespace Append.AST
+{
+    /// <summary>
+    /// Loop on the values of a list or a range: "a loop @x body". 
+    /// The type checker creates it from an ASTLoop.
+    /// </summary>
+    internal class ASTEachLoop(ASTLoop Loop, Variable Item, Variable Source, Variable Index) : ASTNode
+    {
+        internal override int SubNodeCount => Loop.SubNodeCount;
+        internal override ASTNode GetSubNode(int index) => Loop.GetSubNode(index);
+        internal override void SetSubNode(int index, ASTNode node) => Loop.SetSubNode(index, node);
+
+        internal override (ASTSignal, ASTNode?) Step(VMThread context, ref int step)
+        {
+            switch (step)
+            {
+                case 0:
+                    step++;
+                    return (ASTSignal.Enter, GetSubNode(0));
+
+                case 1:
+                    context.WriteVariable(Source, 0, context.Value);
+                    context.WriteVariable(Index, 0, Value.FromInt(0));
+                    context.PushUnwind(this, breakStep: 3, nextStep: 2);
+                    step++;
+                    return (ASTSignal.Continue, null);
+
+                case 2:
+                    var index = context.ReadVariable(Index, 0).Data.Int;
+                    if (!TryGetItem(context.ReadVariable(Source, 0), index, out var item))
+                    {
+                        step++;
+                        return (ASTSignal.Continue, null);
+                    }
+                    context.WriteVariable(Item, 0, item);
+                    context.WriteVariable(Index, 0, Value.FromInt(index + 1));
+                    return (ASTSignal.Enter, GetSubNode(1));
+
+                default:
+#if DEBUG
+                    if (step != 3)
+                        throw new Exceptions.InvalidStepException();
+#endif
+                    context.PopUnwind(this);
+                    context.WriteVariable(Source, 0, Value.Void); // the list is not needed anymore
+                    context.Value = Value.Void;
+                    return (ASTSignal.Done, null);
+            }
+        }
+
+        private static bool TryGetItem(Value source, long index, out Value item)
+        {
+            if (source.Object is RangeValue range)
+            {
+                item = Value.FromInt(range.Start + index);
+                return index < range.Count;
+            }
+            var items = ListValue.Of(source).Items;
+            var found = index < items.Count;
+            item = found ? items[(int)index].Share() : default;
+            return found;
+        }
+
+        internal override string ToString(int surroundingPriority) => Loop.ToString(surroundingPriority);
+    }
+}

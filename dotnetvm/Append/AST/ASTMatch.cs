@@ -25,6 +25,11 @@ namespace Append.AST
         public bool IsFunctionBody { get; } = IsFunctionBody;
 
         /// <summary>
+        /// Whether the cases apply to each value of a loop
+        /// </summary>
+        public bool IsLoopBody { get; init; }
+
+        /// <summary>
         /// Equivalent program made of conditions
         /// </summary>
         internal ASTNode? Translation { get; set; }
@@ -55,7 +60,7 @@ namespace Append.AST
             var myPriority = Operations.Priorty(Operations.Case);
             var cases = string.Join(Environment.NewLine, Cases.Select(c =>
                 $"| {string.Join<Pattern>(", ", c.Patterns)} -> {c.Body.ToString(myPriority)}"));
-            if (IsFunctionBody)
+            if (IsFunctionBody || IsLoopBody)
                 return cases;
             return Operations.Brackets(Subject.ToString(myPriority) + Environment.NewLine + cases,
                 myPriority, surroundingPriority);

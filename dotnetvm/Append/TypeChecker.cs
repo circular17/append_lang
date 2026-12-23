@@ -1,4 +1,5 @@
 ﻿using Append.AST;
+using Append.Parsing;
 using Append.Types;
 
 namespace Append
@@ -64,7 +65,7 @@ namespace Append
         private ASTNode CheckNode(ASTNode node, Scope scope, Context context, bool used, bool tail,
             IReadOnlyCollection<TypeId>? expected)
         {
-            if (node is not ASTMatchedValue)
+            if (node is not (ASTMatchedValue or ASTCurrentElement))
                 node.Type = TypeId.Void;
             switch (node)
             {
@@ -74,6 +75,23 @@ namespace Append
 
                 case ASTTypeDef:
                 case ASTMatchedValue:
+                case ASTCurrentElement:
+                    break;
+
+                case ASTList list:
+                    CheckList(list, scope, context, expected);
+                    break;
+
+                case ASTIndex:
+                    var indexedType = CheckSubNode(node, 0, scope, context, used: true, tail: false);
+                    node.Type = ElementTypeOf(indexedType, node.Position);
+                    CheckValue(node, 1, scope, context, TypeId.Int, "index");
+                    if (IsPure(node.GetSubNode(1)))
+                        Borrow(node.GetSubNode(0));
+                    break;
+
+                case ASTWriteIndex writeIndex:
+                    CheckWriteIndex(writeIndex, scope, context);
                     break;
 
                 case ASTTag tag:
@@ -106,6 +124,10 @@ namespace Append
                     write.ParentHops = context.Container.Depth - write.Variable.Container.Depth;
                     CheckValue(node, 0, scope, context, write.Variable.TypeId, 
                         $"variable '{write.VarName}'");
+                    if (FindList(write.Variable.TypeId) != null
+                        && write.GetSubNode(0) is ASTBinaryIntrinsic { Operation.Name: Operations.Concat } concat
+                        && concat.GetSubNode(0) is ASTReadVar concatenated && concatenated.Variable == write.Variable)
+                        return new ASTAppendToVar(write, concat.GetSubNode(1)) { Type = TypeId.Void, Position = node.Position };
                     break;
 
                 case ASTDefineVar definition:
@@ -135,8 +157,13 @@ namespace Append
                     CheckIfElse(node, scope, context, used, tail, expected);
                     break;
 
-                case ASTLoop:
-                    CheckValue(node, 0, scope, context, TypeId.Bool, "condition");
+                case ASTLoop astLoop:
+                    var sourceType = CheckSubNode(node, 0, scope, context, used: true, tail: false);
+                    if (sourceType != TypeId.Bool)
+                        return CheckEachLoop(astLoop, sourceType, scope, context);
+                    if (astLoop.Capture != null || astLoop.HasCases)
+                        throw new CompileException("There is no value to use, as the loop repeats while a condition is true.", 
+                            node.Position);
                     var loop = new LoopContext();
                     context.Loops.Push(loop);
                     CheckSubNode(node, 1, scope, context, used: false, tail: false);
@@ -231,6 +258,7 @@ namespace Append
                 throw new CompileException($"The type of '{definition.Name}' is not specified.", definition.Position);
             if (type is TypeId.None or TypeId.Void)
                 throw new CompileException($"The variable '{definition.Name}' has no value.", definition.Position);
+            definition.IsList = FindList(type) != null;
             if (definition.InitialValue == null && Types.GetTypeDef(type) is TagTypeDef)
                 throw new CompileException($"The variable '{definition.Name}' needs an initial value, "
                     + $"as there is no default value for {NameOf(type)}.", definition.Position);
@@ -239,6 +267,112 @@ namespace Append
             if (!scope.TryAddVariable(definition.Variable))
                 throw new CompileException(
                     $"The variable '{definition.Name}' is already defined in this block.", definition.Position);
+        }
+
+        private ListTypeDef? FindList(TypeId type)
+            => type == TypeId.None ? null : Types.GetTypeDef(type) as ListTypeDef;
+
+        private TypeId ElementTypeOf(TypeId type, int position)
+            => FindList(type)?.ElementType ?? throw new CompileException(
+                $"An index applies to a list but the value is of type {NameOf(type)}.", position);
+
+        private void CheckList(ASTList list, Scope scope, Context context, IReadOnlyCollection<TypeId>? expected)
+        {
+            var expectedLists = (expected ?? []).Distinct().Where(t => FindList(t) != null).ToArray();
+            // when other types are possible, a list with elements tells its own type
+            if (expectedLists.Length == 1 && (expected!.Distinct().Count() == 1 || list.SubNodeCount == 0))
+            {
+                list.Type = expectedLists[0];
+                for (int i = 0; i < list.SubNodeCount; i++)
+                    CheckValue(list, i, scope, context, FindList(list.Type)!.ElementType, "element of the list");
+                return;
+            }
+
+            if (list.SubNodeCount == 0)
+                throw new CompileException("The type of [] is not known here: store it in a variable with a type.", 
+                    list.Position);
+            // the first element tells the type
+            var elementType = CheckSubNode(list, 0, scope, context, used: true, tail: false, 
+                [.. expectedLists.Select(t => FindList(t)!.ElementType)]);
+            if (elementType is TypeId.None or TypeId.Void)
+                throw new CompileException("There is no value to put in the list.", PositionOf(list.GetSubNode(0), list));
+            for (int i = 1; i < list.SubNodeCount; i++)
+                CheckValue(list, i, scope, context, elementType, "element of the list");
+            list.Type = FindListType(elementType);
+        }
+
+        private void CheckWriteIndex(ASTWriteIndex write, Scope scope, Context context)
+        {
+            write.Variable = FindVariable(write.VarName, write, scope);
+            write.ParentHops = context.Container.Depth - write.Variable.Container.Depth;
+            var type = write.Variable.TypeId;
+            write.IndexVariables = new Variable[write.IndexCount];
+            for (int i = 0; i < write.IndexCount; i++)
+            {
+                type = ElementTypeOf(type, write.Position);
+                CheckValue(write, i, scope, context, TypeId.Int, "index");
+                write.IndexVariables[i] = context.Container.AddLocalVariable("", "", TypeId.Int);
+            }
+
+            var target = $"element of '{write.VarName}'";
+            if (write.Assignment == ":=")
+            {
+                CheckValue(write, write.IndexCount, scope, context, type, target);
+                return;
+            }
+            var current = new ASTCurrentElement(write, type);
+            var newValue = write.GetSubNode(write.IndexCount);
+            var operation = write.Assignment[..^1];
+            ASTNode combined = operation == Operations.BitAnd ? new ASTLogical(current, newValue, IsAnd: true) 
+                : new ASTCall(operation, [current, newValue]);
+            combined.Position = write.Position;
+            write.Combined = Check(combined, scope, context, used: true, tail: false);
+            if (write.Combined.Type != type)
+                throw new CompileException($"The {target} is of type {NameOf(type)} "
+                    + $"but the value is of type {NameOf(write.Combined.Type)}.", write.Position);
+        }
+
+        /// <summary>
+        /// Loop on each value of a list or range
+        /// </summary>
+        private ASTEachLoop CheckEachLoop(ASTLoop loop, TypeId sourceType, Scope scope, Context context)
+        {
+            var itemType = sourceType == TypeId.Range ? TypeId.Int : FindList(sourceType)?.ElementType
+                ?? throw new CompileException("'loop' applies to a condition, a list or a range "
+                    + $"but the value is of type {NameOf(sourceType)}.", PositionOf(loop.GetSubNode(0), loop));
+            var item = context.Container.AddLocalVariable(loop.Capture ?? "", "", itemType);
+            var source = context.Container.AddLocalVariable("", "", sourceType);
+            var index = context.Container.AddLocalVariable("", "", TypeId.Int);
+            var loopScope = new Scope("loop", scope);
+            if (loop.Capture != null)
+                loopScope.TryAddVariable(item);
+            if (loop.HasCases)
+                loop.GetSubNode(1).SetSubNode(0, new ASTMatchedValue(item, [], itemType) { Position = loop.GetSubNode(1).Position });
+
+            context.Loops.Push(new LoopContext());
+            CheckSubNode(loop, 1, loopScope, context, used: false, tail: false);
+            context.Loops.Pop();
+            return new ASTEachLoop(loop, item, source, index) { Type = TypeId.Void, Position = loop.Position };
+        }
+
+        /// <summary>
+        /// Whether evaluating the node cannot modify any variable
+        /// </summary>
+        private static bool IsPure(ASTNode node)
+            => node is ASTConst or ASTReadVar or ASTMatchedValue or ASTCurrentElement
+                || node is ASTUnaryIntrinsic or ASTBinaryIntrinsic or ASTLogical or ASTIndex 
+                    or ASTInterpolation or ASTList or ASTTag
+                && Enumerable.Range(0, node.SubNodeCount).All(i => IsPure(node.GetSubNode(i)));
+
+        /// <summary>
+        /// Tells that the value of the node is only looked at, so that a list does not have to be copied
+        /// </summary>
+        private static void Borrow(ASTNode node)
+        {
+            if (node is ASTReadVar read)
+                read.IsBorrowed = true;
+            else if (node is ASTIndex index)
+                index.IsBorrowed = true;
         }
 
         private void DeclareFunction(ASTFunction function, Scope scope, Context context)
@@ -401,7 +535,7 @@ namespace Append
                     tags.Add(tag);
                 }
                 _tagTypes[i].Definition.Tags = [.. tags];
-                NativeTypes.AddTagTypeFunctions(Types, GlobalScope, _tagTypes[i].Id);
+                NativeTypes.AddCommonFunctions(Types, GlobalScope, _tagTypes[i].Id);
             }
         }
 
@@ -552,22 +686,28 @@ namespace Append
 
         private ASTNode ResolveCall(ASTCall call, Scope scope, Context context, bool tail)
         {
-            var functions = scope.FindFunctions(call.FunctionName).ToArray();
-            var candidates = functions.Where(f => f.ParameterCount == call.Parameters.Length).ToArray();
+            if (call.FunctionName == "list")
+                FindListType(TypeId.Int); // for the conversion of a range
             var types = new TypeId[call.Parameters.Length];
+
+            // checking a parameter can create types, and thus new functions
+            ASTFunction[] FindCandidates(int knownTypes) 
+                => [.. scope.FindFunctions(call.FunctionName).Where(f => f.ParameterCount == types.Length
+                    && Enumerable.Range(0, knownTypes).All(i => f.Variables[i].TypeId == types[i]))];
+
             for (int i = 0; i < types.Length; i++)
             {
                 types[i] = CheckSubNode(call, i, scope, context, used: true, tail: false,
-                    [.. candidates.Select(f => f.Variables[i].TypeId).Distinct()]);
+                    [.. FindCandidates(i).Select(f => f.Variables[i].TypeId).Distinct()]);
                 if (types[i] == TypeId.None)
                     throw new CompileException(
                         $"There is no value to give to '{call.FunctionName}'.", call.Position);
-                candidates = [.. candidates.Where(f => f.Variables[i].TypeId == types[i])];
             }
 
-            var function = candidates.FirstOrDefault();
+            var function = FindCandidates(types.Length).FirstOrDefault();
             if (function == null)
             {
+                var functions = scope.FindFunctions(call.FunctionName).ToArray();
                 var message = $"There is no function '{call.FunctionName}' for ({string.Join(", ", types.Select(NameOf))}).";
                 if (call.FunctionName == "fill" && types.Length > 0 && FindOutcome(types[0]) is { CanFail: true })
                     message += " Use 'recover' to replace an error.";
@@ -583,7 +723,13 @@ namespace Append
 
             ASTNode resolved;
             if (function.Intrinsic != null)
+            {
                 resolved = function.Intrinsic(call.Parameters);
+                // these ones give back the parameter
+                if (function.Name is not ("fill" or "recover") && call.Parameters.All(IsPure))
+                    foreach (var parameter in call.Parameters)
+                        Borrow(parameter);
+            }
             else if (tail && function == context.Container)
                 resolved = new ASTResolvedTailCall(function, call.Parameters);
             else
@@ -610,18 +756,49 @@ namespace Append
                 return found.ValueTypeId != TypeId.None ? found.ValueTypeId : found.RefTypeId;
             else if (canFail || name.EndsWith(OutcomeTypeDef.OptionalSuffix))
             {
-                // created the first time it is used
                 var valueType = FindType(name[..^1], node);
                 if (valueType == TypeId.Void && !canFail)
                     throw new CompileException($"The type '{name}' does not exist, as there is no value.", node.Position);
-                var outcome = new OutcomeTypeDef(name[..^1], valueType, canFail);
-                var id = Types.AddRefType(outcome);
-                GlobalScope.AddType(id, outcome);
-                NativeTypes.AddTagTypeFunctions(Types, GlobalScope, id);
-                NativeTypes.AddOutcomeFunctions(Types, GlobalScope, id, outcome);
-                return id;
+                return FindOutcomeType(valueType, canFail);
+            }
+            else if (name.StartsWith('['))
+            {
+                var elementType = FindType(name[1..^1], node);
+                if (elementType == TypeId.Void)
+                    throw new CompileException($"The type '{name}' does not exist, as there is no value.", node.Position);
+                return FindListType(elementType);
             }
             throw new CompileException($"Unknown type '{name}'.", node.Position);
+        }
+
+        /// <summary>
+        /// Type "type?" or "type!", created the first time
+        /// </summary>
+        private TypeId FindOutcomeType(TypeId valueType, bool canFail)
+        {
+            var outcome = new OutcomeTypeDef(NameOf(valueType), valueType, canFail);
+            if (GlobalScope.TryFindType(outcome.Name, out var found))
+                return found.RefTypeId;
+            var id = Types.AddRefType(outcome);
+            GlobalScope.AddType(id, outcome);
+            NativeTypes.AddCommonFunctions(Types, GlobalScope, id);
+            NativeTypes.AddOutcomeFunctions(Types, GlobalScope, id, outcome);
+            return id;
+        }
+
+        /// <summary>
+        /// Type "[type]", created the first time
+        /// </summary>
+        private TypeId FindListType(TypeId elementType)
+        {
+            var list = new ListTypeDef(NameOf(elementType), elementType);
+            if (GlobalScope.TryFindType(list.Name, out var found))
+                return found.RefTypeId;
+            var id = Types.AddRefType(list);
+            GlobalScope.AddType(id, list);
+            var optional = FindOutcomeType(elementType, canFail: false);
+            NativeTypes.AddListFunctions(Types, GlobalScope, id, elementType, optional, (OutcomeTypeDef)Types.GetTypeDef(optional));
+            return id;
         }
 
         /// <summary>
