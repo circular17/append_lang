@@ -30,6 +30,16 @@ namespace Append
             return CompileAndRun(verbose);
         }
 
+        /// <summary>
+        /// Message if the value of the program is an error, which is then not handled
+        /// </summary>
+        public string? FindError(Value value)
+        {
+            return value.Object is Types.TagValue outcome && Types.OutcomeTypeDef.GetValue(outcome) == null
+                && _types.GetTypeDef(value.TypeId) is Types.OutcomeTypeDef { CanFail: true }
+                ? outcome.Values[0].ToString() : null;
+        }
+
         protected VMThread InitThread()
         {
             return new VMThread(_types);

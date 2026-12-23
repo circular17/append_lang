@@ -51,6 +51,19 @@ namespace Append
         private ASTNode Check(ASTNode node, Scope scope, Context context, bool used, bool tail,
             IReadOnlyCollection<TypeId>? expected = null)
         {
+            node = CheckNode(node, scope, context, used, tail, expected);
+            if (!used && FindOutcome(node.Type) is { CanFail: true })
+                throw new CompileException($"This can be an error, which is ignored: use '{ASTRequire.Name}' or cases.", 
+                    node.Position);
+            if (tail && context.Container is ASTFunction function
+                && FindOutcome(function.ReturnType) is OutcomeTypeDef outcome && node.Type == outcome.ValueType)
+                return new ASTImplicitOk(node, function.ReturnType, outcome.Ok);
+            return node;
+        }
+
+        private ASTNode CheckNode(ASTNode node, Scope scope, Context context, bool used, bool tail,
+            IReadOnlyCollection<TypeId>? expected)
+        {
             if (node is not ASTMatchedValue)
                 node.Type = TypeId.Void;
             switch (node)
@@ -142,6 +155,10 @@ namespace Append
                     node.Type = TypeId.None;
                     break;
 
+                case ASTRequire require:
+                    CheckRequire(require, scope, context);
+                    break;
+
                 case ASTReturn:
                     CheckReturn(node, scope, context);
                     break;
@@ -172,7 +189,9 @@ namespace Append
             var type = CheckSubNode(parent, index, scope, context, used: true, tail: false, [expected]);
             if (type != expected)
                 throw new CompileException(
-                    $"The {target} is of type {NameOf(expected)} but the value is of type {NameOf(type)}.",
+                    $"The {target} is of type {NameOf(expected)} but the value is of type {NameOf(type)}."
+                        + (FindOutcome(expected)?.ValueType == type && type != TypeId.Void 
+                            ? $" Write #{OutcomeTypeDef.OkTag} before the value." : ""),
                     PositionOf(parent.GetSubNode(index), parent));
         }
 
@@ -275,6 +294,37 @@ namespace Append
             node.Type = TypeId.None;
         }
 
+        private void CheckRequire(ASTRequire require, Scope scope, Context context)
+        {
+            var hasMessage = require.SubNodeCount > 1;
+            var type = CheckSubNode(require, 0, scope, context, used: true, tail: false);
+            var outcome = FindOutcome(type) ?? throw new CompileException(
+                $"'{ASTRequire.Name}' applies to a type with '?' or '!' but the value is of type {NameOf(type)}.", 
+                require.Position);
+            if (hasMessage)
+            {
+                if (outcome.CanFail)
+                    throw new CompileException(
+                        $"The message would replace the one of the error, write '{ASTRequire.Name}' alone.", 
+                        PositionOf(require.GetSubNode(1), require));
+                CheckValue(require, 1, scope, context, TypeId.String, $"message of '{ASTRequire.Name}'");
+            }
+            require.Type = outcome.ValueType;
+
+            if (context.Container is not ASTFunction function)
+                return;
+            var fails = outcome.CanFail || hasMessage;
+            var exit = FindOutcome(function.ReturnType);
+            if (exit == null || exit.CanFail != fails)
+                throw new CompileException($"'{ASTRequire.Name}' can leave the function '{function.Name}' "
+                    + (fails ? "with an error" : "without value") + ", so its return type must be declared with '"
+                    + (fails ? OutcomeTypeDef.FailableSuffix : OutcomeTypeDef.OptionalSuffix) + "'.", require.Position);
+            require.Exit = (function.ReturnType, exit.Missing);
+        }
+
+        private OutcomeTypeDef? FindOutcome(TypeId type)
+            => type == TypeId.None ? null : Types.GetTypeDef(type) as OutcomeTypeDef;
+
         private static TypeId[]? ExpectedReturnType(ASTFunction function, Context context)
         {
             var type = function.ReturnType != TypeId.None ? function.ReturnType : context.InferredType;
@@ -357,15 +407,16 @@ namespace Append
 
         private void CheckTag(ASTTag node, Scope scope, Context context, IReadOnlyCollection<TypeId>? expected)
         {
-            var types = _tagTypes.Where(t => t.Definition.FindTag(node.TagName) != null).ToArray();
+            // the expected types first, otherwise the ones defined in the program
+            (TypeId Id, TagTypeDef Definition)[] types = [.. (expected ?? []).Where(id => id != TypeId.None)
+                .Where(id => (Types.GetTypeDef(id) as TagTypeDef)?.FindTag(node.TagName) != null)
+                .Select(id => (id, (TagTypeDef)Types.GetTypeDef(id)))];
             if (types.Length == 0)
-                throw new CompileException($"There is no tag #{node.TagName}.", node.Position);
-            if (types.Length > 1 && expected != null)
-            {
-                var suitable = types.Where(t => expected.Contains(t.Id)).ToArray();
-                if (suitable.Length > 0)
-                    types = suitable;
-            }
+                types = [.. _tagTypes.Where(t => t.Definition.FindTag(node.TagName) != null)];
+            if (types.Length == 0)
+                throw new CompileException(OutcomeTypeDef.TagNames.Contains(node.TagName)
+                    ? $"The type of #{node.TagName} is not known here: store it in a variable with a type, or declare the return type."
+                    : $"There is no tag #{node.TagName}.", node.Position);
             if (types.Length > 1)
                 throw new CompileException($"The tag #{node.TagName} exists in "
                     + string.Join(" and ", types.Select(t => t.Definition.Name))
@@ -518,7 +569,11 @@ namespace Append
             if (function == null)
             {
                 var message = $"There is no function '{call.FunctionName}' for ({string.Join(", ", types.Select(NameOf))}).";
-                if (functions.Length > 0)
+                if (call.FunctionName == "fill" && types.Length > 0 && FindOutcome(types[0]) is { CanFail: true })
+                    message += " Use 'recover' to replace an error.";
+                else if (call.FunctionName == "recover" && types.Length > 0 && FindOutcome(types[0]) is { CanFail: false })
+                    message += " Use 'fill' to replace a missing value.";
+                else if (functions.Length > 0)
                     message += $" It exists for {string.Join(" or ", functions.Select(Signature))}.";
                 throw new CompileException(message, call.Position);
             }
@@ -549,10 +604,24 @@ namespace Append
 
         private TypeId FindType(string name, ASTNode node)
         {
-            if (!GlobalScope.TryFindType(name, out var found))
-                throw new CompileException($"Unknown type '{name}'.", node.Position);
-            // prefer value type
-            return found.ValueTypeId != TypeId.None ? found.ValueTypeId : found.RefTypeId;
+            var canFail = name.EndsWith(OutcomeTypeDef.FailableSuffix);
+            if (GlobalScope.TryFindType(name, out var found))
+                // prefer value type
+                return found.ValueTypeId != TypeId.None ? found.ValueTypeId : found.RefTypeId;
+            else if (canFail || name.EndsWith(OutcomeTypeDef.OptionalSuffix))
+            {
+                // created the first time it is used
+                var valueType = FindType(name[..^1], node);
+                if (valueType == TypeId.Void && !canFail)
+                    throw new CompileException($"The type '{name}' does not exist, as there is no value.", node.Position);
+                var outcome = new OutcomeTypeDef(name[..^1], valueType, canFail);
+                var id = Types.AddRefType(outcome);
+                GlobalScope.AddType(id, outcome);
+                NativeTypes.AddTagTypeFunctions(Types, GlobalScope, id);
+                NativeTypes.AddOutcomeFunctions(Types, GlobalScope, id, outcome);
+                return id;
+            }
+            throw new CompileException($"Unknown type '{name}'.", node.Position);
         }
 
         /// <summary>
