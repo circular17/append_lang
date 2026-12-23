@@ -301,7 +301,7 @@ namespace Append.Parsing
             if (!TryIdentifier(out var varName))
                 throw new ExpectedTokenException(TokenKind.Identifier);
             string? typeName = "";
-            if (TryToken(TokenKind.Colon) && !TryIdentifier(out typeName))
+            if (TryToken(TokenKind.Colon) && !TryTypeName(out typeName))
                 throw new MissingTypeException();
             def = At(position, new ASTDefineVar(varName, typeName));
             if (TryToken(TokenKind.Operator, "="))
@@ -341,7 +341,7 @@ namespace Append.Parsing
                 parameters.AddRange(ParseVariablesAndTypes());
 
             string? returnTypeName = "";
-            if (TryToken(TokenKind.SingleArrow) && !TryIdentifier(out returnTypeName))
+            if (TryToken(TokenKind.SingleArrow) && !TryTypeName(out returnTypeName))
                 throw new MissingTypeException();
 
             function = At(position, new ASTFunction(funcName, [.. parameters], returnTypeName: returnTypeName));
@@ -414,11 +414,30 @@ namespace Append.Parsing
                 variable = ("", "");
                 return false;
             }
-            if (!TryToken(TokenKind.Colon) || !TryIdentifier(out var varType))
+            if (!TryToken(TokenKind.Colon) || !TryTypeName(out var varType))
                 throw new MissingTypeException();
             variable = (varName, varType);
             return true;
         }
+
+        /// <summary>
+        /// Name of a type, followed by "?" if the value is optional or "!" if it can be an error
+        /// </summary>
+        private bool TryTypeName([NotNullWhen(true)] out string? typeName)
+        {
+            if (!TryIdentifier(out typeName))
+                return false;
+            if (TryOperator(out var suffix, _typeSuffixes))
+            {
+                typeName += suffix;
+                if (IsToken(TokenKind.Operator) && _typeSuffixes.Contains(Tokens[_index].ToString()))
+                    throw new ParsingException("A type can only have one '?' or '!'.");
+            }
+            return true;
+        }
+
+        private static readonly string[] _typeSuffixes = 
+            [Types.OutcomeTypeDef.OptionalSuffix, Types.OutcomeTypeDef.FailableSuffix];
 
         private bool TryIdentifier([NotNullWhen(true)] out string? identifier)
         {
@@ -748,6 +767,11 @@ namespace Append.Parsing
                 function = (name, position, negated);
                 return true;
             }
+            if (TryKeyword(ASTRequire.Name))
+            {
+                function = (ASTRequire.Name, position, negated);
+                return true;
+            }
             _index = start;
             function = default;
             return false;
@@ -755,7 +779,11 @@ namespace Append.Parsing
 
         private static ASTNode MakeCall((string Name, int Position, bool Negated) function, ASTNode[] parameters)
         {
-            var call = At(function.Position, new ASTCall(function.Name, parameters));
+            if (function.Name == ASTRequire.Name && parameters.Length is 0 or > 2)
+                throw new ParsingException("'require' is written after a value, with at most a message.", function.Position);
+            ASTNode call = At<ASTNode>(function.Position, function.Name == ASTRequire.Name
+                ? new ASTRequire(parameters[0], parameters.ElementAtOrDefault(1))
+                : new ASTCall(function.Name, parameters));
             return function.Negated 
                 ? At(function.Position, new ASTCall(Operations.BitNegationStrong, [call])) 
                 : call;

@@ -175,6 +175,50 @@ func s: shape 'area' -> float
 - A case that can never be reached is an error, so `| _` comes last.
 - Each case is an instruction or a block `{ ... }`. Another match inside a case needs brackets or a block, otherwise the next `|` would be ambiguous.
 
+## Missing values and errors
+
+Adding `?` or `!` to a type tells that there may be no value:
+
+| Type | Values | |
+|---|---|---|
+| `int?` | `#ok 5` or `#none` | an `int` that can be missing |
+| `int!` | `#ok 5` or `#err "message"` | an `int`, or an error |
+| `void!` | `#ok` or `#err "message"` | an action that can fail |
+
+It applies to any type, including the ones with tags. There can be only one `?` or `!`.
+
+```
+func a: int 'divide' b: int -> int?
+  => b = 0 ? #none else a / b
+
+func age: int 'ticket_price' -> int! {
+  age < 0 ? return #err "negative age"
+  age < 12 ? 5 else 10
+}
+```
+
+When returning, `#ok` can be left out if the return type is declared. It is needed everywhere else: `var x: int? = #ok 5`.
+
+An `int?` or an `int!` is not an `int`. To get the value:
+
+```
+age ticket_price                     // cases
+| #ok @price -> "{price}" print
+| #err @message -> message print
+
+10 divide n \ fill 0                 // for "?": other value if it is missing
+age ticket_price \ recover 10        // for "!": other value if there is an error
+
+10 divide n \ require                // leaves the function with #none
+age ticket_price \ require           // leaves the function with the same #err
+10 divide n \ require "n is zero"    // leaves the function with #err "n is zero"
+```
+
+- `fill` and `recover` are functions, so the other value is always evaluated.
+- `require` is written like a function but is a reserved word, because it can leave the function where it is. The return type of this function must be declared with `?` or `!`, according to how it leaves. The message is evaluated only if it is needed.
+- In the main program, `require` stops the program and shows the message.
+- An error cannot be ignored: calling a function that returns a type with `!` without using the result does not compile.
+
 ## Control flow
 
 ```
@@ -197,12 +241,11 @@ Each branch is an instruction or a block `{ ... }`. The `else` can be on the nex
 
 ## Errors
 
-Syntax, name and type errors are reported with line and column before running anything. While running, a division by zero or too many nested calls stop the program.
+Syntax, name and type errors are reported with line and column before running anything. While running, a division by zero or too many nested calls stop the program. For errors that the program handles, see [Missing values and errors](#missing-values-and-errors).
 
 ## Not available yet
 
 - exponentiation `^`
-- optional values `int?` and default value `??`
 - tags that are not declared in a type
 - lists, records, lambdas, generic functions
 - traits, effects, `async`, enumerators

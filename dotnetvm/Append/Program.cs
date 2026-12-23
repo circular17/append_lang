@@ -20,7 +20,13 @@ catch (Exception e) when (e is IOException or UnauthorizedAccessException)
 
 try
 {
-    new Append.VMApplication().RunSource(source);
+    var application = new Append.VMApplication();
+    var error = application.FindError(application.RunSource(source));
+    if (error != null)
+    {
+        Console.Error.WriteLine($"{args[0]}: {error}");
+        return 1;
+    }
     return 0;
 }
 catch (Append.AppendException e)

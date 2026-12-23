@@ -14,6 +14,8 @@ namespace Append.Test
         {
             TestExpressions();
             TestInstructions();
+            TestOutcomes();
+            TestOutcomeErrors();
             TestTags();
             TestMatch();
             TestTagErrors();
@@ -90,6 +92,96 @@ namespace Append.Test
             Gives("var a = 1\nyes ? {\n var a = 2.5\n a := 3.5\n}\na", "1");
             Gives("var i = 0\nvar s = 0\ni < 3 loop {\n var k: int\n k += 1\n s += k\n i += 1\n}\ns", "3");
             Prints("\"hello\" print\n1 print\n4.0 print\nyes print", "hello\n1\n4.0\nyes\n");
+        }
+
+        private const string _divide = "func a: int 'divide' b: int -> int? => b = 0 ? #none else a / b\n";
+        private const string _price = "func age: int 'price' -> int! {\n age < 0 ? return #err \"age {age}\"\n age < 12 ? 5 else 10\n}\n";
+
+        private void TestOutcomes()
+        {
+            Gives(_divide + "10 divide 2", "#ok 5");
+            Gives(_divide + "10 divide 0", "#none");
+            Gives(_price + "5 price", "#ok 5");
+            Gives(_price + "-5 price", "#err \"age -5\"");
+            Gives(_divide + "10 divide 2 \\ fill 7", "5");
+            Gives(_divide + "10 divide 0 \\ fill 7", "7");
+            Gives(_price + "-1 price \\ recover 7", "7");
+            Gives(_price + "5 price \\ recover 7", "5");
+            Gives(_price + "20 price | #ok @p -> \"{p}\" | #err @m -> m", "\"10\"");
+            Gives(_price + "-2 price | #ok @p -> \"{p}\" | #err @m -> m", "\"age -2\"");
+            Gives(_divide + "10 divide 2 = #ok 5 & 10 divide 0 = #none", "yes");
+            Gives("var s: string? = #ok \"a\"\ns := #none\ns \\ fill \"b\"", "\"b\"");
+            Gives("var c: int? = #none\nc = #none ? c := #ok 3\nc = #none ? c := #ok 4\nc", "#ok 3");
+            // #ok can be left out when returning, in every branch
+            Gives("func n: int 'f' -> int?\n | 0 -> #none\n | 1 -> 10\n | 2 -> return 20\n | 3 -> #ok 30\n | _ -> { n * 10 }\n"
+                + "\"{0 f} {1 f} {2 f} {3 f} {4 f}\"", "\"#none #ok 10 #ok 20 #ok 30 #ok 40\"");
+            Gives("func n: int 'f' -> int? => n = 0 ? #none else n = 1 ? 5 else (n - 1) f\n9 f", "#ok 5");
+            // void! is an action that can fail
+            const string save = "func n: int 'save' -> void! {\n n < 0 ? return #err \"no\"\n n = 0 ? return\n n print\n}\n";
+            Prints(save + "3 save \\ print\n0 save \\ print\n-1 save \\ print", "3\n#ok\n#ok\n#err \"no\"\n");
+            Gives(save + "func () 'g' -> void! { }\n() g", "#ok");
+            Gives(save + "func () 'g' -> int! {\n 0 save \\ require\n 0 - 1 \\ save \\ require\n 5\n}\n() g", "#err \"no\"");
+            // require
+            const string family = _price + "func a: int 'family' b: int -> int! => (a price \\ require) + (b price \\ require)\n";
+            Gives(family + "3 family 30", "#ok 15");
+            Gives(family + "3 family (-1)", "#err \"age -1\"");
+            Gives(family + "(-2) family (-1)", "#err \"age -2\"");
+            Gives(_divide + "func n: int 'f' -> string? => \"{100 divide n \\ require}\"\n(5 f) = #ok \"20\" & 0 f = #none", "yes");
+            Gives(_divide + "func n: int 'f' -> string! => \"{100 divide n \\ require (\"zero \" ++ \"n\")}\"\n0 f", "#err \"zero n\"");
+            Gives(_divide + "func n: int 'f' -> float! => 100 divide n \\ require (\"bad \" ++ (n string)) \\ float\n0 f", "#err \"bad 0\"");
+            Gives(_divide + "func n: int 'f' -> int? {\n var i = 0\n i < 5 loop {\n  i += 1\n  1 + (2 * (10 divide (n - i) \\ require))\n }\n i\n}\n\"{9 f} {3 f}\"", "\"#ok 5 #none\"");
+            Gives("func o: int? 'f' -> int? => o require + 1\n#ok 4 \\ f", "#ok 5");
+            // the message is evaluated only if it is needed
+            Prints(_divide + "func () 'm' {\n \"called\" print\n \"m\"\n}\nfunc n: int 'f' -> int! => 10 divide n \\ require (() m)\n5 f \\ print\n0 f \\ print", 
+                "#ok 2\ncalled\n#err \"m\"\n");
+            // only the closest function is left
+            Gives(_divide + "func () 'f' -> int! {\n func n: int 'g' -> int? => 1 divide n \\ require\n 0 g \\ fill 8\n}\n() f", "#ok 8");
+            // in the main program
+            Gives(_divide + "10 divide 5 \\ require \\ string", "\"2\"");
+            Fails(_price + "-1 price \\ require \\ print", "line 5, column 12: age -1");
+            Fails(_divide + "1 divide 0 \\ require", "line 2, column 14: The required value is missing.");
+            Fails(_divide + "1 divide 0 \\ require \"zero\"", "line 2, column 14: zero");
+            // with types and tags of the program
+            Gives("type t = #a n: t? | #none\n#a (#ok (#a #none))", "#a (#ok (#a #none))");
+            Gives("type t = #a n: int | #none\nfunc () 'f' -> int? => #none\nfunc () 'g' -> t => #none\n(() f) = #none & (() g) = #none", "yes");
+            IsFormatted("func n: int? 'f' b: string! -> int! {\n  var x: int? = #none\n  n require \"a\"\n}");
+            IsFormatted("func () 'g' -> void! { }");
+        }
+
+        private void TestOutcomeErrors()
+        {
+            Fails("var x = #ok 5", "line 1, column 9: The type of #ok is not known here: store it in a variable with a type, or declare the return type.");
+            Fails("func n: int 'f' => n = 0 ? #none else #ok n", null);
+            Fails("var x: int? = 5", "line 1, column 15: The variable 'x' is of type int? but the value is of type int. Write #ok before the value.");
+            Fails("var x: int?", "line 1, column 1: The variable 'x' needs an initial value, as there is no default value for int?.");
+            Fails("var x: int?! = 5", "line 1, column 12: A type can only have one '?' or '!'.");
+            Fails("var x: foo? = #none", "line 1, column 1: Unknown type 'foo'.");
+            Fails("func () 'f' -> void? => #none", "line 1, column 1: The type 'void?' does not exist, as there is no value.");
+            Fails(_divide + "(1 divide 2) + 1", null);
+            Fails(_divide + "1 divide 2 \\ recover 1", "line 2, column 14: There is no function 'recover' for (int?, int). Use 'fill' to replace a missing value.");
+            Fails(_price + "1 price \\ fill 1", "line 5, column 11: There is no function 'fill' for (int!, int). Use 'recover' to replace an error.");
+            Fails(_price + "1 price | #ok @p -> p", "line 5, column 3: The value #err _ is not handled.");
+            // ignored errors
+            const string ignored = "This can be an error, which is ignored: use 'require' or cases.";
+            Fails(_price + "1 price\n2", "line 5, column 3: " + ignored);
+            Fails(_price + "yes ? 1 price", "line 5, column 9: " + ignored);
+            Fails(_price + "func () 'f' -> void => 1 price", "line 5, column 26: " + ignored);
+            Fails(_price + "no loop {\n 1 price\n}", "line 6, column 4: " + ignored);
+            Fails(_price + "1 | 1 -> 1 price | _ -> 2 price\n2", "line 5, column 12: " + ignored);
+            // require
+            Fails("5 require", "line 1, column 3: 'require' applies to a type with '?' or '!' but the value is of type int.");
+            Fails(_price + "func n: int 'f' -> int => n price \\ require", 
+                "line 5, column 37: 'require' can leave the function 'f' with an error, so its return type must be declared with '!'.");
+            Fails(_price + "func n: int 'f' -> int? => n price \\ require", null);
+            Fails(_price + "func n: int 'f' => n price \\ require", null);
+            Fails(_divide + "func n: int 'f' -> int! => n divide 0 \\ require", 
+                "line 2, column 41: 'require' can leave the function 'f' without value, so its return type must be declared with '?'.");
+            Fails(_price + "1 price \\ require \"a\"", "line 5, column 19: The message would replace the one of the error, write 'require' alone.");
+            Fails(_divide + "1 divide 0 \\ require 5", "line 2, column 22: The message of 'require' is of type string but the value is of type int.");
+            Fails(_divide + "1 divide 0 \\ require \"a\"; \"b\"", null);
+            Fails("() require", null);
+            Fails("var require = 1", null);
+            Fails("func n: int 'require' => n", null);
         }
 
         private void TestTags()

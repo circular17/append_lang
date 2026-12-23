@@ -50,6 +50,19 @@ namespace Append.Types
                     operation.ResultType, p => new ASTUnaryIntrinsic(p[0], operation));
         }
 
+        /// <summary>
+        /// Adds the function giving another value when there is none
+        /// </summary>
+        public static void AddOutcomeFunctions(TypeManager typeManager, Scope scope, TypeId type, OutcomeTypeDef definition)
+        {
+            if (definition.ValueType == TypeId.Void)
+                return;
+            var operation = new BinaryIntrinsic(definition.CanFail ? "recover" : "fill", type, definition.ValueType,
+                (outcome, other) => OutcomeTypeDef.GetValue((TagValue)outcome.Object!) ?? other, definition.ValueType);
+            AddIntrinsic(typeManager, scope, operation.Name, [type, definition.ValueType],
+                operation.ResultType, p => new ASTBinaryIntrinsic(p[0], p[1], operation));
+        }
+
         private static void AddIntrinsic(TypeManager typeManager, Scope scope, string name,
             TypeId[] parameterTypes, TypeId resultType, Func<ASTNode[], ASTNode> intrinsic)
         {

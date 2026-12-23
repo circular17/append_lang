@@ -171,7 +171,7 @@
             => c == '_' || char.IsLetter(c) || char.IsDigit(c);
 
         public static readonly string[] Keywords = 
-            ["type", "func", "var", "loop", "else", "return", "break", "next", "yes", "no",
+            ["type", "func", "var", "loop", "else", "return", "break", "next", "yes", "no", AST.ASTRequire.Name,
             Operations.BitNegationWeak, Operations.Or, Operations.Xor];
 
         private static Token IdentifierToken(string input, ref int pos)
