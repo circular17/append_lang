@@ -32,6 +32,24 @@ namespace Append.Types
                     operation.ResultType, p => new ASTUnaryIntrinsic(p[0], operation));
         }
 
+        /// <summary>
+        /// Adds the functions that are available for all types with tags
+        /// </summary>
+        public static void AddTagTypeFunctions(TypeManager typeManager, Scope scope, TypeId type)
+        {
+            foreach (var operation in new BinaryIntrinsic[] {
+                new("=", type, type, (l, r) => Value.FromBool(TagValue.AreEqual(l, r)), TypeId.Bool),
+                new("!=", type, type, (l, r) => Value.FromBool(!TagValue.AreEqual(l, r)), TypeId.Bool) })
+                AddIntrinsic(typeManager, scope, operation.Name, [type, type],
+                    operation.ResultType, p => new ASTBinaryIntrinsic(p[0], p[1], operation));
+
+            foreach (var operation in new UnaryIntrinsic[] {
+                new("string", type, UnaryIntrinsic.ToText, TypeId.String),
+                new("print", type, UnaryIntrinsic.Print, TypeId.Void) })
+                AddIntrinsic(typeManager, scope, operation.Name, [type],
+                    operation.ResultType, p => new ASTUnaryIntrinsic(p[0], operation));
+        }
+
         private static void AddIntrinsic(TypeManager typeManager, Scope scope, string name,
             TypeId[] parameterTypes, TypeId resultType, Func<ASTNode[], ASTNode> intrinsic)
         {

@@ -130,8 +130,20 @@
             return Brackets(span, myPriority, surroundingPriority);
         }
 
+        /// <summary>
+        /// Formats a value with a tag: "#tag" or "#tag a; b"
+        /// </summary>
+        internal static string TagToString(string tagName, AST.ASTNode[] values, int surroundingPriority)
+        {
+            var arguments = string.Join("; ", values.Select(v => ArgumentToString(v, _functionCallPriority)));
+            // even without values, "#tag f" would be taken as a tag with a value
+            return Brackets($"#{tagName} {arguments}".TrimEnd(), _functionCallPriority, surroundingPriority);
+        }
+
         private static string ArgumentToString(AST.ASTNode argument, int priority)
         {
+            if (argument is AST.ASTTag { SubNodeCount: 0 })
+                return argument.ToString();
             var text = argument.ToString(priority);
             // "a f -1" would be a subtraction
             return text.StartsWith('-') ? $"({text})" : text;

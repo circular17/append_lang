@@ -83,7 +83,7 @@ From the strongest to the weakest:
 
 1. literals, variables, brackets
 2. `-a !a`
-3. function calls: `a f b; c`, `a !f b`
+3. function calls: `a f b; c`, `a !f b`, and tags: `#tag a; b`
 4. `* / %`
 5. `+ -`
 6. `++`
@@ -93,7 +93,8 @@ From the strongest to the weakest:
 10. `not a`
 11. pipe: `a \ f b`
 12. `condition ? a else b`
-13. `:= += -= *= /= %= ++= &=`
+13. `a | pattern -> b`
+14. `:= += -= *= /= %= ++= &=`
 
 So `6 factorial * 2` is `(6 factorial) * 2`. Operators of the same level group to the left.
 
@@ -113,6 +114,66 @@ not a & b            // not (a & b)
 `not` cannot be on the right of another operator: write `a & !(b or c)`.
 
 `=` and `!=` compare two values of the same type: `int`, `float`, `bool` or `string`. The others `< <= >= >` compare numbers and strings. Strings are compared by character code, so capitals come before small letters.
+
+## Types with tags
+
+A type can be a choice between several tags, each one containing its own values. They are written like the parameters of a function:
+
+```
+type shape = #circle radius: float
+           | #rectangle width: float; height: float
+           | #empty
+
+type tree = #empty | #node left: tree; value: int; right: tree
+```
+
+A type is defined outside of functions and blocks, and is available in the whole program. It can contain itself.
+
+```
+var s: shape = #circle 2.5
+#rectangle 2.0; 3.0 \ area        // the pipe applies to the whole
+#node #empty; 5; (#node #empty; 8; #empty)
+```
+
+The values follow the same rules as arguments, so `#circle 5.0 double` is `#circle (5.0 double)`. Brackets are needed around `#node ...; ...` inside another tag, but not around a tag without values.
+
+- When a tag exists in several types, the expected type tells which one it is: type of the variable, of the parameter, of the returned value...
+- `=`, `!=`, `string` and `print` are available for all types with tags. Defining a function with the same name replaces them.
+- There is no default value, so a variable needs an initial value.
+
+## Pattern matching
+
+After a value, each case has a pattern and what to do. The first one accepting the value is used:
+
+```
+n
+| 0, 1 -> "small"
+| < 0 -> "negative"
+| _ -> "big"
+```
+
+A function can directly have cases, which apply to its first parameter:
+
+```
+func s: shape 'area' -> float
+  | #circle @r -> 3.14 * r * r
+  | #rectangle @w; @h -> w * h
+  | #empty -> 0.0
+```
+
+| Pattern | Accepts |
+|---|---|
+| `_` | any value |
+| `@name` | any value, available in the case as `name` |
+| `5`, `"a"`, `yes`, `n + 1` | a value equal to it |
+| `< 5` | also `<= > >= !=` |
+| `#circle @r` | the tag, if its values are accepted by the patterns |
+| `#node (#node _; @x; _); _; _` | patterns can be nested, with brackets |
+| `0, 1` | one of the patterns, without captures |
+
+- **All values must be handled**, otherwise it is an error that gives an example of a missing value. For numbers and strings, this requires a case with `_` or `@name`.
+- A case that can never be reached is an error, so `| _` comes last.
+- Each case is an instruction or a block `{ ... }`. Another match inside a case needs brackets or a block, otherwise the next `|` would be ambiguous.
 
 ## Control flow
 
@@ -141,6 +202,7 @@ Syntax, name and type errors are reported with line and column before running an
 ## Not available yet
 
 - exponentiation `^`
-- tags and pattern matching: `| #ok @x -> ...`
+- optional values `int?` and default value `??`
+- tags that are not declared in a type
 - lists, records, lambdas, generic functions
 - traits, effects, `async`, enumerators

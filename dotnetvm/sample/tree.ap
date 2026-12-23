@@ -1,0 +1,30 @@
+// A type can contain itself: here is a sorted tree
+type tree = #empty | #node left: tree; value: int; right: tree
+
+func t: tree 'insert' x: int -> tree
+  | #empty -> #node #empty; x; #empty
+  | #node @left; @value; @right ->
+      x < value ? #node (left insert x); value; right
+      else x > value ? #node left; value; (right insert x)
+      else t
+
+func t: tree 'sum' -> int
+  | #empty -> 0
+  | #node @left; @value; @right -> left sum + value + right sum
+
+func t: tree 'show' -> void
+  | #empty -> ()
+  | #node @left; @value; @right -> {
+      left show
+      value print
+      right show
+    }
+
+var t: tree = #empty
+t := t insert 5
+t := t insert 2
+t := t insert 8
+t := t insert 2
+t show
+"sum: {t sum}" print
+t print

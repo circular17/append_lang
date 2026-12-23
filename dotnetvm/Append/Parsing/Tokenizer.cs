@@ -33,7 +33,14 @@
                 {
                     tokens.Add(StringToken(input, ref pos));
                 }
-                else if (Operations.IsOperatorChar(c))
+                else if (c is '#' or '@' && pos + 1 < input.Length && IsIdentifierChar(input[pos + 1]))
+                {
+                    var startPos = pos;
+                    pos++;
+                    IdentifierToken(input, ref pos);
+                    tokens.Add(new Token(c == '#' ? TokenKind.Tag : TokenKind.Capture, startPos, pos - startPos, input));
+                }
+                else if (Operations.IsOperatorChar(c) && c != '_')
                 {
                     tokens.Add(OperatorToken(input, ref pos));
                 }
@@ -164,7 +171,7 @@
             => c == '_' || char.IsLetter(c) || char.IsDigit(c);
 
         public static readonly string[] Keywords = 
-            ["func", "var", "loop", "else", "return", "break", "next", "yes", "no",
+            ["type", "func", "var", "loop", "else", "return", "break", "next", "yes", "no",
             Operations.BitNegationWeak, Operations.Or, Operations.Xor];
 
         private static Token IdentifierToken(string input, ref int pos)
@@ -174,7 +181,9 @@
                 pos++;
 
             var word = input[startPos..pos];
-            if (Keywords.Contains(word))
+            if (word == "_")
+                return new Token(TokenKind.AnyValue, startPos, pos - startPos, input);
+            else if (Keywords.Contains(word))
                 return new Token(TokenKind.Keyword, startPos, pos - startPos, input);
             else
                 return new Token(TokenKind.Identifier, startPos, pos - startPos, input);
@@ -350,6 +359,8 @@
             }
             else if (c == ';')
                 return TokenKind.Semicolon;
+            else if (c == ',')
+                return TokenKind.Comma;
             else if (c == '\'')
                 return TokenKind.SingleQuote;
             else if (c == '\r')

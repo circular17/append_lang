@@ -29,9 +29,15 @@ namespace Append
             public bool HasBreak { get; set; }
         }
 
+        /// <summary>
+        /// Types with tags defined in the program
+        /// </summary>
+        private readonly List<(TypeId Id, TagTypeDef Definition)> _tagTypes = [];
+
         public void Check(ASTMain main)
         {
             main.Depth = 0;
+            DefineTypes([.. main.Instructions.OfType<ASTTypeDef>()]);
             CheckInstructions(main, new Scope("main", GlobalScope), new Context(main), used: true, tail: false);
         }
 
@@ -40,14 +46,29 @@ namespace Append
         /// </summary>
         /// <param name="used">Whether the value matters, or only the effects</param>
         /// <param name="tail">Whether it is the last action of a function</param>
+        /// <param name="expected">Types that would be suitable, in case the node alone does not tell its type</param>
         /// <returns>The node or its replacement</returns>
-        private ASTNode Check(ASTNode node, Scope scope, Context context, bool used, bool tail)
+        private ASTNode Check(ASTNode node, Scope scope, Context context, bool used, bool tail,
+            IReadOnlyCollection<TypeId>? expected = null)
         {
-            node.Type = TypeId.Void;
+            if (node is not ASTMatchedValue)
+                node.Type = TypeId.Void;
             switch (node)
             {
                 case ASTConst constant:
                     node.Type = constant.Value.TypeId;
+                    break;
+
+                case ASTTypeDef:
+                case ASTMatchedValue:
+                    break;
+
+                case ASTTag tag:
+                    CheckTag(tag, scope, context, expected);
+                    break;
+
+                case ASTMatch match:
+                    CheckMatch(match, scope, context, used, tail, expected);
                     break;
 
                 case ASTInterpolation:
@@ -83,7 +104,7 @@ namespace Append
                     break;
 
                 case ASTBlock:
-                    CheckInstructions(node, new Scope("block", scope), context, used, tail);
+                    CheckInstructions(node, new Scope("block", scope), context, used, tail, expected);
                     break;
 
                 case ASTLogical logical:
@@ -98,7 +119,7 @@ namespace Append
                     break;
 
                 case ASTIfElse:
-                    CheckIfElse(node, scope, context, used, tail);
+                    CheckIfElse(node, scope, context, used, tail, expected);
                     break;
 
                 case ASTLoop:
@@ -134,9 +155,10 @@ namespace Append
             return node;
         }
 
-        private TypeId CheckSubNode(ASTNode parent, int index, Scope scope, Context context, bool used, bool tail)
+        private TypeId CheckSubNode(ASTNode parent, int index, Scope scope, Context context, bool used, bool tail,
+            IReadOnlyCollection<TypeId>? expected = null)
         {
-            var node = Check(parent.GetSubNode(index), scope, context, used, tail);
+            var node = Check(parent.GetSubNode(index), scope, context, used, tail, expected);
             parent.SetSubNode(index, node);
             return node.Type;
         }
@@ -147,14 +169,15 @@ namespace Append
         private void CheckValue(ASTNode parent, int index, Scope scope, Context context,
             TypeId expected, string target)
         {
-            var type = CheckSubNode(parent, index, scope, context, used: true, tail: false);
+            var type = CheckSubNode(parent, index, scope, context, used: true, tail: false, [expected]);
             if (type != expected)
                 throw new CompileException(
                     $"The {target} is of type {NameOf(expected)} but the value is of type {NameOf(type)}.",
                     PositionOf(parent.GetSubNode(index), parent));
         }
 
-        private void CheckInstructions(ASTNode block, Scope scope, Context context, bool used, bool tail)
+        private void CheckInstructions(ASTNode block, Scope scope, Context context, bool used, bool tail,
+            IReadOnlyCollection<TypeId>? expected = null)
         {
             for (int i = 0; i < block.SubNodeCount; i++)
                 if (block.GetSubNode(i) is ASTFunction function)
@@ -165,7 +188,8 @@ namespace Append
             for (int i = 0; i < block.SubNodeCount; i++)
             {
                 var last = i == block.SubNodeCount - 1;
-                block.Type = CheckSubNode(block, i, scope, context, used && last, tail && last);
+                block.Type = CheckSubNode(block, i, scope, context, used && last, tail && last,
+                    last ? expected : null);
                 ends |= block.Type == TypeId.None;
             }
             if (ends)
@@ -188,6 +212,9 @@ namespace Append
                 throw new CompileException($"The type of '{definition.Name}' is not specified.", definition.Position);
             if (type is TypeId.None or TypeId.Void)
                 throw new CompileException($"The variable '{definition.Name}' has no value.", definition.Position);
+            if (definition.InitialValue == null && Types.GetTypeDef(type) is TagTypeDef)
+                throw new CompileException($"The variable '{definition.Name}' needs an initial value, "
+                    + $"as there is no default value for {NameOf(type)}.", definition.Position);
 
             definition.Variable = context.Container.AddLocalVariable(definition.Name, definition.TypeName, type);
             if (!scope.TryAddVariable(definition.Variable))
@@ -228,7 +255,7 @@ namespace Append
 
             var context = new Context(function);
             var type = CheckSubNode(function, 0, scope, context,
-                used: function.ReturnType != TypeId.Void, tail: true);
+                used: function.ReturnType != TypeId.Void, tail: true, ExpectedReturnType(function, context));
             // when the end of the body is not reached, there are only explicit returns
             if (type != TypeId.None && function.ReturnType != TypeId.Void)
                 AddReturnedType(function, context, type, PositionOf(function.Body!, function));
@@ -240,11 +267,18 @@ namespace Append
         {
             if (context.Container is not ASTFunction function)
                 throw new CompileException("'return' is outside of a function.", node.Position);
-            var type = CheckSubNode(node, 0, scope, context, used: true, tail: true);
+            var type = CheckSubNode(node, 0, scope, context, used: true, tail: true,
+                ExpectedReturnType(function, context));
             if (type == TypeId.None)
                 throw new CompileException("There is no value to return.", node.Position);
             AddReturnedType(function, context, type, node.Position);
             node.Type = TypeId.None;
+        }
+
+        private static TypeId[]? ExpectedReturnType(ASTFunction function, Context context)
+        {
+            var type = function.ReturnType != TypeId.None ? function.ReturnType : context.InferredType;
+            return type == TypeId.None ? null : [type];
         }
 
         private void AddReturnedType(ASTFunction function, Context context, TypeId type, int position)
@@ -258,34 +292,229 @@ namespace Append
                     position);
         }
 
-        private void CheckIfElse(ASTNode node, Scope scope, Context context, bool used, bool tail)
+        private void CheckIfElse(ASTNode node, Scope scope, Context context, bool used, bool tail,
+            IReadOnlyCollection<TypeId>? expected)
         {
             CheckValue(node, 0, scope, context, TypeId.Bool, "condition");
-            var yesType = CheckSubNode(node, 1, scope, context, used, tail);
-            var noType = CheckSubNode(node, 2, scope, context, used, tail);
-            if (yesType == TypeId.None)
-                node.Type = noType;
-            else if (noType == TypeId.None || noType == yesType)
-                node.Type = yesType;
+            var yesType = CheckSubNode(node, 1, scope, context, used, tail, expected);
+            var noType = CheckSubNode(node, 2, scope, context, used, tail, expected ?? HintFrom(yesType));
+            node.Type = MergeTypes(yesType, noType, used, node.Position);
+        }
+
+        private static TypeId[]? HintFrom(TypeId type)
+            => type == TypeId.None ? null : [type];
+
+        /// <summary>
+        /// Type of a value coming from one branch or another
+        /// </summary>
+        private TypeId MergeTypes(TypeId first, TypeId second, bool used, int position)
+        {
+            if (first == TypeId.None)
+                return second;
+            else if (second == TypeId.None || second == first)
+                return first;
             else if (used)
                 throw new CompileException(
-                    $"The value is of type {NameOf(yesType)} or {NameOf(noType)} depending on the condition.",
-                    node.Position);
+                    $"The value is of type {NameOf(first)} or {NameOf(second)} depending on the condition.", position);
+            else
+                return TypeId.Void;
         }
+
+        private void DefineTypes(ASTTypeDef[] definitions)
+        {
+            // the names first, as types can refer to each other
+            foreach (var definition in definitions)
+            {
+                if (GlobalScope.TryFindType(definition.Name, out _))
+                    throw new CompileException($"The type '{definition.Name}' is already defined.", definition.Position);
+                var type = new TagTypeDef(definition.Name);
+                var id = Types.AddRefType(type);
+                GlobalScope.AddType(id, type);
+                _tagTypes.Add((id, type));
+            }
+
+            for (int i = 0; i < definitions.Length; i++)
+            {
+                var definition = definitions[i];
+                List<Tag> tags = [];
+                foreach (var (name, fields) in definition.Tags)
+                {
+                    if (tags.Any(t => t.Name == name))
+                        throw new CompileException(
+                            $"The tag #{name} is several times in '{definition.Name}'.", definition.Position);
+                    if (fields.Select(f => f.Name).Distinct().Count() < fields.Length)
+                        throw new CompileException(
+                            $"The tag #{name} has several values with the same name.", definition.Position);
+                    var tag = new Tag(name, [.. fields.Select(f => (f.Name, FindType(f.TypeName, definition)))]);
+                    if (tag.Fields.Any(f => f.TypeId == TypeId.Void))
+                        throw new CompileException($"A value of #{name} cannot be void.", definition.Position);
+                    tags.Add(tag);
+                }
+                _tagTypes[i].Definition.Tags = [.. tags];
+                NativeTypes.AddTagTypeFunctions(Types, GlobalScope, _tagTypes[i].Id);
+            }
+        }
+
+        private void CheckTag(ASTTag node, Scope scope, Context context, IReadOnlyCollection<TypeId>? expected)
+        {
+            var types = _tagTypes.Where(t => t.Definition.FindTag(node.TagName) != null).ToArray();
+            if (types.Length == 0)
+                throw new CompileException($"There is no tag #{node.TagName}.", node.Position);
+            if (types.Length > 1 && expected != null)
+            {
+                var suitable = types.Where(t => expected.Contains(t.Id)).ToArray();
+                if (suitable.Length > 0)
+                    types = suitable;
+            }
+            if (types.Length > 1)
+                throw new CompileException($"The tag #{node.TagName} exists in "
+                    + string.Join(" and ", types.Select(t => t.Definition.Name))
+                    + ": store it in a variable with a type to choose.", node.Position);
+
+            node.Type = types[0].Id;
+            node.Tag = types[0].Definition.FindTag(node.TagName)!;
+            CheckTagValueCount(node.Tag, node.SubNodeCount, node.Position);
+            for (int i = 0; i < node.SubNodeCount; i++)
+                CheckValue(node, i, scope, context, node.Tag.Fields[i].TypeId,
+                    $"value '{node.Tag.Fields[i].Name}' of #{node.TagName}");
+        }
+
+        private void CheckTagValueCount(Tag tag, int count, int position)
+        {
+            if (count == tag.Fields.Length)
+                return;
+            var fields = string.Join("; ", tag.Fields.Select(f => $"{f.Name}: {NameOf(f.TypeId)}"));
+            throw new CompileException($"The tag #{tag.Name} contains ({fields}) "
+                + $"but the number of values here is {count}.", position);
+        }
+
+        /// <summary>
+        /// Checks a match and translates it into:
+        /// { subject := value; condition ? { captures; body } else condition ? ... }
+        /// </summary>
+        private void CheckMatch(ASTMatch match, Scope scope, Context context, bool used, bool tail,
+            IReadOnlyCollection<TypeId>? expected)
+        {
+            var subjectType = CheckSubNode(match, 0, scope, context, used: true, tail: false);
+            var subject = match.GetSubNode(0);
+            if (subjectType is TypeId.None or TypeId.Void)
+                throw new CompileException("There is no value to compare.", PositionOf(subject, match));
+            var variable = context.Container.AddLocalVariable("", "", subjectType);
+
+            var coverage = new PatternCoverage(Types, subjectType);
+            List<(ASTNode? Condition, ASTNode Body)> cases = [];
+            foreach (var matchCase in match.Cases)
+            {
+                var caseScope = new Scope("case", scope);
+                List<ASTNode> instructions = [];
+                ASTNode? condition = null;
+                var always = false;
+                foreach (var pattern in matchCase.Patterns)
+                {
+                    var captureCount = instructions.Count;
+                    var patternCondition = CheckPattern(pattern, variable, [], subjectType, 
+                        scope, caseScope, context, instructions);
+                    if (matchCase.Patterns.Length > 1 && instructions.Count > captureCount)
+                        throw new CompileException("There cannot be a capture when there are several patterns.", 
+                            pattern.Position);
+                    if (!coverage.Add(pattern))
+                        throw new CompileException("This case is never reached, previous ones already handle it.", 
+                            pattern.Position);
+                    if (patternCondition == null)
+                        always = true;
+                    else
+                        condition = condition == null ? patternCondition : Combine(condition, patternCondition, isAnd: false);
+                }
+
+                var body = Check(matchCase.Body, caseScope, context, used, tail, 
+                    expected ?? (cases.Count == 0 ? null : HintFrom(match.Type)));
+                match.Type = cases.Count == 0 ? body.Type 
+                    : MergeTypes(match.Type, body.Type, used, PositionOf(body, match));
+                instructions.Add(body);
+                cases.Add((always ? null : condition, new ASTBlock([.. instructions])));
+            }
+
+            var unhandled = coverage.FindUnhandled();
+            if (unhandled != null)
+                throw new CompileException(unhandled == "_" ? "Some values are not handled, add a case '| _ -> ...'."
+                    : $"The value {unhandled} is not handled.", PositionOf(subject, match));
+
+            ASTNode translation = new ASTNoCase();
+            for (int i = cases.Count - 1; i >= 0; i--)
+                translation = cases[i].Condition == null ? cases[i].Body 
+                    : new ASTIfElse(cases[i].Condition!, cases[i].Body, translation);
+            match.Translation = new ASTBlock([new ASTWriteVar("", subject) { Variable = variable }, translation]);
+        }
+
+        /// <summary>
+        /// Checks a pattern, adding the definition of its captures
+        /// </summary>
+        /// <param name="variable">Variable containing the value to compare</param>
+        /// <param name="path">Where to find the value for this pattern inside the variable</param>
+        /// <returns>Condition to fulfill, or null if everything is accepted</returns>
+        private ASTNode? CheckPattern(Pattern pattern, Variable variable, int[] path, TypeId type,
+            Scope scope, Scope caseScope, Context context, List<ASTNode> captures)
+        {
+            switch (pattern)
+            {
+                case AnyPattern:
+                    return null;
+
+                case CapturePattern capture:
+                    var captured = context.Container.AddLocalVariable(capture.Name, "", type);
+                    if (!caseScope.TryAddVariable(captured))
+                        throw new CompileException($"There are several captures named '@{capture.Name}'.", capture.Position);
+                    captures.Add(new ASTWriteVar(capture.Name, new ASTMatchedValue(variable, path, type)) { Variable = captured });
+                    return null;
+
+                case TagPattern tagPattern:
+                    var tag = (Types.GetTypeDef(type) as TagTypeDef)?.FindTag(tagPattern.TagName)
+                        ?? throw new CompileException(
+                            $"There is no tag #{tagPattern.TagName} in the type {NameOf(type)}.", tagPattern.Position);
+                    CheckTagValueCount(tag, tagPattern.Values.Length, tagPattern.Position);
+                    ASTNode condition = new ASTTagTest(variable, path, tag);
+                    for (int i = 0; i < tag.Fields.Length; i++)
+                    {
+                        var valueCondition = CheckPattern(tagPattern.Values[i], variable, [.. path, i], 
+                            tag.Fields[i].TypeId, scope, caseScope, context, captures);
+                        if (valueCondition != null)
+                            condition = Combine(condition, valueCondition, isAnd: true);
+                    }
+                    return condition;
+
+                case ComparisonPattern comparison:
+                    var call = new ASTCall(comparison.OperatorName, 
+                        [new ASTMatchedValue(variable, path, type), comparison.Value]) { Position = comparison.Position };
+                    var result = Check(call, scope, context, used: true, tail: false);
+                    if (result.Type != TypeId.Bool)
+                        throw new CompileException(
+                            $"The operator '{comparison.OperatorName}' does not give a bool here.", comparison.Position);
+                    return result;
+
+                default:
+                    throw new NotSupportedException(pattern.GetType().Name);
+            }
+        }
+
+        private static ASTLogical Combine(ASTNode left, ASTNode right, bool isAnd)
+            => new(left, right, isAnd) { Type = TypeId.Bool };
 
         private ASTNode ResolveCall(ASTCall call, Scope scope, Context context, bool tail)
         {
+            var functions = scope.FindFunctions(call.FunctionName).ToArray();
+            var candidates = functions.Where(f => f.ParameterCount == call.Parameters.Length).ToArray();
             var types = new TypeId[call.Parameters.Length];
             for (int i = 0; i < types.Length; i++)
             {
-                types[i] = CheckSubNode(call, i, scope, context, used: true, tail: false);
+                types[i] = CheckSubNode(call, i, scope, context, used: true, tail: false,
+                    [.. candidates.Select(f => f.Variables[i].TypeId).Distinct()]);
                 if (types[i] == TypeId.None)
                     throw new CompileException(
                         $"There is no value to give to '{call.FunctionName}'.", call.Position);
+                candidates = [.. candidates.Where(f => f.Variables[i].TypeId == types[i])];
             }
 
-            var functions = scope.FindFunctions(call.FunctionName).ToArray();
-            var function = functions.FirstOrDefault(f => f.SameParameterTypes(types));
+            var function = candidates.FirstOrDefault();
             if (function == null)
             {
                 var message = $"There is no function '{call.FunctionName}' for ({string.Join(", ", types.Select(NameOf))}).";

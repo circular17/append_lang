@@ -12,6 +12,10 @@
         SingleQuote,
         EndOfLine,
         Void,             // ()
+        Tag,              // #name
+        Capture,          // @name
+        AnyValue,         // _
+        Comma,            // ,
         OpenBrace,        // {
         CloseBrace,       // }
         OpenBracket,      // (

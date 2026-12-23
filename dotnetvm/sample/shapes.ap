@@ -1,0 +1,23 @@
+// A type can be a choice between tags, each one having its own values
+type shape = #circle radius: float
+           | #rectangle width: float; height: float
+           | #empty
+
+func s: shape 'area' -> float
+  | #circle @r -> 3.14 * r * r
+  | #rectangle @w; @h -> w * h
+  | #empty -> 0.0
+
+func s: shape 'show' => "{s} has an area of {s area}" print
+
+#circle 2.0 \ show
+#rectangle 2.0; 3.5 \ show
+#empty \ show
+
+// Numbers and strings can be matched as well
+func n: int 'describe' -> string
+  | 0, 1 -> "tiny"
+  | < 0 -> "negative"
+  | _ -> n < 100 ? "medium" else "big"
+
+"-5: {-5 describe}, 1: {1 describe}, 50: {50 describe}, 500: {500 describe}" print
