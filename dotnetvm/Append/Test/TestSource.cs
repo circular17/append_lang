@@ -18,6 +18,7 @@ namespace Append.Test
             TestCapturedVariables();
             TestListOperations();
             TestLambdaErrors();
+            TestLoopFunction();
             TestLists();
             TestListCopies();
             TestLoopOnValues();
@@ -91,7 +92,7 @@ namespace Append.Test
             Gives("var a: int = 1\na += 2\na *= 5\na -= 1\na", "14");
             Gives("var a = 2.5\na := a + 1.0\na", "3.5");
             Gives("var a = 1\n1 > 2 ? a := 5 else a := 6\na", "6");
-            Gives("var i = 0\ni < 3 loop i += 1\ni", "3");
+            Gives("var i = 0\ni < 3 loop { i += 1 }\ni", "3");
             Gives("var i = 0\ni < 3 loop\n{\n i += 1\n}\ni", "3");
             Gives("var i = 0\nloop {\n i += 1\n i > 3 ? break\n}\ni", "4");
             Gives("var i = 0\nvar s = 0\ni < 5 loop {\n i += 1\n i % 2 = 0 ? next\n s += i\n}\ns", "9");
@@ -188,6 +189,44 @@ namespace Append.Test
             Gives("var a: [int]\n0..<5000 loop @i {\n a ++= [i]\n var f = () => i\n a[i] := () f\n}\na count", "5000");
         }
 
+        /// <summary>
+        /// An expression after "loop" is a function
+        /// </summary>
+        private void TestLoopFunction()
+        {
+            Prints("[1, 2] loop 'print'", "1\n2\n");
+            Prints("[\"a\", \"b\"]\n\\ map @x => x ++ \"!\"\n\\ loop 'print'\n5 print", "a!\nb!\n5\n");
+            Prints("1..=2 loop 'print'", "1\n2\n");
+            Prints("[1, 2] loop @x => (x * 2) print", "2\n4\n");
+            Prints("[1, 2] loop @x: int => { x print }", "1\n2\n");
+            Prints("var f = @x: int => x print\n[1, 2] loop f", "1\n2\n");
+            Prints("func n: int 'shower' -> (int -> void) {\n \"once\" print\n @x => (x + n) print\n}\n[1, 2] loop 10 shower", "once\n11\n12\n");
+            Prints("var a: [int]\na loop 'print'\n5 print", "5\n");
+            Prints("[[1, 2], [3]] loop @l { l loop 'print' }", "1\n2\n3\n");
+            Prints("func l: [int] 'show' { l loop 'print' }\n[[1], [2]] loop 'show'", "1\n2\n");
+            Prints("var print = 5\n[1] loop 'print'", "1\n");
+            Prints("var show = @x: int => 7 print\nfunc x: int 'show' { x print }\n[1] loop 'show'\n[1] loop show", "1\n7\n");
+            // called directly, so it can modify variables
+            Gives("var s = 0\nfunc x: int 'add' { s += x }\n[1, 2, 3] loop 'add'\ns", "6");
+            Gives("var n = 0\nfunc x: int 'next_one' -> int {\n n += x\n n\n}\n[1, 2] loop 'next_one'\nn", "3");
+            // the function is chosen before the loop
+            Prints("var f = @x: int => x print\nfunc x: int 'change' { f := @y => 0 print }\n[1, 2] loop f\n1 change\n[1] loop f", "1\n2\n0\n");
+            IsFormatted("[1] loop 'print'\n[1] loop (@x => x print)\n[1] loop @x {\n  x print\n}");
+
+            Fails("[1] loop 'foo'", "line 1, column 10: There is no function 'foo' for (int).");
+            Fails("var s = 0\n[1] loop @x => { s += x }", "line 2, column 18: A lambda cannot modify 's', which is defined outside of it.");
+            Fails("[1] loop @a; @b => a", "line 1, column 10: 'loop' needs a function of type (int -> ...).");
+            Fails("[1] loop 5", "line 1, column 10: 'loop' needs a function of type (int -> ...) but the value is of type int. Instructions are written between braces.");
+            Fails("func x: int 'f' -> int! => x\n[1] loop 'f'", null);
+            Fails("func x: int 'f' -> int! => x\n[1] loop @x => x f", null);
+            Fails("var i = 0\ni < 3 loop 'print'", "line 2, column 1: There is no value to use, as the loop repeats while a condition is true. Instructions are written between braces.");
+            Fails("var i = 0\ni < 3 loop i += 1", null);
+            Fails("loop 'print'", null);
+            Fails("[1] loop @x x print", "line 1, column 13: The instructions of a loop are written between braces: 'loop { ... }'.");
+            Fails("yes loop break", "line 1, column 10: The instructions of a loop are written between braces: 'loop { ... }'.");
+            Fails("[1] loop 'print' \\ count", null);
+        }
+
         private void TestLambdaErrors()
         {
             Fails("var f = @x => x", "line 1, column 9: The type of '@x' is not known here, write it: '@x: type'.");
@@ -201,7 +240,6 @@ namespace Append.Test
             Fails("var f = @x: int => x\nf = f", null);
             Fails("var f = @x: int => x\n[f] = [@x => x]", "Functions cannot be compared.");
             Fails("@x: int; @x: int => x", null);
-            Fails("[1] loop @x => x print", "line 1, column 10: A loop is written without '=>': 'a loop @x ...'.");
             Fails("[1] map @x => { break }", null);
             // variables outside of the function
             Fails("var t = 0\n[1] map @x => { t += x\n x }", "line 2, column 17: A lambda cannot modify 't', which is defined outside of it.");
@@ -305,10 +343,10 @@ namespace Append.Test
         private void TestLoopOnValues()
         {
             Prints("[1, 2] loop @x { x print }", "1\n2\n");
-            Prints("[1, 2] loop @x x print", "1\n2\n");
+            Prints("[1, 2] loop @x { x print }", "1\n2\n");
             Prints("[1, 2]\n\\ where @x => x > 1\n\\ loop @x { x print }", "2\n");
             Prints("1..=2 \\ loop @x { [x] map @y => y * 2 \\ loop @y { y print } }", "2\n4\n");
-            Prints("var i = 0\ni < 1 \\ loop i += 1\n5 print", "5\n");
+            Prints("var i = 0\ni < 1 \\ loop { i += 1 }\n5 print", "5\n");
             Prints("1..=3 loop @i { i print }", "1\n2\n3\n");
             Prints("0..<3 loop { \"a\" print }", "a\na\na\n");
             Prints("3..=1 loop @i { i print }", "");

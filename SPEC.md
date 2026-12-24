@@ -313,12 +313,14 @@ loop { ... }                         // until break or return
 a loop @x { x print }                // for each value of a list
 1..=10 loop @i { i print }           // or of a range
 1..=3 loop { "hip" print }           // three times
-a where @x => x > 1 \ loop @x { x print }
+a where @x => x > 1 \ loop 'print'   // a function called with each value
 
 results loop                         // the cases apply to each value
 | #ok @x -> x print
 | #err @message -> message print
 ```
+
+The instructions of a loop are always between braces. An expression after `loop` is a function, which is called with each value: `a loop 'print'`, `a loop @x => x print`, `a loop f`. What it returns is ignored. `a loop @x { ... }` is not a lambda but a part of the code around it, so it can modify its variables and use `break`, `next` and `return`. A function named between quotes is called directly, so it can modify the variables outside of it as usual.
 
 `break` and `next` work the same way in all loops. The list is evaluated once, so changing it during the loop does not change what the loop goes through.
 

@@ -29,4 +29,4 @@ var add_ten = 10 adder
 type person = #person name: string; age: int
 func p: person 'age' -> int | #person _; @age -> age
 var people = [#person "Ada"; 36, #person "Alan"; 41, #person "Grace"; 25]
-people sort @a; @b => a age < b age \ loop @p { p print }
+people sort @a; @b => a age < b age \ loop 'print'

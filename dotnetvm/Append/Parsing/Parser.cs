@@ -175,25 +175,39 @@ namespace Append.Parsing
         /// </summary>
         private ASTLoop ParseLoop(ASTNode source)
         {
-            if (IsToken(TokenKind.Capture) && IsToken(TokenKind.DoubleArrow, _index + 1))
-                throw new ParsingException("A loop is written without '=>': 'a loop @x ...'.");
-            if (TryToken(TokenKind.Capture, out string capture))
+            var isLambda = IsToken(TokenKind.Capture) && (IsToken(TokenKind.DoubleArrow, _index + 1)
+                || IsToken(TokenKind.Colon, _index + 1) || IsToken(TokenKind.Semicolon, _index + 1));
+            if (!isLambda && TryToken(TokenKind.Capture, out string capture))
                 return new ASTLoop(source, ParseLoopBody()) { Capture = capture[1..] };
 
             var position = CurrentPosition;
             var cases = _casesAllowed ? ParseCases() : [];
             if (cases.Length == 0)
-                return new ASTLoop(source, ParseLoopBody());
+            {
+                SkipEOL();
+                if (IsToken(TokenKind.OpenBrace))
+                    return new ASTLoop(source, ParseLoopBody());
+
+                // an expression is a function to call with each value
+                var allowed = (_casesAllowed, _pipeAllowed);
+                (_casesAllowed, _pipeAllowed) = (false, false);
+                if (!TryExpression(out var function))
+                    throw new ParsingException(LoopBodyExpected);
+                (_casesAllowed, _pipeAllowed) = allowed;
+                return new ASTLoop(source, function) { Function = function };
+            }
             // the value to compare is set by the type checker
             return new ASTLoop(source, At(position, 
                 new ASTMatch(new ASTConst(Value.Void), cases) { IsLoopBody = true }));
         }
 
-        private ASTNode ParseLoopBody()
+        private const string LoopBodyExpected = "The instructions of a loop are written between braces: 'loop { ... }'.";
+
+        private ASTBlock ParseLoopBody()
         {
             SkipEOL();
-            if (!TryBlockOrInstruction(out var body))
-                throw new InstructionExpectedException();
+            if (!TryBlock(out var body))
+                throw new ParsingException(LoopBodyExpected);
             return body;
         }
 

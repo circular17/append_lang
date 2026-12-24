@@ -178,8 +178,9 @@ namespace Append
                     var sourceType = CheckSubNode(node, 0, scope, context, used: true, tail: false);
                     if (sourceType != TypeId.Bool)
                         return CheckEachLoop(astLoop, sourceType, scope, context);
-                    if (astLoop.Capture != null || astLoop.HasCases)
-                        throw new CompileException("There is no value to use, as the loop repeats while a condition is true.", 
+                    if (astLoop.Capture != null || astLoop.HasCases || astLoop.Function != null)
+                        throw new CompileException("There is no value to use, as the loop repeats while a condition is true."
+                            + (astLoop.Function != null ? " Instructions are written between braces." : ""), 
                             node.Position);
                     var loop = new LoopContext();
                     context.Loops.Push(loop);
@@ -367,10 +368,30 @@ namespace Append
             if (loop.HasCases)
                 loop.GetSubNode(1).SetSubNode(0, new ASTMatchedValue(item, [], itemType) { Position = loop.GetSubNode(1).Position });
 
+            (ASTNode, Variable)? function = null;
+            if (loop.Function != null)
+            {
+                var position = loop.Function.Position;
+                ASTNode[] parameters = [new ASTMatchedValue(item, [], itemType) { Position = position }];
+                if (loop.Function is ASTFunctionRef reference)
+                    loop.SetSubNode(1, new ASTCall(reference.FunctionName, parameters) { IsQuoted = true, Position = position });
+                else
+                {
+                    var call = new ASTCall("loop", [loop.GetSubNode(0), loop.Function]) { Position = loop.Position };
+                    var functionType = CheckFunctionValue(call, 1, scope, context, [itemType], TypeId.None);
+                    // the name is a reserved word, so it cannot be the one of another variable
+                    var variable = context.Container.AddLocalVariable("loop", "", 
+                        FindFunctionType(functionType.Parameters, functionType.ReturnType));
+                    loopScope.TryAddVariable(variable);
+                    function = (call.Parameters[1], variable);
+                    loop.SetSubNode(1, new ASTCall("loop", parameters) { Position = position });
+                }
+            }
+
             context.Loops.Push(new LoopContext());
             CheckSubNode(loop, 1, loopScope, context, used: false, tail: false);
             context.Loops.Pop();
-            return new ASTEachLoop(loop, item, source, index) { Type = TypeId.Void, Position = loop.Position };
+            return new ASTEachLoop(loop, item, source, index) { Function = function, Type = TypeId.Void, Position = loop.Position };
         }
 
         /// <summary>
@@ -917,7 +938,8 @@ namespace Append
             if (node.Type == TypeId.None || Types.GetTypeDef(node.Type) is not FunctionTypeDef type 
                 || !type.Parameters.SequenceEqual(parameters) || returnType != TypeId.None && type.ReturnType != returnType)
                 throw new CompileException($"'{call.FunctionName}' needs a function of type "
-                    + $"{FunctionTypeName(parameters, returnType)} but the value is of type {NameOf(node.Type)}.", 
+                    + $"{FunctionTypeName(parameters, returnType)} but the value is of type {NameOf(node.Type)}."
+                    + (call.FunctionName == "loop" ? " Instructions are written between braces." : ""), 
                     PositionOf(node, call));
             return type;
         }
@@ -925,7 +947,7 @@ namespace Append
         private ASTNode ResolveCall(ASTCall call, Scope scope, Context context, bool tail)
         {
             // a function in a variable hides the other ones with the same name
-            if (scope.TryFindVariable(call.FunctionName, out var functionVariable) 
+            if (!call.IsQuoted && scope.TryFindVariable(call.FunctionName, out var functionVariable) 
                 && Types.GetTypeDef(functionVariable.TypeId) is FunctionTypeDef functionType)
                 return CheckCallValue(call, functionType, scope, context);
 
