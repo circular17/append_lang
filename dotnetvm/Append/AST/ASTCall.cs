@@ -10,6 +10,11 @@ namespace Append.AST
         public string FunctionName { get; } = FunctionName;
         public ASTNode[] Parameters { get; } = Parameters;
 
+        /// <summary>
+        /// Whether the name was between quotes, so it cannot be a variable
+        /// </summary>
+        public bool IsQuoted { get; init; }
+
         internal override string? CalledFunctionName => FunctionName;
 
         internal override int SubNodeCount => Parameters.Length;

@@ -3,11 +3,17 @@
 namespace Append.AST
 {
     /// <summary>
-    /// Loop on the values of a list or a range: "a loop @x body". 
+    /// Loop on the values of a list or a range: "a loop @x { }", "a loop function". 
     /// The type checker creates it from an ASTLoop.
     /// </summary>
     internal class ASTEachLoop(ASTLoop Loop, Variable Item, Variable Source, Variable Index) : ASTNode
     {
+        /// <summary>
+        /// Value to compute once before the loop, with the variable that receives it, if the function to call 
+        /// is not known in advance
+        /// </summary>
+        public (ASTNode Node, Variable Variable)? Function { get; init; }
+
         internal override int SubNodeCount => Loop.SubNodeCount;
         internal override ASTNode GetSubNode(int index) => Loop.GetSubNode(index);
         internal override void SetSubNode(int index, ASTNode node) => Loop.SetSubNode(index, node);
@@ -23,11 +29,17 @@ namespace Append.AST
                 case 1:
                     context.WriteVariable(Source, 0, context.Value);
                     context.WriteVariable(Index, 0, Value.FromInt(0));
-                    context.PushUnwind(this, breakStep: 3, nextStep: 2);
+                    step++;
+                    return Function == null ? (ASTSignal.Continue, null) : (ASTSignal.Enter, Function.Value.Node);
+
+                case 2:
+                    if (Function != null)
+                        context.WriteVariable(Function.Value.Variable, 0, context.Value);
+                    context.PushUnwind(this, breakStep: 4, nextStep: 3);
                     step++;
                     return (ASTSignal.Continue, null);
 
-                case 2:
+                case 3:
                     var index = context.ReadVariable(Index, 0).Data.Int;
                     if (!TryGetItem(context.ReadVariable(Source, 0), index, out var item))
                     {
@@ -40,7 +52,7 @@ namespace Append.AST
 
                 default:
 #if DEBUG
-                    if (step != 3)
+                    if (step != 4)
                         throw new Exceptions.InvalidStepException();
 #endif
                     context.PopUnwind(this);

@@ -6,7 +6,7 @@ namespace Append.AST
 {
     /// <summary>
     /// Loop while a condition is true, or on each value of a list or range: 
-    /// "condition loop body", "a loop @x body", "a loop | pattern -> body"
+    /// "condition loop { }", "a loop @x { }", "a loop function", "a loop | pattern -> body"
     /// </summary>
     internal class ASTLoop(ASTNode Condition, ASTNode Body) : ASTNode
     {
@@ -14,6 +14,12 @@ namespace Append.AST
         /// Name of the variable having the current value, or null if it is not used
         /// </summary>
         public string? Capture { get; init; }
+
+        /// <summary>
+        /// Function to call with each value, or null if there is a block or cases. 
+        /// The type checker replaces the body by the call.
+        /// </summary>
+        public ASTNode? Function { get; init; }
 
         /// <summary>
         /// Whether the body consists of cases for the current value
@@ -89,6 +95,8 @@ namespace Append.AST
 
             if (HasCases)
                 return $"{conditionStr}loop{Environment.NewLine}{Body}";
+            if (Function != null)
+                return $"{conditionStr}loop {Function.ToString(Operations.Priorty(Operations.Piping))}";
             var capture = Capture == null ? "" : $"@{Capture} ";
             return $"{conditionStr}loop {capture}{Body.ToString(surroundingPriority)}";
         }

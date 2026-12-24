@@ -79,8 +79,9 @@
         /// <summary>
         /// Frames of the functions being called. Start is the index of the first variable, Parent is
         /// the index of the frame of the enclosing function, which is not necessarily the caller.
+        /// A copy contains the variables kept by a function used as a value.
         /// </summary>
-        private readonly List<(int Start, int Parent)> _frames = [];
+        private readonly List<(int Start, int Parent, bool IsCopy)> _frames = [];
 
         /// <summary>
         /// Adds a frame, taking the parameters from the evaluation stack
@@ -91,7 +92,7 @@
                 throw new RunException("Too many nested calls.");
 
             var parent = _frames.Count == 0 ? -1 : FindFrame(parentHops);
-            _frames.Add((_variableStack.Count, parent));
+            _frames.Add((_variableStack.Count, parent, false));
             for (int i = 0; i < container.Variables.Count; i++)
                 _variableStack.Push(Value.Void);
             InitFrame(container);
@@ -117,6 +118,35 @@
             _variableStack.Truncate(_frames[^1].Start);
             _frames.RemoveAt(_frames.Count - 1);
         }
+
+        /// <summary>
+        /// Prepares the call of a function used as a value, with the variables it has kept
+        /// </summary>
+        internal void EnterFunctionValue(AST.ASTNode caller, Types.FunctionValue function, int returnStep)
+        {
+            for (int i = 0; i < function.Frames.Length; i++)
+            {
+                _frames.Add((_variableStack.Count, i == 0 ? -1 : _frames.Count - 1, true));
+                foreach (var value in function.Frames[i])
+                    _variableStack.Push(value);
+            }
+            EnterFrame(function.Function, 0);
+            PushUnwind(caller, returnStep: returnStep);
+        }
+
+        internal void ExitFunctionValue(AST.ASTNode caller)
+        {
+            PopUnwind(caller);
+            do
+                ExitFrame();
+            while (_frames.Count > 0 && _frames[^1].IsCopy);
+        }
+
+        /// <summary>
+        /// Reads a variable that may not be defined yet
+        /// </summary>
+        internal Value PeekVariable(AST.Variable variable, int parentHops)
+            => _variableStack.Peek(_frames[FindFrame(parentHops)].Start + variable.Index);
 
         private int FindFrame(int parentHops)
         {

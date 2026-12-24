@@ -35,11 +35,15 @@ namespace Append
         /// </summary>
         private readonly List<(TypeId Id, TagTypeDef Definition)> _tagTypes = [];
 
+        private readonly List<ASTMakeFunction> _functionValues = [];
+
         public void Check(ASTMain main)
         {
             main.Depth = 0;
             DefineTypes([.. main.Instructions.OfType<ASTTypeDef>()]);
             CheckInstructions(main, new Scope("main", GlobalScope), new Context(main), used: true, tail: false);
+            foreach (var function in _functionValues)
+                FindCapturedVariables(function);
         }
 
         /// <summary>
@@ -77,6 +81,17 @@ namespace Append
                 case ASTMatchedValue:
                 case ASTCurrentElement:
                     break;
+
+                case ASTLambda lambda:
+                    var lambdaTypes = FindFunctionTypes(expected, lambda.Parameters.Length);
+                    var sameParameters = lambdaTypes.Length > 0 && lambdaTypes.All(t => t.Parameters.SequenceEqual(lambdaTypes[0].Parameters));
+                    var sameResult = sameParameters && lambdaTypes.All(t => t.ReturnType == lambdaTypes[0].ReturnType);
+                    return CheckLambda(lambda, scope, context, sameParameters ? lambdaTypes[0].Parameters : null,
+                        sameResult ? lambdaTypes[0].ReturnType : TypeId.None);
+
+                case ASTFunctionRef reference:
+                    return ResolveFunctionRef(reference, scope, context, 
+                        expected == null ? null : [.. FindFunctionTypes(expected).Select(t => (t.Parameters, t.ReturnType))]);
 
                 case ASTList list:
                     CheckList(list, scope, context, expected);
@@ -117,11 +132,13 @@ namespace Append
                     read.Variable = FindVariable(read.VarName, node, scope);
                     read.ParentHops = context.Container.Depth - read.Variable.Container.Depth;
                     node.Type = read.Variable.TypeId;
+                    UseVariable(read.Variable, context);
                     break;
 
                 case ASTWriteVar write:
                     write.Variable = FindVariable(write.VarName, node, scope);
                     write.ParentHops = context.Container.Depth - write.Variable.Container.Depth;
+                    ChangeVariable(write.Variable, context, node.Position);
                     CheckValue(node, 0, scope, context, write.Variable.TypeId, 
                         $"variable '{write.VarName}'");
                     if (FindList(write.Variable.TypeId) != null
@@ -161,8 +178,9 @@ namespace Append
                     var sourceType = CheckSubNode(node, 0, scope, context, used: true, tail: false);
                     if (sourceType != TypeId.Bool)
                         return CheckEachLoop(astLoop, sourceType, scope, context);
-                    if (astLoop.Capture != null || astLoop.HasCases)
-                        throw new CompileException("There is no value to use, as the loop repeats while a condition is true.", 
+                    if (astLoop.Capture != null || astLoop.HasCases || astLoop.Function != null)
+                        throw new CompileException("There is no value to use, as the loop repeats while a condition is true."
+                            + (astLoop.Function != null ? " Instructions are written between braces." : ""), 
                             node.Position);
                     var loop = new LoopContext();
                     context.Loops.Push(loop);
@@ -259,7 +277,7 @@ namespace Append
             if (type is TypeId.None or TypeId.Void)
                 throw new CompileException($"The variable '{definition.Name}' has no value.", definition.Position);
             definition.IsList = FindList(type) != null;
-            if (definition.InitialValue == null && Types.GetTypeDef(type) is TagTypeDef)
+            if (definition.InitialValue == null && Types.GetTypeDef(type) is TagTypeDef or FunctionTypeDef)
                 throw new CompileException($"The variable '{definition.Name}' needs an initial value, "
                     + $"as there is no default value for {NameOf(type)}.", definition.Position);
 
@@ -306,6 +324,7 @@ namespace Append
             write.Variable = FindVariable(write.VarName, write, scope);
             write.ParentHops = context.Container.Depth - write.Variable.Container.Depth;
             var type = write.Variable.TypeId;
+            ChangeVariable(write.Variable, context, write.Position);
             write.IndexVariables = new Variable[write.IndexCount];
             for (int i = 0; i < write.IndexCount; i++)
             {
@@ -349,18 +368,39 @@ namespace Append
             if (loop.HasCases)
                 loop.GetSubNode(1).SetSubNode(0, new ASTMatchedValue(item, [], itemType) { Position = loop.GetSubNode(1).Position });
 
+            (ASTNode, Variable)? function = null;
+            if (loop.Function != null)
+            {
+                var position = loop.Function.Position;
+                ASTNode[] parameters = [new ASTMatchedValue(item, [], itemType) { Position = position }];
+                if (loop.Function is ASTFunctionRef reference)
+                    loop.SetSubNode(1, new ASTCall(reference.FunctionName, parameters) { IsQuoted = true, Position = position });
+                else
+                {
+                    var call = new ASTCall("loop", [loop.GetSubNode(0), loop.Function]) { Position = loop.Position };
+                    var functionType = CheckFunctionValue(call, 1, scope, context, [itemType], TypeId.None);
+                    // the name is a reserved word, so it cannot be the one of another variable
+                    var variable = context.Container.AddLocalVariable("loop", "", 
+                        FindFunctionType(functionType.Parameters, functionType.ReturnType));
+                    loopScope.TryAddVariable(variable);
+                    function = (call.Parameters[1], variable);
+                    loop.SetSubNode(1, new ASTCall("loop", parameters) { Position = position });
+                }
+            }
+
             context.Loops.Push(new LoopContext());
             CheckSubNode(loop, 1, loopScope, context, used: false, tail: false);
             context.Loops.Pop();
-            return new ASTEachLoop(loop, item, source, index) { Type = TypeId.Void, Position = loop.Position };
+            return new ASTEachLoop(loop, item, source, index) { Function = function, Type = TypeId.Void, Position = loop.Position };
         }
 
         /// <summary>
         /// Whether evaluating the node cannot modify any variable
         /// </summary>
         private static bool IsPure(ASTNode node)
-            => node is ASTConst or ASTReadVar or ASTMatchedValue or ASTCurrentElement
-                || node is ASTUnaryIntrinsic or ASTBinaryIntrinsic or ASTLogical or ASTIndex 
+            => node is ASTConst or ASTReadVar or ASTMatchedValue or ASTCurrentElement or ASTMakeFunction
+                || node is ASTCallValue or ASTListOperation // functions used as values do not modify variables
+                    or ASTUnaryIntrinsic or ASTBinaryIntrinsic or ASTLogical or ASTIndex 
                     or ASTInterpolation or ASTList or ASTTag
                 && Enumerable.Range(0, node.SubNodeCount).All(i => IsPure(node.GetSubNode(i)));
 
@@ -378,6 +418,7 @@ namespace Append
         private void DeclareFunction(ASTFunction function, Scope scope, Context context)
         {
             function.Depth = context.Container.Depth + 1;
+            function.Parent = context.Container;
             foreach (var parameter in function.Parameters)
             {
                 parameter.TypeId = FindType(parameter.TypeName, function);
@@ -450,7 +491,7 @@ namespace Append
             var fails = outcome.CanFail || hasMessage;
             var exit = FindOutcome(function.ReturnType);
             if (exit == null || exit.CanFail != fails)
-                throw new CompileException($"'{ASTRequire.Name}' can leave the function '{function.Name}' "
+                throw new CompileException($"'{ASTRequire.Name}' can leave the {(function.Name == "" ? "lambda" : $"function '{function.Name}'")} "
                     + (fails ? "with an error" : "without value") + ", so its return type must be declared with '"
                     + (fails ? OutcomeTypeDef.FailableSuffix : OutcomeTypeDef.OptionalSuffix) + "'.", require.Position);
             require.Exit = (function.ReturnType, exit.Missing);
@@ -472,7 +513,7 @@ namespace Append
                 context.InferredType = type;
             else if (type != expected)
                 throw new CompileException(
-                    $"The function '{function.Name}' returns {NameOf(expected)} but the value is of type {NameOf(type)}.",
+                    (function.Name == "" ? "The lambda" : $"The function '{function.Name}'") + $" returns {NameOf(expected)} but the value is of type {NameOf(type)}.",
                     position);
         }
 
@@ -684,8 +725,232 @@ namespace Append
         private static ASTLogical Combine(ASTNode left, ASTNode right, bool isAnd)
             => new(left, right, isAnd) { Type = TypeId.Bool };
 
+        private static void UseVariable(Variable variable, Context context)
+        {
+            if (variable.Container != context.Container)
+                context.Container.OuterVariables.Add(variable);
+        }
+
+        private static void ChangeVariable(Variable variable, Context context, int position)
+        {
+            UseVariable(variable, context);
+            if (variable.Container != context.Container)
+                context.Container.OuterChanges.Add((variable, position));
+        }
+
+        /// <summary>
+        /// Finds what a function used as a value needs to keep, once everything is checked 
+        /// because it can call functions defined afterwards
+        /// </summary>
+        private static void FindCapturedVariables(ASTMakeFunction node)
+        {
+            HashSet<ASTVarContainer> enclosing = [];
+            for (var container = node.Function.Parent; container != null; container = container.Parent)
+                enclosing.Add(container);
+
+            HashSet<Variable> captured = [];
+            HashSet<ASTFunction> known = [node.Function];
+            var remaining = new Stack<ASTFunction>(known);
+            while (remaining.TryPop(out var function))
+            {
+                foreach (var (variable, position) in function.OuterChanges.Where(c => enclosing.Contains(c.Variable.Container)))
+                    throw function == node.Function && node.IsLambda
+                        ? new CompileException($"A lambda cannot modify '{variable.Name}', which is defined outside of it.", position)
+                        : new CompileException((node.IsLambda ? $"A lambda cannot call '{function.Name}'" 
+                            : $"The function '{node.Function.Name}' cannot be used as a value")
+                            + $", because it modifies '{variable.Name}', which is defined outside of it.", node.Position);
+                captured.UnionWith(function.OuterVariables.Where(v => enclosing.Contains(v.Container)));
+                foreach (var used in function.UsedFunctions)
+                    if (known.Add(used))
+                        remaining.Push(used);
+            }
+            node.Captured = [.. captured];
+        }
+
+        private FunctionTypeDef[] FindFunctionTypes(IReadOnlyCollection<TypeId>? expected, int parameterCount = -1)
+            => [.. (expected ?? []).Distinct().Where(t => t != TypeId.None).Select(Types.GetTypeDef).OfType<FunctionTypeDef>()
+                .Where(t => parameterCount == -1 || t.Parameters.Length == parameterCount)];
+
+        /// <summary>
+        /// Checks a lambda
+        /// </summary>
+        /// <param name="parameters">Expected types of parameters, or null if not known</param>
+        /// <param name="returnType">Expected result, or None if it is to be inferred</param>
+        private ASTMakeFunction CheckLambda(ASTLambda lambda, Scope scope, Context context, 
+            TypeId[]? parameters, TypeId returnType)
+        {
+            var function = new ASTFunction("", lambda.Parameters, lambda.Body)
+            {
+                Position = lambda.Position,
+                Depth = context.Container.Depth + 1,
+                Parent = context.Container,
+                ReturnType = returnType
+            };
+            for (int i = 0; i < lambda.Parameters.Length; i++)
+            {
+                var (name, typeName) = lambda.Parameters[i];
+                function.Variables[i].TypeId = typeName != "" ? FindType(typeName, lambda) : parameters?[i]
+                    ?? throw new CompileException($"The type of '@{name}' is not known here, write it: '@{name}: type'.", lambda.Position);
+                if (function.Variables[i].TypeId == TypeId.Void)
+                    throw new CompileException($"The parameter '{name}' cannot be void.", lambda.Position);
+            }
+            CheckFunction(function, scope);
+            return MakeFunctionValue(lambda, function, context);
+        }
+
+        private ASTMakeFunction MakeFunctionValue(ASTNode source, ASTFunction function, Context context)
+        {
+            var type = FindFunctionType([.. function.Parameters.Select(p => p.TypeId)], function.ReturnType);
+            var node = new ASTMakeFunction(source, function, context.Container, type);
+            context.Container.UsedFunctions.Add(function);
+            _functionValues.Add(node);
+            return node;
+        }
+
+        /// <summary>
+        /// Finds the function to use as a value
+        /// </summary>
+        /// <param name="expected">Types that would be suitable, with None as a result if any is suitable. 
+        /// It is null if nothing is known.</param>
+        private ASTMakeFunction ResolveFunctionRef(ASTFunctionRef reference, Scope scope, Context context,
+            (TypeId[] Parameters, TypeId ReturnType)[]? expected)
+        {
+            var functions = scope.FindFunctions(reference.FunctionName).ToArray();
+            if (functions.Length == 0)
+                throw new CompileException($"There is no function '{reference.FunctionName}'.", reference.Position);
+            var suitable = expected == null || expected.Length == 0 ? functions 
+                : [.. functions.Where(f => expected.Any(e => f.SameParameterTypes(e.Parameters)
+                    && (e.ReturnType == TypeId.None || f.ReturnType == TypeId.None || f.ReturnType == e.ReturnType)))];
+            if (suitable.Length == 0)
+                throw new CompileException($"There is no function '{reference.FunctionName}' of type "
+                    + string.Join(" or ", expected!.Select(e => FunctionTypeName(e.Parameters, e.ReturnType))) + ".", reference.Position);
+            if (expected is not { Length: 1 } && suitable.Length > 1)
+                throw new CompileException($"There are several functions '{reference.FunctionName}': "
+                    + "store it in a variable with a type to choose.", reference.Position);
+
+            var function = suitable[0]; // the innermost
+            if (function.ReturnType == TypeId.None)
+                throw new CompileException($"The return type of '{function.Name}' must be declared (-> type), "
+                    + "because it is used before the end of its definition.", reference.Position);
+            return MakeFunctionValue(reference, function.Intrinsic == null ? function : WrapIntrinsic(function), context);
+        }
+
+        /// <summary>
+        /// Makes a normal function calling a native one
+        /// </summary>
+        private static ASTFunction WrapIntrinsic(ASTFunction intrinsic)
+        {
+            var function = new ASTFunction(intrinsic.Name, [.. intrinsic.Parameters.Select(p => (p.Name, p.TypeName))])
+                { ReturnType = intrinsic.ReturnType };
+            for (int i = 0; i < function.ParameterCount; i++)
+                function.Variables[i].TypeId = intrinsic.Variables[i].TypeId;
+            function.Body = intrinsic.Intrinsic!([.. function.Parameters.Select(p => 
+                new ASTReadVar(p.Name) { Variable = p, Type = p.TypeId })]);
+            function.Body.Type = function.ReturnType;
+            return function;
+        }
+
+        private string FunctionTypeName(TypeId[] parameters, TypeId returnType)
+            => FunctionTypeDef.NameFor([.. parameters.Select(NameOf)], returnType == TypeId.None ? "..." : NameOf(returnType));
+
+        /// <summary>
+        /// Type "(type -> type)", created the first time
+        /// </summary>
+        private TypeId FindFunctionType(TypeId[] parameters, TypeId returnType)
+        {
+            var function = new FunctionTypeDef(FunctionTypeName(parameters, returnType), parameters, returnType);
+            if (GlobalScope.TryFindType(function.Name, out var found))
+                return found.RefTypeId;
+            var id = Types.AddRefType(function);
+            GlobalScope.AddType(id, function);
+            return id;
+        }
+
+        /// <summary>
+        /// Call of a function contained in a variable
+        /// </summary>
+        private ASTCallValue CheckCallValue(ASTCall call, FunctionTypeDef type, Scope scope, Context context)
+        {
+            if (call.Parameters.Length != type.Parameters.Length)
+                throw new CompileException($"The function '{call.FunctionName}' is of type {type.Name} "
+                    + $"but the number of parameters here is {call.Parameters.Length}.", call.Position);
+            for (int i = 0; i < call.Parameters.Length; i++)
+                CheckValue(call, i, scope, context, type.Parameters[i], $"parameter {i + 1} of '{call.FunctionName}'");
+            var function = new ASTReadVar(call.FunctionName) { Position = call.Position };
+            Check(function, scope, context, used: true, tail: false);
+            return new ASTCallValue(function, call.Parameters) { Type = type.ReturnType, Position = call.Position };
+        }
+
+        /// <summary>
+        /// Operation on a list calling a function. The list is already checked.
+        /// </summary>
+        private ASTListOperation CheckListOperation(ASTCall call, TypeId sourceType, Scope scope, Context context)
+        {
+            var itemType = sourceType == TypeId.Range ? TypeId.Int : FindList(sourceType)!.ElementType;
+            TypeId resultType;
+            switch (call.FunctionName)
+            {
+                case ASTListOperation.Map:
+                    var type = CheckFunctionValue(call, 1, scope, context, [itemType], TypeId.None);
+                    if (type.ReturnType == TypeId.Void)
+                        throw new CompileException("There is no value to put in the list, use 'loop' instead of 'map'.", call.Position);
+                    resultType = FindListType(type.ReturnType);
+                    break;
+
+                case ASTListOperation.Reduce:
+                    resultType = CheckSubNode(call, 1, scope, context, used: true, tail: false);
+                    if (resultType is TypeId.None or TypeId.Void)
+                        throw new CompileException("There is no initial value for 'reduce'.", call.Position);
+                    CheckFunctionValue(call, 2, scope, context, [resultType, itemType], resultType);
+                    break;
+
+                default:
+                    CheckFunctionValue(call, 1, scope, context, 
+                        call.FunctionName == ASTListOperation.Sort ? [itemType, itemType] : [itemType], TypeId.Bool);
+                    resultType = FindListType(itemType);
+                    break;
+            }
+            if (call.Parameters.Skip(1).All(IsPure))
+                Borrow(call.Parameters[0]);
+            return new ASTListOperation(call.FunctionName, call.Parameters, 
+                context.Container.AddLocalVariable("", "", TypeId.Void)) { Type = resultType, Position = call.Position };
+        }
+
+        /// <summary>
+        /// Checks a parameter that must be a function
+        /// </summary>
+        /// <param name="returnType">None if any result is suitable</param>
+        private FunctionTypeDef CheckFunctionValue(ASTCall call, int index, Scope scope, Context context,
+            TypeId[] parameters, TypeId returnType)
+        {
+            var node = call.Parameters[index];
+            if (node is ASTLambda lambda && lambda.Parameters.Length == parameters.Length)
+                node = CheckLambda(lambda, scope, context, parameters, returnType);
+            else if (node is ASTFunctionRef reference)
+                node = ResolveFunctionRef(reference, scope, context, [(parameters, returnType)]);
+            else if (node is ASTLambda)
+                throw new CompileException($"'{call.FunctionName}' needs a function of type "
+                    + $"{FunctionTypeName(parameters, returnType)}.", node.Position);
+            else
+                node = Check(node, scope, context, used: true, tail: false, 
+                    returnType == TypeId.None ? null : [FindFunctionType(parameters, returnType)]);
+            call.Parameters[index] = node;
+            if (node.Type == TypeId.None || Types.GetTypeDef(node.Type) is not FunctionTypeDef type 
+                || !type.Parameters.SequenceEqual(parameters) || returnType != TypeId.None && type.ReturnType != returnType)
+                throw new CompileException($"'{call.FunctionName}' needs a function of type "
+                    + $"{FunctionTypeName(parameters, returnType)} but the value is of type {NameOf(node.Type)}."
+                    + (call.FunctionName == "loop" ? " Instructions are written between braces." : ""), 
+                    PositionOf(node, call));
+            return type;
+        }
+
         private ASTNode ResolveCall(ASTCall call, Scope scope, Context context, bool tail)
         {
+            // a function in a variable hides the other ones with the same name
+            if (!call.IsQuoted && scope.TryFindVariable(call.FunctionName, out var functionVariable) 
+                && Types.GetTypeDef(functionVariable.TypeId) is FunctionTypeDef functionType)
+                return CheckCallValue(call, functionType, scope, context);
+
             if (call.FunctionName == "list")
                 FindListType(TypeId.Int); // for the conversion of a range
             var types = new TypeId[call.Parameters.Length];
@@ -702,6 +967,14 @@ namespace Append
                 if (types[i] == TypeId.None)
                     throw new CompileException(
                         $"There is no value to give to '{call.FunctionName}'.", call.Position);
+
+                if (i == 0 && ASTListOperation.ParameterCountOf(call.FunctionName) == types.Length && FindCandidates(1).Length == 0)
+                {
+                    if (types[0] != TypeId.Range && FindList(types[0]) == null)
+                        throw new CompileException($"'{call.FunctionName}' applies to a list or a range "
+                            + $"but the value is of type {NameOf(types[0])}.", call.Position);
+                    return CheckListOperation(call, types[0], scope, context);
+                }
             }
 
             var function = FindCandidates(types.Length).FirstOrDefault();
@@ -713,6 +986,13 @@ namespace Append
                     message += " Use 'recover' to replace an error.";
                 else if (call.FunctionName == "recover" && types.Length > 0 && FindOutcome(types[0]) is { CanFail: false })
                     message += " Use 'fill' to replace a missing value.";
+                else if (ASTListOperation.ParameterCountOf(call.FunctionName) > 0)
+                    message += call.FunctionName switch
+                    {
+                        ASTListOperation.Sort => " Write for example: a sort '<'.",
+                        ASTListOperation.Reduce => " Write for example: a reduce 0; '+'.",
+                        _ => $" Write for example: a {call.FunctionName} @x => ..."
+                    };
                 else if (functions.Length > 0)
                     message += $" It exists for {string.Join(" or ", functions.Select(Signature))}.";
                 throw new CompileException(message, call.Position);
@@ -721,6 +1001,8 @@ namespace Append
                 throw new CompileException($"The return type of '{function.Name}' must be declared (-> type), "
                     + "because it is called before the end of its definition.", call.Position);
 
+            if (function.Intrinsic == null)
+                context.Container.UsedFunctions.Add(function);
             ASTNode resolved;
             if (function.Intrinsic != null)
             {
@@ -744,7 +1026,8 @@ namespace Append
         {
             if (scope.TryFindVariable(name, out var variable))
                 return variable;
-            var hint = scope.FindFunctions(name).Any() ? $" To call the function, write '() {name}' or 'value {name}'." : "";
+            var hint = scope.FindFunctions(name).Any() ? $" To call the function, write '() {name}' or 'value {name}'."
+                + $" To use it as a value, write it between quotes." : "";
             throw new CompileException($"There is no variable '{name}' here.{hint}", node.Position);
         }
 
@@ -760,6 +1043,14 @@ namespace Append
                 if (valueType == TypeId.Void && !canFail)
                     throw new CompileException($"The type '{name}' does not exist, as there is no value.", node.Position);
                 return FindOutcomeType(valueType, canFail);
+            }
+            else if (name.StartsWith('('))
+            {
+                var (parameterNames, returnTypeName) = FunctionTypeDef.Split(name);
+                var parameterTypes = parameterNames.Select(n => FindType(n, node)).ToArray();
+                if (parameterTypes.Contains(TypeId.Void))
+                    throw new CompileException("A parameter cannot be void, write (() -> type) when there is none.", node.Position);
+                return FindFunctionType(parameterTypes, FindType(returnTypeName, node));
             }
             else if (name.StartsWith('['))
             {
