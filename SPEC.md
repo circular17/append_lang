@@ -334,6 +334,20 @@ Each branch is an instruction or a block `{ ... }`. The `else` can be on the nex
 
 Syntax, name and type errors are reported with line and column before running anything. While running, a division by zero, an index outside of a list or too many nested calls stop the program. For errors that the program handles, see [Missing values and errors](#missing-values-and-errors).
 
+## Warnings
+
+A warning tells about something that is probably a mistake. It is written before running the program, which runs anyway.
+
+- An instruction without effect, when its value is not used:
+
+```
+x + 1          // warning, if other instructions follow
+x = 5          // warning: it compares, use := to change the value
+{ 'show' }     // warning in a loop: the function is not called
+```
+
+The last expression of a function or of the program gives its result, so there is no warning. The same goes for anything that calls a function defined in the program, as it may have an effect.
+
 ## Not available yet
 
 - exponentiation `^`

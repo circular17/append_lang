@@ -37,6 +37,11 @@ namespace Append
 
         private readonly List<ASTMakeFunction> _functionValues = [];
 
+        /// <summary>
+        /// What is probably a mistake, although the program can run
+        /// </summary>
+        public List<CompileWarning> Warnings { get; } = [];
+
         public void Check(ASTMain main)
         {
             main.Depth = 0;
@@ -60,6 +65,8 @@ namespace Append
             if (!used && FindOutcome(node.Type) is { CanFail: true })
                 throw new CompileException($"This can be an error, which is ignored: use '{ASTRequire.Name}' or cases.", 
                     node.Position);
+            if (!used && node.Type is not (TypeId.None or TypeId.Void) && HasNoEffect(node))
+                Warnings.Add(new CompileWarning(DescribeNoEffect(node), node.Position));
             if (tail && context.Container is ASTFunction function
                 && FindOutcome(function.ReturnType) is OutcomeTypeDef outcome && node.Type == outcome.ValueType)
                 return new ASTImplicitOk(node, function.ReturnType, outcome.Ok);
@@ -403,6 +410,25 @@ namespace Append
                     or ASTUnaryIntrinsic or ASTBinaryIntrinsic or ASTLogical or ASTIndex 
                     or ASTInterpolation or ASTList or ASTTag
                 && Enumerable.Range(0, node.SubNodeCount).All(i => IsPure(node.GetSubNode(i)));
+
+        /// <summary>
+        /// Whether the node only gives a value. Calling a function, even in a variable, may have an effect.
+        /// </summary>
+        private static bool HasNoEffect(ASTNode node)
+            => node is ASTConst or ASTReadVar or ASTMatchedValue or ASTCurrentElement or ASTMakeFunction
+                || node is ASTUnaryIntrinsic or ASTBinaryIntrinsic or ASTLogical or ASTIndex 
+                    or ASTInterpolation or ASTList or ASTTag
+                && Enumerable.Range(0, node.SubNodeCount).All(i => HasNoEffect(node.GetSubNode(i)));
+
+        private static string DescribeNoEffect(ASTNode node)
+            => "This has no effect, as its value is not used." + node switch
+            {
+                ASTMakeFunction { IsLambda: true } => " A lambda does nothing until it is called.",
+                ASTMakeFunction make => $" To call the function, write '() {make.Function.Name}' or 'value {make.Function.Name}'.",
+                ASTBinaryIntrinsic { Operation.Name: "=" } comparison when comparison.GetSubNode(0) is ASTReadVar or ASTIndex 
+                    => $" '=' compares, use ':=' to change a value.",
+                _ => ""
+            };
 
         /// <summary>
         /// Tells that the value of the node is only looked at, so that a list does not have to be copied
