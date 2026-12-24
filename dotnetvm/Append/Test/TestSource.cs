@@ -250,7 +250,7 @@ namespace Append.Test
             Gives(f + "yes ? 1 else (5 \\ inc)", "1");
             Gives(f + "yes ? (1 \\ inc) else 5 \\ inc", "3");
             Gives(f + "yes ? { 1 \\ inc } else { 5 \\ inc }", "2");
-            Gives(f + "yes ? 1 \\ inc else 5", "2");
+            Gives(f + "yes ? (1 \\ inc) else 5", "2");
             Gives(f + "var a = yes ? 1 else 5 \\ inc\na", "2");
             Gives(f + "var a = 0\na := yes ? 1 else 5 \\ inc\na", "2");
             Gives(f + "[yes ? 1 else 5 \\ inc, 7]", "[2, 7]");
@@ -268,11 +268,16 @@ namespace Append.Test
             Gives(f + "func n: int 'g' -> int {\n n > 3 ? return n else return n \\ inc\n}\n[1, 5] map 'g'", "[2, 5]");
             Gives("func n: int 'g' -> int! => n > 3 ? n else #err \"small\"\nfunc n: int 'h' -> int! {\n var a = n > 5 ? 9 g else n g \\ require\n a\n}\n\"{1 h \\ recover 7} {8 h \\ recover 7}\"", "\"7 9\"");
 
-            const string message = "There is a pipe before 'else', so write brackets or braces to tell where this one applies.";
-            Fails("yes ? \"a\" \\ print else \"b\" \\ print", "line 1, column 28: " + message);
-            Fails(f + "yes ? 1 \\ inc else 5\n\\ inc", "line 3, column 1: " + message);
-            Fails(f + "no ? 1 else no ? 2 \\ inc else 3 \\ inc", null);
-            Fails("yes ? [1] \\ loop 'print' else [2] \\ loop 'print'", "line 1, column 35: " + message);
+            const string message = "A pipe before 'else' needs brackets or braces around the branch.";
+            Fails("yes ? \"a\" \\ print else \"b\" \\ print", "line 1, column 11: " + message);
+            Fails(f + "yes ? 1 \\ inc else 5", "line 2, column 9: " + message);
+            Fails("yes ? \"a\"\n\\ print\nelse 5 print", "line 2, column 1: " + message);
+            Fails("yes ? no ? 1 \\ print else 2 print", "line 1, column 14: " + message);
+            Fails(f + "[1] map @x => (yes ? x \\ inc else 5)", "line 2, column 24: " + message);
+            Gives(f + "func n: int 'g' -> int {\n n > 3 ? return n \\ inc else return 0\n}\n5 g", "6");
+            Gives(f + "var a = [0]\nyes ? a[0] := 1 \\ inc else a[0] := 5\na", "[2]");
+            Fails(f + "no ? 1 else no ? 2 \\ inc else 3", "line 2, column 20: " + message);
+            Fails("yes ? [1] \\ loop 'print' else [2] \\ loop 'print'", "line 1, column 11: " + message);
         }
 
         private void TestWarnings()

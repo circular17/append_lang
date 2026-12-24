@@ -106,7 +106,7 @@ x > 3 ? "big" else "small" \ print       // writes one or the other
 x > 3 ? "big" \ print                    // writes only if x > 3
 ```
 
-When there is already a pipe before `else`, brackets or braces are needed: `x > 3 ? { a \ print } else { b \ print }`.
+To have a pipe in a branch before `else`, brackets or braces are needed: `x > 3 ? { a \ print } else { b \ print }`. They are not needed for `return a \ f` and `n := a \ f`, as these instructions have no value: the pipe applies to `a`.
 
 ## Logic and comparisons
 

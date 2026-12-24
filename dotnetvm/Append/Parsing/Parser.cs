@@ -679,13 +679,14 @@ namespace Append.Parsing
             SkipEOL();
             if (TryKeyword("else"))
             {
+                // "return" and ":=" have no value, so the pipe clearly applies to what follows them
+                if (yesBody is not (ASTReturn or ASTWriteVar or ASTWriteIndex)
+                    && FindPipe(start, beforeElse) is int pipe)
+                {
+                    _index = pipe;
+                    throw new ParsingException("A pipe before 'else' needs brackets or braces around the branch.");
+                }
                 expr = At(position, new ASTIfElse(expr, yesBody, ParseBranch(isElse: true)));
-                var end = _index;
-                SkipEOL();
-                if (_pipeAllowed && !_isElse && IsPipe(_index) && HasPipe(start, end))
-                    throw new ParsingException("There is a pipe before 'else', so write brackets or braces "
-                        + "to tell where this one applies.");
-                _index = end;
                 expr = ParsePipes(expr);
             }
             else
@@ -713,9 +714,9 @@ namespace Append.Parsing
             => IsToken(TokenKind.Operator, index) && Tokens[index].ToString() == Operations.Piping;
 
         /// <summary>
-        /// Whether there is a pipe between two positions, outside of brackets and braces
+        /// Position of the first pipe outside of brackets and braces, or null if there is none
         /// </summary>
-        private bool HasPipe(int start, int end)
+        private int? FindPipe(int start, int end)
         {
             var depth = 0;
             for (int i = start; i < end; i++)
@@ -725,9 +726,9 @@ namespace Append.Parsing
                 else if (Tokens[i].Kind is TokenKind.CloseBracket or TokenKind.CloseSquareBracket or TokenKind.CloseBrace)
                     depth--;
                 else if (depth == 0 && IsPipe(i))
-                    return true;
+                    return i;
             }
-            return false;
+            return null;
         }
 
         private ASTNode ParseBranch(bool isElse = false)
