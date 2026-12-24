@@ -93,11 +93,20 @@ From the strongest to the weakest:
 10. `or xor`
 11. `not a`
 12. pipe: `a \ f b`
-13. `condition ? a else b`
+13. `condition ? a else b`, and a pipe after it
 14. `a | pattern -> b`
 15. `:= += -= *= /= %= ++= &=`
 
 So `6 factorial * 2` is `(6 factorial) * 2`. Operators of the same level group to the left.
+
+A pipe after `condition ? a else b` applies to the result, whichever branch it comes from. Without `else`, there is no such result, so the pipe is a part of the branch:
+
+```
+x > 3 ? "big" else "small" \ print       // writes one or the other
+x > 3 ? "big" \ print                    // writes only if x > 3
+```
+
+To have a pipe in a branch before `else`, brackets or braces are needed: `x > 3 ? { a \ print } else { b \ print }`. They are not needed for `return a \ f` and `n := a \ f`, as these instructions have no value: the pipe applies to `a`.
 
 ## Logic and comparisons
 

@@ -26,6 +26,11 @@ namespace Append.Parsing
         /// </summary>
         private bool _pipeAllowed = true;
 
+        /// <summary>
+        /// Whether the expression is what follows "else". A pipe then applies to the result of the whole condition.
+        /// </summary>
+        private bool _isElse;
+
         private int _blockDepth;
 
         public ASTMain Parse() => ParseFrom(0, ParseProgram);
@@ -117,7 +122,7 @@ namespace Append.Parsing
             var position = CurrentPosition;
             if (TryKeyword("return"))
             {
-                if (!TryExpression(out var result))
+                if (!TryInnerExpression(out var result))
                     result = At(position, new ASTConst(Value.Void));
                 instruction = At(position, new ASTReturn(result));
                 return true;
@@ -156,7 +161,7 @@ namespace Append.Parsing
         private bool TryLoopKeyword()
         {
             var start = _index;
-            if (_pipeAllowed)
+            if (_pipeAllowed && !_isElse)
             {
                 SkipEOL();
                 if (TryToken(TokenKind.Operator, Operations.Piping))
@@ -189,11 +194,11 @@ namespace Append.Parsing
                     return new ASTLoop(source, ParseLoopBody());
 
                 // an expression is a function to call with each value
-                var allowed = (_casesAllowed, _pipeAllowed);
+                var allowed = (_casesAllowed, _pipeAllowed, _isElse);
                 (_casesAllowed, _pipeAllowed) = (false, false);
                 if (!TryExpression(out var function))
                     throw new ParsingException(LoopBodyExpected);
-                (_casesAllowed, _pipeAllowed) = allowed;
+                (_casesAllowed, _pipeAllowed, _isElse) = allowed;
                 return new ASTLoop(source, function) { Function = function };
             }
             // the value to compare is set by the type checker
@@ -437,8 +442,8 @@ namespace Append.Parsing
                 block = null;
                 return false;
             }
-            var allowed = (_casesAllowed, _pipeAllowed);
-            (_casesAllowed, _pipeAllowed) = (true, true);
+            var allowed = (_casesAllowed, _pipeAllowed, _isElse);
+            (_casesAllowed, _pipeAllowed, _isElse) = (true, true, false);
             _blockDepth++;
             SkipEOL();
             List<ASTNode> instructions = [];
@@ -452,7 +457,7 @@ namespace Append.Parsing
                 SkipEOL();
             }
             _blockDepth--;
-            (_casesAllowed, _pipeAllowed) = allowed;
+            (_casesAllowed, _pipeAllowed, _isElse) = allowed;
             block = At(position, new ASTBlock([.. instructions]));
             return true;
         }
@@ -637,7 +642,7 @@ namespace Append.Parsing
                 throw UnexpectedToken();
             _index++;
             SkipEOL();
-            if (!TryExpression(out var assignedValue))
+            if (!TryInnerExpression(out var assignedValue))
                 throw new ExpressionExpectedException();
             if (indexes.Count > 0)
             {
@@ -668,11 +673,22 @@ namespace Append.Parsing
                 return true;
             }
 
-            var yesBody = ParseBranch();
+            var start = _index;
+            var yesBody = ParseBranch(isElse: false);
             var beforeElse = _index;
             SkipEOL();
             if (TryKeyword("else"))
-                expr = At(position, new ASTIfElse(expr, yesBody, ParseBranch()));
+            {
+                // "return" and ":=" have no value, so the pipe clearly applies to what follows them
+                if (yesBody is not (ASTReturn or ASTWriteVar or ASTWriteIndex)
+                    && FindPipe(start, beforeElse) is int pipe)
+                {
+                    _index = pipe;
+                    throw new ParsingException("A pipe before 'else' needs brackets or braces around the branch.");
+                }
+                expr = At(position, new ASTIfElse(expr, yesBody, ParseBranch(isElse: true)));
+                expr = ParsePipes(expr);
+            }
             else
             {
                 _index = beforeElse; // the end of line separates instructions
@@ -681,14 +697,48 @@ namespace Append.Parsing
             return true;
         }
 
-        private ASTNode ParseBranch()
+        /// <summary>
+        /// Expression that is part of something without value, like the one after "return". 
+        /// So a pipe applies to it, even after "else".
+        /// </summary>
+        private bool TryInnerExpression([NotNullWhen(true)] out ASTNode? expr)
         {
-            var casesAllowed = _casesAllowed;
-            _casesAllowed = false;
+            var isElse = _isElse;
+            _isElse = false;
+            var found = TryExpression(out expr);
+            _isElse = isElse;
+            return found;
+        }
+
+        private bool IsPipe(int index)
+            => IsToken(TokenKind.Operator, index) && Tokens[index].ToString() == Operations.Piping;
+
+        /// <summary>
+        /// Position of the first pipe outside of brackets and braces, or null if there is none
+        /// </summary>
+        private int? FindPipe(int start, int end)
+        {
+            var depth = 0;
+            for (int i = start; i < end; i++)
+            {
+                if (Tokens[i].Kind is TokenKind.OpenBracket or TokenKind.OpenSquareBracket or TokenKind.OpenBrace)
+                    depth++;
+                else if (Tokens[i].Kind is TokenKind.CloseBracket or TokenKind.CloseSquareBracket or TokenKind.CloseBrace)
+                    depth--;
+                else if (depth == 0 && IsPipe(i))
+                    return i;
+            }
+            return null;
+        }
+
+        private ASTNode ParseBranch(bool isElse = false)
+        {
+            var allowed = (_casesAllowed, _isElse);
+            (_casesAllowed, _isElse) = (false, isElse);
             SkipEOL();
             if (!TryBlockOrInstruction(out var branch))
                 throw new InstructionExpectedException();
-            _casesAllowed = casesAllowed;
+            (_casesAllowed, _isElse) = allowed;
             return branch;
         }
 
@@ -699,26 +749,32 @@ namespace Append.Parsing
         {
             if (!TryNot(out expr))
                 return false;
-            while (_pipeAllowed)
+            expr = ParsePipes(expr);
+            return true;
+        }
+
+        private ASTNode ParsePipes(ASTNode expr)
+        {
+            while (_pipeAllowed && !_isElse)
             {
                 var beforePipe = _index;
                 SkipEOL();
                 if (!TryToken(TokenKind.Operator, Operations.Piping))
                 {
                     _index = beforePipe;
-                    return true;
+                    return expr;
                 }
                 SkipEOL();
                 if (IsKeyword("loop"))
                 {
                     _index = beforePipe; // see TryLoopKeyword
-                    return true;
+                    return expr;
                 }
                 if (!TryCalledFunction(out var called))
                     throw new FunctionNameExpected();
                 expr = MakeCall(called, [expr, .. ParseArguments()]);
             }
-            return true;
+            return expr;
         }
 
         /// <summary>
@@ -890,11 +946,11 @@ namespace Append.Parsing
             ExpectToken(TokenKind.DoubleArrow);
             SkipEOL();
 
-            var allowed = (_casesAllowed, _pipeAllowed);
+            var allowed = (_casesAllowed, _pipeAllowed, _isElse);
             (_casesAllowed, _pipeAllowed) = (false, false);
             if (!TryBlockOrInstruction(out var body))
                 throw new InstructionExpectedException();
-            (_casesAllowed, _pipeAllowed) = allowed;
+            (_casesAllowed, _pipeAllowed, _isElse) = allowed;
             return At(position, new ASTLambda([.. parameters], body));
         }
 
@@ -1010,8 +1066,8 @@ namespace Append.Parsing
         private ASTNode[] ParseItems()
         {
             ExpectToken(TokenKind.OpenSquareBracket);
-            var allowed = (_casesAllowed, _pipeAllowed);
-            (_casesAllowed, _pipeAllowed) = (true, true);
+            var allowed = (_casesAllowed, _pipeAllowed, _isElse);
+            (_casesAllowed, _pipeAllowed, _isElse) = (true, true, false);
             List<ASTNode> items = [];
             SkipEOL();
             if (!IsToken(TokenKind.CloseSquareBracket))
@@ -1024,7 +1080,7 @@ namespace Append.Parsing
                     SkipEOL();
                 } while (TryToken(TokenKind.Comma));
             ExpectToken(TokenKind.CloseSquareBracket);
-            (_casesAllowed, _pipeAllowed) = allowed;
+            (_casesAllowed, _pipeAllowed, _isElse) = allowed;
             return [.. items];
         }
 
@@ -1033,14 +1089,14 @@ namespace Append.Parsing
             var position = CurrentPosition;
             if (TryToken(TokenKind.OpenBracket))
             {
-                var allowed = (_casesAllowed, _pipeAllowed);
-                (_casesAllowed, _pipeAllowed) = (true, true);
+                var allowed = (_casesAllowed, _pipeAllowed, _isElse);
+                (_casesAllowed, _pipeAllowed, _isElse) = (true, true, false);
                 SkipEOL();
                 if (!TryExpression(out expr))
                     throw new ExpressionExpectedException();
                 SkipEOL();
                 ExpectToken(TokenKind.CloseBracket);
-                (_casesAllowed, _pipeAllowed) = allowed;
+                (_casesAllowed, _pipeAllowed, _isElse) = allowed;
                 return true;
             }
             else if (TryToken(TokenKind.Number, out string numberStr))
