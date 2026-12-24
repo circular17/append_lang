@@ -29,7 +29,7 @@ s ++= "c"
 
 Any expression giving an `int`, `float`, `bool` or `string` can be in braces, including one with strings. `++` only takes strings.
 
-## Variables
+## Variables and constants
 
 ```
 var a: int         // default value: 0, 0.0, no or ""
@@ -37,9 +37,22 @@ var b: int = 5
 var c = 5          // the type is inferred
 a := 1
 a += 2             // also -= *= /= %= ++=
+
+let pi = 3.14      // cannot change
+let list = [1, 2]  // neither can its elements
 ```
 
 `=` defines a variable or compares, `:=` changes a variable. A variable is visible from its definition to the end of its block. An inner block can define another variable with the same name.
+
+Only what is defined with `var` can be modified. This is not the case of `let`, of the parameters of functions, and of the values named with `@x` in a loop, a pattern or a lambda. As values are copied, it is always possible to have a variable with the same value:
+
+```
+func l: [int] 'with_zero' {
+  var copy = l
+  copy[0] := 0
+  copy
+}
+```
 
 ## Functions
 

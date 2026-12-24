@@ -22,8 +22,9 @@ namespace Append.Test
         {
             Reset();
             var f = new ASTFunction("factorialNoReturn",
-                parameters: [("N", "int")],
+                parameters: [("start", "int")],
                 body: new ASTBlock([
+                    new ASTDefineVar("N", "int", new ASTReadVar("start")),
                     new ASTDefineVar("result", "int", InitialValue: new ASTConst(Value.FromInt(1L))),
                     new ASTLoop(
                         new ASTConst(Value.FromBool(true)),
@@ -44,7 +45,8 @@ namespace Append.Test
             var result = ParseCompileAndRun();
             Assert(result.TypeId == Types.TypeId.Int && result.Data.Int == 720);
             Assert(ProgramToString().ReplaceLineEndings("\n") ==
-@"func N: int 'factorialNoReturn' {
+@"func start: int 'factorialNoReturn' {
+  var N: int = start
   var result: int = 1
   loop {
     result := result * N
@@ -83,8 +85,9 @@ namespace Append.Test
         {
             Reset();
             var f = new ASTFunction("factorialWhileComp",
-                parameters: [("N", "int")],
+                parameters: [("start", "int")],
                 body: new ASTBlock([
+                    new ASTDefineVar("N", "int", new ASTReadVar("start")),
                     new ASTDefineVar("result", "int"),
                     new ASTWriteVar("result", new ASTConst(Value.FromInt(1L))),
                     new ASTLoop(
@@ -103,7 +106,8 @@ namespace Append.Test
             var result = ParseCompileAndRun();
             Assert(result.TypeId == Types.TypeId.Int && result.Data.Int == 720);
             Assert(ProgramToString().ReplaceLineEndings("\n") ==
-@"func N: int 'factorialWhileComp' {
+@"func start: int 'factorialWhileComp' {
+  var N: int = start
   var result: int
   result := 1
   N > 1 loop {

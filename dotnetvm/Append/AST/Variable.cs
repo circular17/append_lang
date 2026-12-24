@@ -2,12 +2,34 @@
 
 namespace Append.AST
 {
+    public enum VariableKind
+    {
+        /// <summary>
+        /// Defined with "var"
+        /// </summary>
+        Variable,
+        /// <summary>
+        /// Defined with "let"
+        /// </summary>
+        Constant,
+        Parameter,
+        /// <summary>
+        /// Defined with "@name" in a loop or in a pattern
+        /// </summary>
+        Capture
+    }
+
     public class Variable(string name, string typeName, ASTVarContainer container, int index)
     {
         public string Name { get; } = name;
         public string TypeName { get; } = typeName;
 
         public TypeId TypeId { get; internal set; } = TypeId.None;
+
+        /// <summary>
+        /// Only the ones defined with "var" can be modified by the program
+        /// </summary>
+        public VariableKind Kind { get; internal set; }
 
         /// <summary>
         /// Function or program having the variable in its frame

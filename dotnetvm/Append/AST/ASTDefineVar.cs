@@ -7,6 +7,10 @@ namespace Append.AST
         public string Name { get; } = Name;
         public string TypeName { get; } = TypeName;
         public ASTNode? InitialValue { get; set; } = InitialValue;
+        /// <summary>
+        /// Whether it is defined with "let" and not "var"
+        /// </summary>
+        public bool IsConstant { get; init; }
         internal Variable? Variable { get; set; }
 
         /// <summary>
@@ -63,7 +67,7 @@ namespace Append.AST
 
         internal override string ToString(int surroundingPriority)
         {
-            return $"var {Name}" + (TypeName == "" ? "" : $": {TypeName}") +
+            return $"{(IsConstant ? "let" : "var")} {Name}" + (TypeName == "" ? "" : $": {TypeName}") +
                 (InitialValue == null ? "" : $" = {InitialValue}");
         }
     }

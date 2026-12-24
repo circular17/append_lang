@@ -289,6 +289,8 @@ namespace Append
                     + $"as there is no default value for {NameOf(type)}.", definition.Position);
 
             definition.Variable = context.Container.AddLocalVariable(definition.Name, definition.TypeName, type);
+            if (definition.IsConstant)
+                definition.Variable.Kind = VariableKind.Constant;
             if (!scope.TryAddVariable(definition.Variable))
                 throw new CompileException(
                     $"The variable '{definition.Name}' is already defined in this block.", definition.Position);
@@ -367,6 +369,7 @@ namespace Append
                 ?? throw new CompileException("'loop' applies to a condition, a list or a range "
                     + $"but the value is of type {NameOf(sourceType)}.", PositionOf(loop.GetSubNode(0), loop));
             var item = context.Container.AddLocalVariable(loop.Capture ?? "", "", itemType);
+            item.Kind = VariableKind.Capture;
             var source = context.Container.AddLocalVariable("", "", sourceType);
             var index = context.Container.AddLocalVariable("", "", TypeId.Int);
             var loopScope = new Scope("loop", scope);
@@ -714,6 +717,7 @@ namespace Append
 
                 case CapturePattern capture:
                     var captured = context.Container.AddLocalVariable(capture.Name, "", type);
+                    captured.Kind = VariableKind.Capture;
                     if (!caseScope.TryAddVariable(captured))
                         throw new CompileException($"There are several captures named '@{capture.Name}'.", capture.Position);
                     captures.Add(new ASTWriteVar(capture.Name, new ASTMatchedValue(variable, path, type)) { Variable = captured });
@@ -759,6 +763,14 @@ namespace Append
 
         private static void ChangeVariable(Variable variable, Context context, int position)
         {
+            if (variable.Kind != VariableKind.Variable)
+                throw new CompileException(variable.Kind switch
+                    {
+                        VariableKind.Constant => $"'{variable.Name}' cannot be modified, as it is defined with 'let'.",
+                        VariableKind.Parameter => $"The parameter '{variable.Name}' cannot be modified.",
+                        _ => $"'@{variable.Name}' cannot be modified."
+                    } + (variable.Kind == VariableKind.Constant ? "" 
+                        : $" Copy it to a variable if needed: 'var copy = {variable.Name}'."), position);
             UseVariable(variable, context);
             if (variable.Container != context.Container)
                 context.Container.OuterChanges.Add((variable, position));
