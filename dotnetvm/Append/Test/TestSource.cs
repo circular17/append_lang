@@ -24,6 +24,7 @@ namespace Append.Test
             TestLambdaErrors();
             TestLoopFunction();
             TestWarnings();
+            TestPipeAfterElse();
             TestLists();
             TestListCopies();
             TestLoopOnValues();
@@ -230,6 +231,48 @@ namespace Append.Test
             Fails("[1] loop @x x print", "line 1, column 13: The instructions of a loop are written between braces: 'loop { ... }'.");
             Fails("yes loop break", "line 1, column 10: The instructions of a loop are written between braces: 'loop { ... }'.");
             Fails("[1] loop 'print' \\ count", null);
+        }
+
+        /// <summary>
+        /// A pipe after "a ? b else c" applies to the result, whichever branch it comes from
+        /// </summary>
+        private void TestPipeAfterElse()
+        {
+            const string f = "func x: int 'inc' => x + 1\n";
+            Prints("yes ? \"a\" else \"b\" \\ print", "a\n");
+            Prints("no ? \"a\" else \"b\" \\ print", "b\n");
+            Prints("yes ? \"a\" else \"b\"\n\\ print\n5 print", "a\n5\n");
+            Prints("yes ? \"a\"\nelse \"b\"\n\\ print", "a\n");
+            Gives(f + "yes ? 1 else 5 \\ inc \\ inc", "3");
+            Gives(f + "yes ? 1 else no ? 2 else 3 \\ inc", "2");
+            Gives(f + "no ? 1 else yes ? 2 else 3 \\ inc", "3");
+            Gives(f + "yes ? { 1 } else { 5 } \\ inc", "2");
+            Gives(f + "yes ? 1 else (5 \\ inc)", "1");
+            Gives(f + "yes ? (1 \\ inc) else 5 \\ inc", "3");
+            Gives(f + "yes ? { 1 \\ inc } else { 5 \\ inc }", "2");
+            Gives(f + "yes ? 1 \\ inc else 5", "2");
+            Gives(f + "var a = yes ? 1 else 5 \\ inc\na", "2");
+            Gives(f + "var a = 0\na := yes ? 1 else 5 \\ inc\na", "2");
+            Gives(f + "[yes ? 1 else 5 \\ inc, 7]", "[2, 7]");
+            Gives(f + "[1, 9] map @x => x > 5 ? 0 else x \\ count", "2");
+            Gives(f + "[1, 9] map @x => (x > 5 ? 0 else x \\ inc)", "[2, 1]");
+            Gives(f + "1 | 1 -> yes ? 1 else 5 \\ inc | _ -> 0", "2");
+            Prints("yes ? [1, 2] else [3] \\ loop 'print'", "1\n2\n");
+            // without "else" there is no value, so the pipe is inside
+            Prints("yes ? \"a\" \\ print\nno ? \"b\" \\ print", "a\n");
+            Prints("no ? \"a\" print else yes ? \"b\" \\ print", "b\n");
+            Prints("yes ? [1, 2] \\ loop 'print'", "1\n2\n");
+            // the same for assignments and returns
+            Gives(f + "var a = 0\nyes ? a := 1 else a := 5 \\ inc\na", "1");
+            Gives(f + "var a = 0\nno ? a := 1 \\ inc else a := 5 \\ inc\na", "6");
+            Gives(f + "func n: int 'g' -> int {\n n > 3 ? return n else return n \\ inc\n}\n[1, 5] map 'g'", "[2, 5]");
+            Gives("func n: int 'g' -> int! => n > 3 ? n else #err \"small\"\nfunc n: int 'h' -> int! {\n var a = n > 5 ? 9 g else n g \\ require\n a\n}\n\"{1 h \\ recover 7} {8 h \\ recover 7}\"", "\"7 9\"");
+
+            const string message = "There is a pipe before 'else', so write brackets or braces to tell where this one applies.";
+            Fails("yes ? \"a\" \\ print else \"b\" \\ print", "line 1, column 28: " + message);
+            Fails(f + "yes ? 1 \\ inc else 5\n\\ inc", "line 3, column 1: " + message);
+            Fails(f + "no ? 1 else no ? 2 \\ inc else 3 \\ inc", null);
+            Fails("yes ? [1] \\ loop 'print' else [2] \\ loop 'print'", "line 1, column 35: " + message);
         }
 
         private void TestWarnings()
