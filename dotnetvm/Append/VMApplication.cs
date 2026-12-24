@@ -8,6 +8,11 @@ namespace Append
         protected readonly Types.TypeManager _types = new();
         protected ASTMain? _main;
 
+        /// <summary>
+        /// Called for each warning, before running the program
+        /// </summary>
+        public Action<CompileWarning>? OnWarning { get; set; }
+
         public VMApplication()
         { 
             Reset();
@@ -68,7 +73,10 @@ namespace Append
                     Console.WriteLine("No main.");
                 return Value.Void;
             }
-            new TypeChecker(_globalScope, _types).Check(_main);
+            var checker = new TypeChecker(_globalScope, _types);
+            checker.Check(_main);
+            foreach (var warning in checker.Warnings)
+                OnWarning?.Invoke(warning);
             if (verbose)
                 Console.WriteLine(ProgramToString());
             return Run(verbose);

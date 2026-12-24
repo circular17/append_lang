@@ -8,6 +8,10 @@ namespace Append.Test
     internal class TestSource
     {
         private readonly List<string> _failures = [];
+        /// <summary>
+        /// Warnings about the last program
+        /// </summary>
+        private readonly List<string> _warnings = [];
         private int _count;
 
         public void DoTest()
@@ -19,6 +23,7 @@ namespace Append.Test
             TestListOperations();
             TestLambdaErrors();
             TestLoopFunction();
+            TestWarnings();
             TestLists();
             TestListCopies();
             TestLoopOnValues();
@@ -83,8 +88,8 @@ namespace Append.Test
         {
             Gives("", "()");
             Gives("\n\n1\n\n", "1");
-            Gives("1\r\n2", "2");
-            Gives("1\r2", "2");
+            Warns("1\r\n2", "2", "line 1, column 1: This has no effect, as its value is not used.");
+            Warns("1\r2", "2", "line 1, column 1: This has no effect, as its value is not used.");
             Gives("1 /* several\n lines */ + 2", "3");
             Gives("// first\n1 /* a */ + /* b */ 2 // end\n// last", "3");
             Gives("var a: int\na", "0");
@@ -225,6 +230,30 @@ namespace Append.Test
             Fails("[1] loop @x x print", "line 1, column 13: The instructions of a loop are written between braces: 'loop { ... }'.");
             Fails("yes loop break", "line 1, column 10: The instructions of a loop are written between braces: 'loop { ... }'.");
             Fails("[1] loop 'print' \\ count", null);
+        }
+
+        private void TestWarnings()
+        {
+            const string noEffect = "This has no effect, as its value is not used.";
+            Warns("var x = 1\nx + 1\nx", "1", "line 2, column 3: " + noEffect);
+            Warns("var x = 1\nx = 5\nx", "1", "line 2, column 3: " + noEffect + " '=' compares, use ':=' to change a value.");
+            Warns("var a = [1]\na[0] = 5\na", "[1]", "line 2, column 6: " + noEffect + " '=' compares, use ':=' to change a value.");
+            Warns("func x: int 'show' { x print }\n[1, 2] loop { 'show' }", "()",
+                "line 2, column 15: " + noEffect + " To call the function, write '() show' or 'value show'.");
+            Warns("[1] loop @x { @y: int => y }", "()", "line 1, column 15: " + noEffect + " A lambda does nothing until it is called.");
+            Warns("func n: int 'f' -> int {\n n\n \"{n}\"\n [n]\n n\n}\n5 f", "5",
+                "line 2, column 2: " + noEffect, "line 3, column 2: " + noEffect, "line 4, column 2: " + noEffect);
+            Warns("yes ? 5\n6", "6", "line 1, column 7: " + noEffect);
+            Warns("yes ? 5 else 1 print\n6", "6", "line 1, column 7: " + noEffect);
+            Warns("[1] loop | 1 -> 5 | _ -> ()", "()", "line 1, column 17: " + noEffect);
+            Warns("[1] loop 'string'", "()", "line 1, column 10: " + noEffect);
+            Warns("var f: (int -> void) = @x => x + 1\n5 f", "()", "line 1, column 32: " + noEffect);
+            // the rest is not known to be useless
+            Gives("var n = 0\nfunc x: int 'add' -> int {\n n += x\n n\n}\n5 add\n5 add + 1\n[5 add]\n[5] map @x => x\nn", "15");
+            Gives("var f = @x: int => { x print\n x }\n5 f\n6", "6");
+            Gives("func n: int 'f' -> int! => n < 0 ? #err \"negative\" else n\nfunc n: int 'g' -> int! {\n n f \\ require\n 1\n}\n5 g \\ recover 0", "1");
+            Gives("[1] loop | 1 -> () | _ -> ()", "()");
+            Gives("func 'f' { }\n() f\n5", "5");
         }
 
         private void TestLambdaErrors()
@@ -711,7 +740,7 @@ namespace Append.Test
             Gives("func a: int 'f' {\n a > 5 ? return 1\n 2\n}\n6 f * 10 + 5 f", "12");
             Gives("func a: int 'f' -> int {\n loop {\n  a > 5 ? return a\n  a += 1\n }\n}\n1 f", "6");
             Gives("func a: int 'f' {\n a > 5 ? return\n a print\n}\n6 f", "()");
-            Gives("func () 'f' -> void => 5\n() f", "()");
+            Warns("func () 'f' -> void => 5\n() f", "()", "line 1, column 24: This has no effect, as its value is not used.");
             Gives("func a: int 'f' {\n 1 + (a > 5 ? return 100 else a)\n}\n6 f + 1 f", "102");
             // recursion
             Gives("func n: int 'fact' -> int => n <= 1 ? 1 else (n - 1) fact * n\n6 fact", "720");
@@ -805,15 +834,33 @@ namespace Append.Test
         {
             var actual = Run(source, out _, out var regenerated);
             Compare(source, expected, actual);
+            HasNoWarning(source);
             // the generated source code must be equivalent
             if (regenerated != "")
                 Compare("(regenerated) " + regenerated, expected, Run(regenerated, out _, out _));
+        }
+
+        private void HasNoWarning(string source)
+        {
+            if (_warnings.Count > 0)
+                _failures.Add($"- {source}{Environment.NewLine}  unexpected warning: {_warnings[0]}");
+        }
+
+        /// <summary>
+        /// Checks the result of a program that also gives warnings
+        /// </summary>
+        private void Warns(string source, string expected, params string[] warnings)
+        {
+            var actual = Run(source, out _, out _);
+            Compare(source, expected, actual);
+            Compare(source, string.Join("\n", warnings), string.Join("\n", _warnings));
         }
 
         private void Prints(string source, string expected)
         {
             Run(source, out var output, out _);
             Compare(source, expected, output);
+            HasNoWarning(source);
         }
 
         /// <summary>
@@ -841,11 +888,12 @@ namespace Append.Test
                 _failures.Add($"- {source}{Environment.NewLine}  expected: {expected}{Environment.NewLine}  actual:   {actual}");
         }
 
-        private static string Run(string source, out string output, out string regenerated)
+        private string Run(string source, out string output, out string regenerated)
         {
             var console = Console.Out;
             var writer = new StringWriter { NewLine = "\n" };
-            var app = new TestApplication();
+            var app = new TestApplication { OnWarning = warning => _warnings.Add(warning.Describe(source)) };
+            _warnings.Clear();
             Console.SetOut(writer);
             try
             {

@@ -13,12 +13,14 @@
         /// <summary>
         /// Message prefixed with the line and column (starting from 1)
         /// </summary>
-        public string Describe(string source)
+        public string Describe(string source) => Describe(Message, Position, source);
+
+        internal static string Describe(string message, int position, string source)
         {
-            if (Position < 0)
-                return Message;
+            if (position < 0)
+                return message;
             int line = 1, column = 1;
-            for (int i = 0; i < Position && i < source.Length; i++)
+            for (int i = 0; i < position && i < source.Length; i++)
             {
                 if (source[i] == '\n' || source[i] == '\r' && (i + 1 == source.Length || source[i + 1] != '\n'))
                 {
@@ -28,7 +30,7 @@
                 else
                     column++;
             }
-            return $"line {line}, column {column}: {Message}";
+            return $"line {line}, column {column}: {message}";
         }
     }
 }
