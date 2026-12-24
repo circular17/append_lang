@@ -24,6 +24,7 @@ namespace Append.Test
             TestLambdaErrors();
             TestLoopFunction();
             TestWarnings();
+            TestConstants();
             TestPipeAfterElse();
             TestLists();
             TestListCopies();
@@ -280,6 +281,42 @@ namespace Append.Test
             Fails("yes ? [1] \\ loop 'print' else [2] \\ loop 'print'", "line 1, column 11: " + message);
         }
 
+        /// <summary>
+        /// Only what is defined with "var" can be modified
+        /// </summary>
+        private void TestConstants()
+        {
+            Gives("let a = 5\na + 1", "6");
+            Gives("let a: float = 5.0\na", "5.0");
+            Gives("let a: [int] = []\na count", "0");
+            Gives("let a = [1, 2]\nvar b = a\nb[0] := 9\nb ++= [3]\n\"{a} {b}\"", "\"[1, 2] [9, 2, 3]\"");
+            Gives("var a = [1]\nlet b = a\na[0] := 9\n\"{a} {b}\"", "\"[9] [1]\"");
+            Gives("let a = 1\nyes ? {\n var a = 2\n a += 1\n}\na", "1");
+            Gives("var s = 0\n1..=3 loop @i {\n let double = i * 2\n s += double\n}\ns", "12");
+            Gives("let limit = 3\nfunc x: int 'small' => x < limit\nlet f = @x: int => x + limit\n[1, 5] where 'small' \\ map f", "[4]");
+            Gives("func n: int 'f' -> int {\n var n = n\n n += 1\n n\n}\n5 f", "6");
+            Gives("[1, 2] map @x => {\n var y = x\n y += 1\n y\n}", "[2, 3]");
+            IsFormatted("let a = 5\nlet b: int = 5\nvar c: int");
+
+            const string constant = "'a' cannot be modified, as it is defined with 'let'.";
+            Fails("let a = 1\na := 2", "line 2, column 1: " + constant);
+            Fails("let a = 1\na += 2", "line 2, column 1: " + constant);
+            Fails("let a = [1]\na[0] := 2", "line 2, column 6: " + constant);
+            Fails("let a = [[1]]\na[0][0] += 2", "line 2, column 9: " + constant);
+            Fails("let a = [1]\na ++= [2]", "line 2, column 1: " + constant);
+            Fails("let a = 1\nfunc () 'f' { a := 2 }", "line 2, column 15: " + constant);
+            Fails("let a = 1\nvar f = () => { a := 2 }", "line 2, column 17: " + constant);
+            Fails("let a", null);
+            Fails("let a: int", "line 1, column 11: A constant needs a value: 'let a = ...'.");
+            Fails("let a = 1\nlet a = 2", null);
+            Fails("var let = 1", null);
+            Fails("func n: int 'f' { n += 1 }", "line 1, column 19: The parameter 'n' cannot be modified. Copy it to a variable if needed: 'var copy = n'.");
+            Fails("func n: int 'f' m: [int] { m[0] := 1 }", "line 1, column 33: The parameter 'm' cannot be modified. Copy it to a variable if needed: 'var copy = m'.");
+            Fails("var f = @x: int => { x := 1 }", "line 1, column 22: The parameter 'x' cannot be modified. Copy it to a variable if needed: 'var copy = x'.");
+            Fails("[1] loop @x { x := 1 }", "line 1, column 15: '@x' cannot be modified. Copy it to a variable if needed: 'var copy = x'.");
+            Fails("1 | @x -> { x := 1 }", "line 1, column 13: '@x' cannot be modified. Copy it to a variable if needed: 'var copy = x'.");
+        }
+
         private void TestWarnings()
         {
             const string noEffect = "This has no effect, as its value is not used.";
@@ -398,14 +435,14 @@ namespace Append.Test
             Gives("var a = [[1], [2]]\nvar b = a[0]\na[0][0] := 9\nb ++= [5]\n\"{a} {b}\"", "\"[[9], [2]] [1, 5]\"");
             Gives("var a = [[1]]\nvar b = a ++ a\nb[0][0] := 9\n\"{a} {b}\"", "\"[[1]] [[9], [1]]\"");
             Gives("var a = [[1]]\nvar b = [[0]]\nb ++= a\nb[1][0] := 9\n\"{a} {b}\"", "\"[[1]] [[0], [9]]\"");
-            Gives("func l: [int] 'f' {\n l[0] := 9\n l\n}\nvar a = [1]\nvar b = a f\n\"{a} {b}\"", "\"[1] [9]\"");
+            Gives("func l: [int] 'f' {\n var c = l\n c[0] := 9\n c\n}\nvar a = [1]\nvar b = a f\n\"{a} {b}\"", "\"[1] [9]\"");
             Gives("var a = [1]\nfunc () 'f' {\n a[0] := 9\n a\n}\nvar b = () f\nb[0] := 5\n\"{a} {b}\"", "\"[9] [5]\"");
             // a list is evaluated before the change made by the index or the argument
             Gives("var a = [1, 2]\nfunc () 'f' {\n a[0] := 9\n 0\n}\na[() f]", "1");
             Gives("var a = [1, 2]\nfunc () 'f' {\n a[0] := 9\n 0\n}\na at (() f)", "#ok 1");
             Gives("var a = [1, 2]\nfunc () 'f' {\n a ++= [3]\n a\n}\na = (() f)", "no");
             // through tags, optional values and cases
-            Gives("type t = #a l: [int]\nvar x = [1]\nvar y = #a x\nx[0] := 2\ny | #a @l -> { l[0] := 3 }\n\"{x} {y}\"", "\"[2] #a [1]\"");
+            Gives("type t = #a l: [int]\nvar x = [1]\nvar y = #a x\nx[0] := 2\ny | #a @l -> {\n var c = l\n c[0] := 3\n}\n\"{x} {y}\"", "\"[2] #a [1]\"");
             Gives("var x: [int]? = #ok [1]\nvar y = x \\ fill []\ny[0] := 2\n\"{x} {y}\"", "\"#ok [1] [2]\"");
             Gives("var x: [int]? = #none\nvar d = [1]\nvar y = x \\ fill d\ny[0] := 2\n\"{d} {y}\"", "\"[1] [2]\"");
             Gives("var x: [int]? = #ok [1]\nvar y = x \\ require\ny[0] := 2\n\"{x} {y}\"", "\"#ok [1] [2]\"");
@@ -413,7 +450,7 @@ namespace Append.Test
             Gives("func () 'f' => [1]\nvar a = () f\na[0] := 2\n() f", "[1]");
             // a loop goes through the list as it was at the beginning
             Gives("var a = [1, 2]\na loop @x { a ++= [x * 10] }\na", "[1, 2, 10, 20]");
-            Gives("var a = [[1], [2]]\na loop @x { x[0] := 5 }\na", "[[1], [2]]");
+            Gives("var a = [[1], [2]]\na loop @x {\n var c = x\n c[0] := 5\n}\na", "[[1], [2]]");
             Gives("var i = 0\nvar r: [[int]]\ni < 2 loop {\n var l: [int]\n l ++= [i]\n r ++= [l]\n i += 1\n}\nr", "[[0], [1]]");
         }
 
@@ -786,7 +823,7 @@ namespace Append.Test
             Gives("func a: int 'k' => 1\nfunc a: float 'k' => 2\n0 k * 10 + 0.0 k", "12");
             // return
             Gives("func a: int 'f' {\n a > 5 ? return 1\n 2\n}\n6 f * 10 + 5 f", "12");
-            Gives("func a: int 'f' -> int {\n loop {\n  a > 5 ? return a\n  a += 1\n }\n}\n1 f", "6");
+            Gives("func a: int 'f' -> int {\n var b = a\n loop {\n  b > 5 ? return b\n  b += 1\n }\n}\n1 f", "6");
             Gives("func a: int 'f' {\n a > 5 ? return\n a print\n}\n6 f", "()");
             Warns("func () 'f' -> void => 5\n() f", "()", "line 1, column 24: This has no effect, as its value is not used.");
             Gives("func a: int 'f' {\n 1 + (a > 5 ? return 100 else a)\n}\n6 f + 1 f", "102");

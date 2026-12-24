@@ -11,10 +11,7 @@ i <= 5 loop {
 // "++" joins strings
 func text: string 'times' count: int {
   var result = ""
-  count > 0 loop {
-    result ++= text
-    count -= 1
-  }
+  1..=count loop { result ++= text }
   result
 }
 

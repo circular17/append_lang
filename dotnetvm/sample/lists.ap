@@ -22,7 +22,7 @@ func values: [int] 'sum' {
   total
 }
 
-var found = 30 primes
+let found = 30 primes
 found print
 "{found count} primes, sum {found sum}, last {found last}" print
 

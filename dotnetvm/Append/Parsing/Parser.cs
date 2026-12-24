@@ -359,7 +359,8 @@ namespace Append.Parsing
         private bool TryVarDef([NotNullWhen(true)] out ASTDefineVar? def)
         {
             var position = CurrentPosition;
-            if (!TryKeyword("var"))
+            var isConstant = TryKeyword("let");
+            if (!isConstant && !TryKeyword("var"))
             {
                 def = null;
                 return false;
@@ -370,7 +371,7 @@ namespace Append.Parsing
             string? typeName = "";
             if (TryToken(TokenKind.Colon) && !TryTypeName(out typeName))
                 throw new MissingTypeException();
-            def = At(position, new ASTDefineVar(varName, typeName));
+            def = At(position, new ASTDefineVar(varName, typeName) { IsConstant = isConstant });
             if (TryToken(TokenKind.Operator, "="))
             {
                 SkipEOL();
@@ -378,6 +379,8 @@ namespace Append.Parsing
                     throw new ExpressionExpectedException();
                 def.InitialValue = expr;
             }
+            else if (isConstant)
+                throw new ParsingException($"A constant needs a value: 'let {varName} = ...'.");
             else if (typeName == "")
                 throw new MissingTypeException();
             return true;

@@ -24,6 +24,6 @@ func limit: int 'printPrimes' {
   count
 }
 
-var count = 30 printPrimes
+let count = 30 printPrimes
 "count:" print
 count print

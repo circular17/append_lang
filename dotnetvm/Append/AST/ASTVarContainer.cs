@@ -40,7 +40,7 @@ namespace Append.AST
 
         protected void AddParameter(string name, string typeName)
         {
-            AddLocalVariable(name, typeName, TypeId.None);
+            AddLocalVariable(name, typeName, TypeId.None).Kind = VariableKind.Parameter;
             ParameterCount++;
         }
 

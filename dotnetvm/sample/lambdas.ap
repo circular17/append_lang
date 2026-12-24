@@ -1,5 +1,5 @@
 // A lambda is a function without name: @x => ...
-var names = ["Grace", "", "Ada", "Alan"]
+let names = ["Grace", "", "Ada", "Alan"]
 names
 \ where @n => n != ""
 \ map @n => "Hello {n}"
@@ -22,11 +22,11 @@ func l: [int] 'count_if' test: (int -> bool) -> int {
 
 // ... or return one. It keeps the variables as they were when it was created.
 func n: int 'adder' -> (int -> int) => @x => x + n
-var add_ten = 10 adder
+let add_ten = 10 adder
 5 add_ten \ print
 
 // Sort by a value contained in a tag
 type person = #person name: string; age: int
 func p: person 'age' -> int | #person _; @age -> age
-var people = [#person "Ada"; 36, #person "Alan"; 41, #person "Grace"; 25]
+let people = [#person "Ada"; 36, #person "Alan"; 41, #person "Grace"; 25]
 people sort @a; @b => a age < b age \ loop 'print'
