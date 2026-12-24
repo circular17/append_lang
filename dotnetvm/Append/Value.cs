@@ -59,6 +59,7 @@ namespace Append
                 TypeId.Float => FloatTypeDef.Format(Data.Float),
                 TypeId.String => (string)Object!,
                 TypeId.Range => Object!.ToString()!,
+                _ when Object is FunctionValue => "<function>",
                 _ when Object is TagValue or ListValue => NestedValue.ToText(this),
                 _ => IsReference ? "<ref>" : "<const>",
             };

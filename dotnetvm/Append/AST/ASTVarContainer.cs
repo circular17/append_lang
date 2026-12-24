@@ -14,6 +14,26 @@ namespace Append.AST
         /// </summary>
         public int Depth { get; internal set; }
 
+        /// <summary>
+        /// Function or program where this one is defined
+        /// </summary>
+        internal ASTVarContainer? Parent { get; set; }
+
+        /// <summary>
+        /// Variables of enclosing functions that are used here
+        /// </summary>
+        internal HashSet<Variable> OuterVariables { get; } = [];
+
+        /// <summary>
+        /// Variables of enclosing functions that are modified here, with the position in the source code
+        /// </summary>
+        internal List<(Variable Variable, int Position)> OuterChanges { get; } = [];
+
+        /// <summary>
+        /// Functions that are called here or used as values
+        /// </summary>
+        internal HashSet<ASTFunction> UsedFunctions { get; } = [];
+
         public int ParameterCount { get; private set; }
 
         public IReadOnlyList<Variable> Variables => _variables;

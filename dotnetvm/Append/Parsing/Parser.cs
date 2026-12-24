@@ -20,6 +20,12 @@ namespace Append.Parsing
         /// </summary>
         private bool _casesAllowed = true;
 
+        /// <summary>
+        /// Whether an expression can be followed by a pipe. Otherwise the pipe applies 
+        /// to an outer expression, unless there are brackets.
+        /// </summary>
+        private bool _pipeAllowed = true;
+
         private int _blockDepth;
 
         public ASTMain Parse() => ParseFrom(0, ParseProgram);
@@ -76,6 +82,9 @@ namespace Append.Parsing
         private bool IsToken(TokenKind kind)
             => _index < Tokens.Count && Tokens[_index].Kind == kind;
 
+        private bool IsToken(TokenKind kind, int index)
+            => index < Tokens.Count && Tokens[index].Kind == kind;
+
         private void SkipEOL()
         {
             while (_index < Tokens.Count && Tokens[_index].Kind == TokenKind.EndOfLine)
@@ -130,7 +139,7 @@ namespace Append.Parsing
             }
             else if (TryExpression(out ASTNode? expr))
             {
-                if (TryKeyword("loop"))
+                if (TryLoopKeyword())
                     instruction = At(position, ParseLoop(expr));
                 else
                     instruction = expr;
@@ -142,10 +151,32 @@ namespace Append.Parsing
         }
 
         /// <summary>
+        /// Goes after "loop", which can be preceded by a pipe
+        /// </summary>
+        private bool TryLoopKeyword()
+        {
+            var start = _index;
+            if (_pipeAllowed)
+            {
+                SkipEOL();
+                if (TryToken(TokenKind.Operator, Operations.Piping))
+                    SkipEOL();
+                else
+                    _index = start;
+            }
+            if (TryKeyword("loop"))
+                return true;
+            _index = start;
+            return false;
+        }
+
+        /// <summary>
         /// Parses what follows "a loop": "body", "@name body" or cases
         /// </summary>
         private ASTLoop ParseLoop(ASTNode source)
         {
+            if (IsToken(TokenKind.Capture) && IsToken(TokenKind.DoubleArrow, _index + 1))
+                throw new ParsingException("A loop is written without '=>': 'a loop @x ...'.");
             if (TryToken(TokenKind.Capture, out string capture))
                 return new ASTLoop(source, ParseLoopBody()) { Capture = capture[1..] };
 
@@ -392,8 +423,8 @@ namespace Append.Parsing
                 block = null;
                 return false;
             }
-            var casesAllowed = _casesAllowed;
-            _casesAllowed = true;
+            var allowed = (_casesAllowed, _pipeAllowed);
+            (_casesAllowed, _pipeAllowed) = (true, true);
             _blockDepth++;
             SkipEOL();
             List<ASTNode> instructions = [];
@@ -407,15 +438,17 @@ namespace Append.Parsing
                 SkipEOL();
             }
             _blockDepth--;
-            _casesAllowed = casesAllowed;
+            (_casesAllowed, _pipeAllowed) = allowed;
             block = At(position, new ASTBlock([.. instructions]));
             return true;
         }
 
+        private bool IsKeyword(string keyword)
+            => IsToken(TokenKind.Keyword) && Tokens[_index].ToString() == keyword;
+
         private bool TryKeyword(string keyword)
         {
-            if (_index < Tokens.Count && Tokens[_index].Kind == TokenKind.Keyword
-                && Tokens[_index].ToString() == keyword)
+            if (IsKeyword(keyword))
             {
                 _index++;
                 return true;
@@ -438,7 +471,7 @@ namespace Append.Parsing
         }
 
         /// <summary>
-        /// Name of a type or "[type]" for a list, followed by "?" if the value is optional or "!" if it can be an error
+        /// Name of a type, "[type]" for a list or "(type -> type)" for a function, followed by "?" if the value is optional or "!" if it can be an error
         /// </summary>
         private bool TryTypeName([NotNullWhen(true)] out string? typeName)
         {
@@ -448,6 +481,22 @@ namespace Append.Parsing
                     throw new MissingTypeException();
                 ExpectToken(TokenKind.CloseSquareBracket);
                 typeName = Types.ListTypeDef.NameFor(elementTypeName);
+            }
+            else if (TryToken(TokenKind.OpenBracket))
+            {
+                List<string> parameterTypes = [];
+                if (!TryToken(TokenKind.Void))
+                    do
+                    {
+                        if (!TryTypeName(out var parameterType))
+                            throw new MissingTypeException();
+                        parameterTypes.Add(parameterType);
+                    } while (TryToken(TokenKind.Semicolon));
+                ExpectToken(TokenKind.SingleArrow);
+                if (!TryTypeName(out var returnType))
+                    throw new MissingTypeException();
+                ExpectToken(TokenKind.CloseBracket);
+                typeName = Types.FunctionTypeDef.NameFor(parameterTypes, returnType);
             }
             else if (!TryIdentifier(out typeName))
                 return false;
@@ -636,7 +685,7 @@ namespace Append.Parsing
         {
             if (!TryNot(out expr))
                 return false;
-            while (true)
+            while (_pipeAllowed)
             {
                 var beforePipe = _index;
                 SkipEOL();
@@ -646,10 +695,16 @@ namespace Append.Parsing
                     return true;
                 }
                 SkipEOL();
+                if (IsKeyword("loop"))
+                {
+                    _index = beforePipe; // see TryLoopKeyword
+                    return true;
+                }
                 if (!TryCalledFunction(out var called))
                     throw new FunctionNameExpected();
                 expr = MakeCall(called, [expr, .. ParseArguments()]);
             }
+            return true;
         }
 
         /// <summary>
@@ -770,6 +825,11 @@ namespace Append.Parsing
         private bool TryCall([NotNullWhen(true)] out ASTNode? expr)
         {
             var start = _index;
+            if (IsToken(TokenKind.Capture) || IsToken(TokenKind.Void) && IsToken(TokenKind.DoubleArrow, _index + 1))
+            {
+                expr = ParseLambda();
+                return true;
+            }
             if (TryToken(TokenKind.Void))
             {
                 if (TryCalledFunction(out var function))
@@ -794,6 +854,34 @@ namespace Append.Parsing
             if (TryCalledFunction(out var called))
                 expr = MakeCall(called, [expr, .. ParseArguments()]);
             return true;
+        }
+
+        /// <summary>
+        /// Function without name: "@a; @b => body". The body stops before a pipe or a case.
+        /// </summary>
+        private ASTLambda ParseLambda()
+        {
+            var position = CurrentPosition;
+            List<(string, string)> parameters = [];
+            if (!TryToken(TokenKind.Void))
+                do
+                {
+                    if (!TryToken(TokenKind.Capture, out string capture))
+                        throw new ExpectedTokenException(TokenKind.Capture);
+                    string? typeName = "";
+                    if (TryToken(TokenKind.Colon) && !TryTypeName(out typeName))
+                        throw new MissingTypeException();
+                    parameters.Add((capture[1..], typeName));
+                } while (TryToken(TokenKind.Semicolon));
+            ExpectToken(TokenKind.DoubleArrow);
+            SkipEOL();
+
+            var allowed = (_casesAllowed, _pipeAllowed);
+            (_casesAllowed, _pipeAllowed) = (false, false);
+            if (!TryBlockOrInstruction(out var body))
+                throw new InstructionExpectedException();
+            (_casesAllowed, _pipeAllowed) = allowed;
+            return At(position, new ASTLambda([.. parameters], body));
         }
 
         /// <summary>
@@ -908,8 +996,8 @@ namespace Append.Parsing
         private ASTNode[] ParseItems()
         {
             ExpectToken(TokenKind.OpenSquareBracket);
-            var casesAllowed = _casesAllowed;
-            _casesAllowed = true;
+            var allowed = (_casesAllowed, _pipeAllowed);
+            (_casesAllowed, _pipeAllowed) = (true, true);
             List<ASTNode> items = [];
             SkipEOL();
             if (!IsToken(TokenKind.CloseSquareBracket))
@@ -922,7 +1010,7 @@ namespace Append.Parsing
                     SkipEOL();
                 } while (TryToken(TokenKind.Comma));
             ExpectToken(TokenKind.CloseSquareBracket);
-            _casesAllowed = casesAllowed;
+            (_casesAllowed, _pipeAllowed) = allowed;
             return [.. items];
         }
 
@@ -931,14 +1019,14 @@ namespace Append.Parsing
             var position = CurrentPosition;
             if (TryToken(TokenKind.OpenBracket))
             {
-                var casesAllowed = _casesAllowed;
-                _casesAllowed = true;
+                var allowed = (_casesAllowed, _pipeAllowed);
+                (_casesAllowed, _pipeAllowed) = (true, true);
                 SkipEOL();
                 if (!TryExpression(out expr))
                     throw new ExpressionExpectedException();
                 SkipEOL();
                 ExpectToken(TokenKind.CloseBracket);
-                _casesAllowed = casesAllowed;
+                (_casesAllowed, _pipeAllowed) = allowed;
                 return true;
             }
             else if (TryToken(TokenKind.Number, out string numberStr))
@@ -952,6 +1040,14 @@ namespace Append.Parsing
                 expr = new ASTReadVar(varName);
             else if (IsToken(TokenKind.OpenSquareBracket))
                 expr = new ASTList(ParseItems());
+            else if (TryToken(TokenKind.SingleQuote))
+            {
+                if (!TryIdentifier(out var functionName) && !TryOperator(out functionName, 
+                    [.. _definableOperators, Operations.BitNegationStrong]))
+                    throw new FunctionNameExpected();
+                ExpectToken(TokenKind.SingleQuote);
+                expr = new ASTFunctionRef(functionName);
+            }
             else if (TryKeyword("yes"))
                 expr = new ASTConst(Value.FromBool(true));
             else if (TryKeyword("no"))

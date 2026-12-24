@@ -116,6 +116,45 @@ not a & b            // not (a & b)
 
 `=` and `!=` compare two values of the same type: `int`, `float`, `bool` or `string`. The others `< <= >= >` compare numbers and strings. Strings are compared by character code, so capitals come before small letters.
 
+## Functions as values
+
+A lambda is a function without name. `@x` tells the name of the value it receives:
+
+```
+var f: (int -> int) = @x => x + 1
+var g = @a: int; @b: int => a * b      // the types are needed if they cannot be deduced
+var h = () => 42
+
+5 f                                    // called like any other function
+5 g 3
+() h
+```
+
+An existing function is used as a value by writing its name between single quotes, as in its definition. It works with operators as well:
+
+```
+[1, 2, 3] map 'square'
+names sort '<'
+[1, 2, 3] reduce 0; '+'
+```
+
+The type of a function is in brackets: `(int -> bool)`, `(int; int -> int)`, `(() -> int)`, `(string -> void)`.
+
+```
+func l: [int] 'count_if' test: (int -> bool) -> int {
+  var n = 0
+  l loop @x { x test ? n += 1 }
+  n
+}
+[1, 5, 8] count_if @x => x > 4
+```
+
+- **The body of a lambda stops before `\` and `|`**, so `a map @x => x * 2 \ print` prints the whole list. To have a pipe or cases inside the lambda, put brackets or braces: `a map @x => (x | 0 -> "zero" | _ -> "other")`.
+- A function used as a value keeps the variables that it uses outside of it, **as they were when it was created**. Changing them afterwards has no effect on it.
+- It cannot modify the variables outside of it. An existing function that does so can only be called.
+- `return` and `require` leave the lambda, not the function around it.
+- Functions cannot be compared.
+
 ## Types with tags
 
 A type can be a choice between several tags, each one containing its own values. They are written like the parameters of a function:
@@ -247,10 +286,14 @@ grid[1][0] := 9
 | `a count` | number of elements |
 | `a first`, `a last`, `a at 5` | optional value: `#ok` or `#none` |
 | `=`, `!=`, `string`, `print` | |
+| `a map @x => x * 2` | list of the results |
+| `a where @x => x > 1` | elements for which it is true |
+| `a sort '<'` | sorted list, the function telling if the first value goes before the second. Equal elements stay in the same order. |
+| `a reduce 0; '+'` | combines all the elements, starting with a value: `((0 + a) + b) + c` |
 
 ## Ranges
 
-`1..=10` goes from 1 to 10 included, `0..<10` from 0 to 9. The type is `range`. If the end is before the start, it is empty. `r count` is the number of values and `r list` makes a list of them.
+`1..=10` goes from 1 to 10 included, `0..<10` from 0 to 9. The type is `range`. If the end is before the start, it is empty. `r count` is the number of values and `r list` makes a list of them. `map`, `where`, `sort` and `reduce` can be used directly and give a list.
 
 A range has a lower priority than calculations, so `0..<n + 1` is `0..<(n + 1)` but `(1..=3) list` needs brackets, or `1..=3 \ list`.
 
@@ -270,6 +313,7 @@ loop { ... }                         // until break or return
 a loop @x { x print }                // for each value of a list
 1..=10 loop @i { i print }           // or of a range
 1..=3 loop { "hip" print }           // three times
+a where @x => x > 1 \ loop @x { x print }
 
 results loop                         // the cases apply to each value
 | #ok @x -> x print
@@ -292,5 +336,5 @@ Syntax, name and type errors are reported with line and column before running an
 
 - exponentiation `^`
 - tags that are not declared in a type
-- records, lambdas, generic functions
+- records, generic functions
 - traits, effects, `async`, enumerators

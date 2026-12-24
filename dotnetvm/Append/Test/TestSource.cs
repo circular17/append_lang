@@ -14,6 +14,10 @@ namespace Append.Test
         {
             TestExpressions();
             TestInstructions();
+            TestLambdas();
+            TestCapturedVariables();
+            TestListOperations();
+            TestLambdaErrors();
             TestLists();
             TestListCopies();
             TestLoopOnValues();
@@ -98,6 +102,128 @@ namespace Append.Test
             Prints("\"hello\" print\n1 print\n4.0 print\nyes print", "hello\n1\n4.0\nyes\n");
         }
 
+        private void TestLambdas()
+        {
+            Gives("var f: (int -> int) = @x => x + 1\n5 f", "6");
+            Gives("var f = @x: int => x + 1\n5 f", "6");
+            Gives("var f = @a: int; @b: string => \"{a}{b}\"\n5 f \"x\"", "\"5x\"");
+            Gives("var f = () => 7\n() f", "7");
+            Gives("var f: (() -> int) = () => 7\n() f", "7");
+            Gives("var f = @x: int => {\n x > 3 ? return 0\n x\n}\n5 f + 2 f", "2");
+            Gives("var f = @x: int => x > 3 ? \"a\" else \"b\"\n5 f ++ 2 f", "\"ab\"");
+            Gives("var f = @x: int => (x | 0 -> \"zero\" | _ -> \"other\")\n0 f ++ 2 f", "\"zeroother\"");
+            Prints("var f: (int -> void) = @x => x print\n5 f", "5\n");
+            Gives("var f = @x: int => x > 3\n5 !f", "no");
+            Gives("func n: int 'f' g: (int -> int) => n g + 1\n5 f @x => x * 2", "11");
+            Gives("func n: int 'f' g: (int; int -> int); m: int => n g m\n5 f @a; @b => a - b; 3", "2");
+            Gives("func n: int 'adder' -> (int -> int) => @x => x + n\nvar f = 10 adder\nvar g = 20 adder\n1 f + 1 g", "32");
+            Gives("var f = @x: int => @y: int => x * y\nvar g = 3 f\n4 g", "12");
+            Gives("func n: int 'f' g: (int -> int?) => n g \\ fill 0\n5 f @x => x > 3 ? #none else x", "0");
+            Gives("func n: int 'f' -> int! => n < 0 ? #err \"no\" else n\nvar g: (int -> int!) = @x => (x f \\ require) + 1\n\"{1 g} {(-1) g}\"", "\"#ok 2 #err \"\"no\"\"\"");
+            Gives("type t = #a f: (int -> int)\n#a (@x => x + 1) | #a @f -> 2 f", "3");
+            Gives("var l: [(int -> int)] = [@x => x + 1, 'double']\nfunc x: int 'double' -> int => x * 2\nvar s = 0\nl loop @f { s += 5 f }\ns", "16");
+            // a lambda stops before a pipe or a case
+            Gives("[1, 2] map @x => x + 1 \\ count", "2");
+            Gives("[1, 2] map @x => x + 1 | [2, 3] -> \"yes\" | _ -> \"no\"", "\"yes\"");
+            Gives("[1] map @x => x > 0 ? 5 else 6 \\ print\n1", "1");
+            Gives("[1] map @x => ([x, x] \\ count)", "[2]");
+            Gives("[[1, 2], [3]] map @l => { l \\ map @x => x * 2 \\ count }", "[2, 1]");
+            // existing functions
+            Gives("func x: int 'double' => x * 2\nvar f = 'double'\n5 f", "10");
+            Gives("var f: (int; int -> int) = '-'\n5 f 3", "2");
+            Gives("var f: (int -> int) = '-'\n5 f", "-5");
+            Gives("func n: int 'f' g: (int -> string) => n g\n5 f 'string'", "\"5\"");
+            Gives("func n: int 'fact' -> int => n = 0 ? 1 else n * (n - 1) fact\n[3, 5] map 'fact'", "[6, 120]");
+            Gives("func n: int 'sum' a: int -> int => n = 0 ? a else (n - 1) sum (a + n)\nvar f = 'sum'\n10000 f 0", "50005000");
+            IsFormatted("var f: (int; int -> int)? = #none\nvar g = @a: int; @b: int => a + b\n[1] map (@x => x + 1)\n[1] reduce 0; '+'\nvar h: (() -> [int]) = () => []");
+            IsFormatted("var f = @x: int => {\n  x\n}\nvar g = @x: int => (x > 1 ? 2 else 3)");
+        }
+
+        /// <summary>
+        /// A function used as a value keeps the variables as they were
+        /// </summary>
+        private void TestCapturedVariables()
+        {
+            Gives("var limit = 4\nvar f = @x: int => x > limit\nlimit := 100\n5 f", "yes");
+            Gives("var l = [1]\nvar f = () => l\nl[0] := 2\nl ++= [3]\n\"{() f} {l}\"", "\"[1] [2, 3]\"");
+            Gives("var l: [(() -> int)]\n1..=3 loop @i { l ++= [() => i * i] }\nvar s = \"\"\nl loop @f { s ++= \"{() f} \" }\ns", "\"1 4 9 \"");
+            Gives("var l: [(() -> int)]\nvar i = 0\ni < 3 loop {\n i += 1\n l ++= [() => i]\n}\nvar s = \"\"\nl loop @f { s ++= \"{() f}\" }\ns", "\"123\"");
+            // through other functions, defined at different levels
+            Gives("var a = 1\nfunc () 'g' => a\nvar f = () => () g\nvar h = 'g'\na := 2\n\"{() f}{() h}{() g}\"", "\"112\"");
+            Gives("var a = 1\nfunc n: int 'f' -> (int -> int) {\n var b = n * 10\n func x: int 'g' => x + a + b\n b += 1\n 'g'\n}\nvar h = 5 f\na := 100\n1000 h", "1052");
+            Gives("func n: int 'f' -> (int -> int) {\n func x: int 'g' -> int {\n  func y: int 'k' => y + n + x\n  1 k\n }\n @x => x g * 2\n}\nvar h = 5 f\nfunc m: int 'deep' h: (int -> int) -> int => m = 0 ? 10 h else (m - 1) deep h\n3 deep h", "32");
+            Gives("var a = 1\nvar f = @x: int => {\n var s = 0\n func y: int 'add' { s += y * a }\n x add\n x add\n s\n}\na := 50\n5 f", "10");
+            Gives("func n: int 'odd' -> bool => n = 0 ? no else (n - 1) even\nfunc n: int 'even' -> bool => n = 0 ? yes else (n - 1) odd\n[1, 2] map 'even'", "[no, yes]");
+            Gives("var f = @x: int => x\nvar g = @x: int => x f + 1\nf := @x => 0\n5 g", "6");
+            // recursion through values
+            Gives("func n: int 'f' g: (int -> int) -> int => n = 0 ? 0 g else (n - 1) f @x => x g + 1\n1000 f @x => x", "1000");
+        }
+
+        private void TestListOperations()
+        {
+            Gives("[1, 2, 3] map @x => x * 2", "[2, 4, 6]");
+            Gives("[1, 2] map @x => \"{x}\"", "[\"1\", \"2\"]");
+            Gives("1..=3 \\ map @x => [x]", "[[1], [2], [3]]");
+            Gives("[1, 2, 3] where @x => x != 2", "[1, 3]");
+            Gives("0..<10 \\ where @x => x % 3 = 0", "[0, 3, 6, 9]");
+            Gives("[1, 2, 3] reduce 0; '+'", "6");
+            Gives("[1, 2, 3] reduce \"\"; @s; @x => \"{s}{x}\"", "\"123\"");
+            Gives("var a: [int]\na reduce 5; '+'", "5");
+            Gives("[3, 1, 2] sort '<'", "[1, 2, 3]");
+            Gives("[3, 1, 2] sort '>'", "[3, 2, 1]");
+            Gives("[\"b\", \"a\", \"\"] sort '<'", "[\"\", \"a\", \"b\"]");
+            Gives("var a: [int]\na sort '<' \\ map @x => x", "[]");
+            Gives("[1] sort '<'", "[1]");
+            Gives("[31, 12, 21, 11, 32] sort @a; @b => a % 10 < b % 10", "[31, 21, 11, 12, 32]"); // equal ones keep their order
+            Gives("var a = [3, 1]\nvar b = a sort '<'\nb[0] := 9\n\"{a} {b}\"", "\"[3, 1] [9, 3]\"");
+            Gives("var a = [[1], [2]]\nvar b = a where @x => yes\nb[0][0] := 9\nvar c = a map @x => x\nc[1][0] := 8\n\"{a} {b} {c}\"", "\"[[1], [2]] [[9], [2]] [[1], [8]]\"");
+            Gives("0..<2000 \\ map @x => (x * 7919) % 2003 \\ sort '<' \\ reduce (-1); @a; @x => x > a ? x else 99999", "2002");
+            Gives("[[2, 1], [4, 3]] map @l => { l sort '<' }", "[[1, 2], [3, 4]]");
+            Gives("[1, 2] map @x => { [10, 20] map @y => x * y }", "[[10, 20], [20, 40]]");
+            // other functions with these names
+            Gives("func n: int 'map' m: int => n + m\n5 map 6", "11");
+            Gives("func l: [int] 'sort' => l count\n[5, 6] sort", "2");
+            // without copying the list each time
+            Gives("var a: [int]\n0..<5000 loop @i { a ++= [0..<2 \\ reduce i; '+'] }\na count", "5000");
+            Gives("var a: [int]\n0..<5000 loop @i {\n a ++= [i]\n var f = () => i\n a[i] := () f\n}\na count", "5000");
+        }
+
+        private void TestLambdaErrors()
+        {
+            Fails("var f = @x => x", "line 1, column 9: The type of '@x' is not known here, write it: '@x: type'.");
+            Fails("var f: (int -> int)", "line 1, column 1: The variable 'f' needs an initial value, as there is no default value for (int -> int).");
+            Fails("var f: (int -> int) = @x => \"a\"", "line 1, column 29: The lambda returns int but the value is of type string.");
+            Fails("var f: (int -> int) = @x: string => 5", null);
+            Fails("var f: (int -> int) = @x; @y => 5", null);
+            Fails("var f: (void -> int) = () => 5", null);
+            Fails("var f = @x: int => x\n\"a\" f", "line 2, column 1: The parameter 1 of 'f' is of type int but the value is of type string.");
+            Fails("var f = @x: int => x\n1 f 2", "line 2, column 3: The function 'f' is of type (int -> int) but the number of parameters here is 2.");
+            Fails("var f = @x: int => x\nf = f", null);
+            Fails("var f = @x: int => x\n[f] = [@x => x]", "Functions cannot be compared.");
+            Fails("@x: int; @x: int => x", null);
+            Fails("[1] loop @x => x print", "line 1, column 10: A loop is written without '=>': 'a loop @x ...'.");
+            Fails("[1] map @x => { break }", null);
+            // variables outside of the function
+            Fails("var t = 0\n[1] map @x => { t += x\n x }", "line 2, column 17: A lambda cannot modify 't', which is defined outside of it.");
+            Fails("var t = [0]\nvar f = @x: int => { t[0] := x }", "line 2, column 27: A lambda cannot modify 't', which is defined outside of it.");
+            Fails("var t = 0\nfunc x: int 'add' { t += x }\n1 add\nvar f = 'add'", "line 4, column 9: The function 'add' cannot be used as a value, because it modifies 't', which is defined outside of it.");
+            Fails("var t = 0\nfunc x: int 'add' { t += x }\nvar f = @x: int => { x add }", "line 3, column 9: A lambda cannot call 'add', because it modifies 't', which is defined outside of it.");
+            Fails("var t = 0\nvar f = @x: int => { func () 'g' { t := x }\n () g }", null);
+            // existing functions
+            Fails("var f = 'foo'", "line 1, column 9: There is no function 'foo'.");
+            Fails("var f = '+'", "line 1, column 9: There are several functions '+': store it in a variable with a type to choose.");
+            Fails("var f: (int -> bool) = 'string'", "line 1, column 24: There is no function 'string' of type (int -> bool).");
+            // operations on lists
+            Fails("5 map @x => x", "line 1, column 3: 'map' applies to a list or a range but the value is of type int.");
+            Fails("[1] sort", "line 1, column 5: There is no function 'sort' for ([int]). Write for example: a sort '<'.");
+            Fails("[1] where @x => x + 1", "line 1, column 19: The lambda returns bool but the value is of type int.");
+            Fails("[1] map 5", "line 1, column 9: 'map' needs a function of type (int -> ...) but the value is of type int.");
+            Fails("[1] map @a; @b => a", "line 1, column 9: 'map' needs a function of type (int -> ...).");
+            Fails("[1] map 'print'", "line 1, column 5: There is no value to put in the list, use 'loop' instead of 'map'.");
+            Fails("[\"a\"] sort '+'", "line 1, column 12: There is no function '+' of type (string; string -> bool).");
+            Fails("[1, 0] map @x => 10 / x", "Division by zero.");
+        }
+
         private void TestLists()
         {
             Gives("[1, 2, 3]", "[1, 2, 3]");
@@ -180,6 +306,9 @@ namespace Append.Test
         {
             Prints("[1, 2] loop @x { x print }", "1\n2\n");
             Prints("[1, 2] loop @x x print", "1\n2\n");
+            Prints("[1, 2]\n\\ where @x => x > 1\n\\ loop @x { x print }", "2\n");
+            Prints("1..=2 \\ loop @x { [x] map @y => y * 2 \\ loop @y { y print } }", "2\n4\n");
+            Prints("var i = 0\ni < 1 \\ loop i += 1\n5 print", "5\n");
             Prints("1..=3 loop @i { i print }", "1\n2\n3\n");
             Prints("0..<3 loop { \"a\" print }", "a\na\na\n");
             Prints("3..=1 loop @i { i print }", "");
@@ -608,7 +737,7 @@ namespace Append.Test
             Fails("[1)", null);
             Fails("1 := 2", null);
             Fails("a", "line 1, column 1: There is no variable 'a' here.");
-            Fails("func 'f' => 1\nf", "line 2, column 1: There is no variable 'f' here. To call the function, write '() f' or 'value f'.");
+            Fails("func 'f' => 1\nf", "line 2, column 1: There is no variable 'f' here. To call the function, write '() f' or 'value f'. To use it as a value, write it between quotes.");
             Fails("var a: foo = 1", "line 1, column 1: Unknown type 'foo'.");
             Fails("var a: int = 1.5", "line 1, column 14: The variable 'a' is of type int but the value is of type float.");
             Fails("var a = 1\na := no", "line 2, column 6: The variable 'a' is of type int but the value is of type bool.");
