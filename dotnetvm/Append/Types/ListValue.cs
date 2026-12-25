@@ -73,7 +73,7 @@
     {
         public TypeId ElementType => Parameters[0];
 
-        public static string NameFor(string elementTypeName) => $"[{elementTypeName}]";
+        public static string NameFor(string elementTypeName) => $"[{TypeName.RemoveBrackets(elementTypeName, keepParameters: false)}]";
 
         public override Value MakeValueFromLiteral(TypeId typeId, string text)
             => throw new NotSupportedException();

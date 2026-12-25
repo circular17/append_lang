@@ -3,14 +3,14 @@
 namespace Append.Types
 {
     /// <summary>
-    /// Type of a function used as a value: "(type; type -> type)", "(() -> type)"
+    /// Type of a function used as a value: "(type; type => type)", "(() => type)"
     /// </summary>
     public class FunctionTypeDef(string name, TypeId[] parameters, TypeId returnType) : TypeDef(name, parameters)
     {
         public TypeId ReturnType { get; } = returnType;
 
         public static string NameFor(IReadOnlyCollection<string> parameterNames, string returnTypeName)
-            => $"({(parameterNames.Count == 0 ? VoidTypeDef.VoidLitteral : string.Join("; ", parameterNames))} -> {returnTypeName})";
+            => $"({(parameterNames.Count == 0 ? VoidTypeDef.VoidLitteral : string.Join("; ", parameterNames))} => {returnTypeName})";
 
         public override Value MakeValueFromLiteral(TypeId typeId, string text)
             => throw new NotSupportedException();

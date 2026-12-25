@@ -116,24 +116,24 @@ namespace Append.Test
 
         private void TestLambdas()
         {
-            Gives("var f: (int -> int) = @x => x + 1\n5 f", "6");
+            Gives("var f: (int => int) = @x => x + 1\n5 f", "6");
             Gives("var f = @x: int => x + 1\n5 f", "6");
             Gives("var f = @a: int; @b: string => \"{a}{b}\"\n5 f \"x\"", "\"5x\"");
             Gives("var f = () => 7\n() f", "7");
-            Gives("var f: (() -> int) = () => 7\n() f", "7");
+            Gives("var f: (() => int) = () => 7\n() f", "7");
             Gives("var f = @x: int => {\n x > 3 ? return 0\n x\n}\n5 f + 2 f", "2");
             Gives("var f = @x: int => x > 3 ? \"a\" else \"b\"\n5 f ++ 2 f", "\"ab\"");
             Gives("var f = @x: int => (x | 0 -> \"zero\" | _ -> \"other\")\n0 f ++ 2 f", "\"zeroother\"");
-            Prints("var f: (int -> void) = @x => x print\n5 f", "5\n");
+            Prints("var f: (int => void) = @x => x print\n5 f", "5\n");
             Gives("var f = @x: int => x > 3\n5 !f", "no");
-            Gives("func n: int 'f' g: (int -> int) => n g + 1\n5 f @x => x * 2", "11");
-            Gives("func n: int 'f' g: (int; int -> int); m: int => n g m\n5 f @a; @b => a - b; 3", "2");
-            Gives("func n: int 'adder' -> (int -> int) => @x => x + n\nvar f = 10 adder\nvar g = 20 adder\n1 f + 1 g", "32");
+            Gives("func n: int 'f' g: (int => int) => n g + 1\n5 f @x => x * 2", "11");
+            Gives("func n: int 'f' g: (int; int => int); m: int => n g m\n5 f @a; @b => a - b; 3", "2");
+            Gives("func n: int 'adder' -> (int => int) => @x => x + n\nvar f = 10 adder\nvar g = 20 adder\n1 f + 1 g", "32");
             Gives("var f = @x: int => @y: int => x * y\nvar g = 3 f\n4 g", "12");
-            Gives("func n: int 'f' g: (int -> int?) => n g \\ fill 0\n5 f @x => x > 3 ? #none else x", "0");
-            Gives("func n: int 'f' -> int! => n < 0 ? #err \"no\" else n\nvar g: (int -> int!) = @x => (x f \\ require) + 1\n\"{1 g} {(-1) g}\"", "\"#ok 2 #err \"\"no\"\"\"");
-            Gives("type t = #a (int -> int)\n#a (@x => x + 1) | #a @f -> 2 f", "3");
-            Gives("var l: [(int -> int)] = [@x => x + 1, 'double']\nfunc x: int 'double' -> int => x * 2\nvar s = 0\nl loop @f { s += 5 f }\ns", "16");
+            Gives("func n: int 'f' g: (int => int?) => n g \\ fill 0\n5 f @x => x > 3 ? #none else x", "0");
+            Gives("func n: int 'f' -> int! => n < 0 ? #err \"no\" else n\nvar g: (int => int!) = @x => (x f \\ require) + 1\n\"{1 g} {(-1) g}\"", "\"#ok 2 #err \"\"no\"\"\"");
+            Gives("type t = #a (int => int)\n#a (@x => x + 1) | #a @f -> 2 f", "3");
+            Gives("var l: [(int => int)] = [@x => x + 1, 'double']\nfunc x: int 'double' -> int => x * 2\nvar s = 0\nl loop @f { s += 5 f }\ns", "16");
             // a lambda stops before a pipe or a case
             Gives("[1, 2] map @x => x + 1 \\ count", "2");
             Gives("[1, 2] map @x => x + 1 | [2, 3] -> \"yes\" | _ -> \"no\"", "\"yes\"");
@@ -142,12 +142,12 @@ namespace Append.Test
             Gives("[[1, 2], [3]] map @l => { l \\ map @x => x * 2 \\ count }", "[2, 1]");
             // existing functions
             Gives("func x: int 'double' => x * 2\nvar f = 'double'\n5 f", "10");
-            Gives("var f: (int; int -> int) = '-'\n5 f 3", "2");
-            Gives("var f: (int -> int) = '-'\n5 f", "-5");
-            Gives("func n: int 'f' g: (int -> string) => n g\n5 f 'string'", "\"5\"");
+            Gives("var f: (int; int => int) = '-'\n5 f 3", "2");
+            Gives("var f: (int => int) = '-'\n5 f", "-5");
+            Gives("func n: int 'f' g: (int => string) => n g\n5 f 'string'", "\"5\"");
             Gives("func n: int 'fact' -> int => n = 0 ? 1 else n * (n - 1) fact\n[3, 5] map 'fact'", "[6, 120]");
             Gives("func n: int 'sum' a: int -> int => n = 0 ? a else (n - 1) sum (a + n)\nvar f = 'sum'\n10000 f 0", "50005000");
-            IsFormatted("var f: (int; int -> int)? = #none\nvar g = @a: int; @b: int => a + b\n[1] map (@x => x + 1)\n[1] reduce 0; '+'\nvar h: (() -> [int]) = () => []");
+            IsFormatted("var f: (int; int => int)? = #none\nvar g = @a: int; @b: int => a + b\n[1] map (@x => x + 1)\n[1] reduce 0; '+'\nvar h: () => [int] = () => []");
             IsFormatted("var f = @x: int => {\n  x\n}\nvar g = @x: int => (x > 1 ? 2 else 3)");
         }
 
@@ -158,17 +158,17 @@ namespace Append.Test
         {
             Gives("var limit = 4\nvar f = @x: int => x > limit\nlimit := 100\n5 f", "yes");
             Gives("var l = [1]\nvar f = () => l\nl[0] := 2\nl ++= [3]\n\"{() f} {l}\"", "\"[1] [2, 3]\"");
-            Gives("var l: [(() -> int)]\n1..=3 loop @i { l ++= [() => i * i] }\nvar s = \"\"\nl loop @f { s ++= \"{() f} \" }\ns", "\"1 4 9 \"");
-            Gives("var l: [(() -> int)]\nvar i = 0\ni < 3 loop {\n i += 1\n l ++= [() => i]\n}\nvar s = \"\"\nl loop @f { s ++= \"{() f}\" }\ns", "\"123\"");
+            Gives("var l: [(() => int)]\n1..=3 loop @i { l ++= [() => i * i] }\nvar s = \"\"\nl loop @f { s ++= \"{() f} \" }\ns", "\"1 4 9 \"");
+            Gives("var l: [(() => int)]\nvar i = 0\ni < 3 loop {\n i += 1\n l ++= [() => i]\n}\nvar s = \"\"\nl loop @f { s ++= \"{() f}\" }\ns", "\"123\"");
             // through other functions, defined at different levels
             Gives("var a = 1\nfunc () 'g' => a\nvar f = () => () g\nvar h = 'g'\na := 2\n\"{() f}{() h}{() g}\"", "\"112\"");
-            Gives("var a = 1\nfunc n: int 'f' -> (int -> int) {\n var b = n * 10\n func x: int 'g' => x + a + b\n b += 1\n 'g'\n}\nvar h = 5 f\na := 100\n1000 h", "1052");
-            Gives("func n: int 'f' -> (int -> int) {\n func x: int 'g' -> int {\n  func y: int 'k' => y + n + x\n  1 k\n }\n @x => x g * 2\n}\nvar h = 5 f\nfunc m: int 'deep' h: (int -> int) -> int => m = 0 ? 10 h else (m - 1) deep h\n3 deep h", "32");
+            Gives("var a = 1\nfunc n: int 'f' -> (int => int) {\n var b = n * 10\n func x: int 'g' => x + a + b\n b += 1\n 'g'\n}\nvar h = 5 f\na := 100\n1000 h", "1052");
+            Gives("func n: int 'f' -> (int => int) {\n func x: int 'g' -> int {\n  func y: int 'k' => y + n + x\n  1 k\n }\n @x => x g * 2\n}\nvar h = 5 f\nfunc m: int 'deep' h: (int => int) -> int => m = 0 ? 10 h else (m - 1) deep h\n3 deep h", "32");
             Gives("var a = 1\nvar f = @x: int => {\n var s = 0\n func y: int 'add' { s += y * a }\n x add\n x add\n s\n}\na := 50\n5 f", "10");
             Gives("func n: int 'odd' -> bool => n = 0 ? no else (n - 1) even\nfunc n: int 'even' -> bool => n = 0 ? yes else (n - 1) odd\n[1, 2] map 'even'", "[no, yes]");
             Gives("var f = @x: int => x\nvar g = @x: int => x f + 1\nf := @x => 0\n5 g", "6");
             // recursion through values
-            Gives("func n: int 'f' g: (int -> int) -> int => n = 0 ? 0 g else (n - 1) f @x => x g + 1\n1000 f @x => x", "1000");
+            Gives("func n: int 'f' g: (int => int) -> int => n = 0 ? 0 g else (n - 1) f @x => x g + 1\n1000 f @x => x", "1000");
         }
 
         private void TestListOperations()
@@ -211,7 +211,7 @@ namespace Append.Test
             Prints("[1, 2] loop @x => (x * 2) print", "2\n4\n");
             Prints("[1, 2] loop @x: int => { x print }", "1\n2\n");
             Prints("var f = @x: int => x print\n[1, 2] loop f", "1\n2\n");
-            Prints("func n: int 'shower' -> (int -> void) {\n \"once\" print\n @x => (x + n) print\n}\n[1, 2] loop 10 shower", "once\n11\n12\n");
+            Prints("func n: int 'shower' -> (int => void) {\n \"once\" print\n @x => (x + n) print\n}\n[1, 2] loop 10 shower", "once\n11\n12\n");
             Prints("var a: [int]\na loop 'print'\n5 print", "5\n");
             Prints("[[1, 2], [3]] loop @l { l loop 'print' }", "1\n2\n3\n");
             Prints("func l: [int] 'show' { l loop 'print' }\n[[1], [2]] loop 'show'", "1\n2\n");
@@ -226,8 +226,8 @@ namespace Append.Test
 
             Fails("[1] loop 'foo'", "line 1, column 10: There is no function 'foo' for (int).");
             Fails("var s = 0\n[1] loop @x => { s += x }", "line 2, column 18: A lambda cannot modify 's', which is defined outside of it.");
-            Fails("[1] loop @a; @b => a", "line 1, column 10: 'loop' needs a function of type (int -> ...).");
-            Fails("[1] loop 5", "line 1, column 10: 'loop' needs a function of type (int -> ...) but the value is of type int. Instructions are written between braces.");
+            Fails("[1] loop @a; @b => a", "line 1, column 10: 'loop' needs a function of type (int => ...).");
+            Fails("[1] loop 5", "line 1, column 10: 'loop' needs a function of type (int => ...) but the value is of type int. Instructions are written between braces.");
             Fails("func x: int 'f' -> int! => x\n[1] loop 'f'", null);
             Fails("func x: int 'f' -> int! => x\n[1] loop @x => x f", null);
             Fails("var i = 0\ni < 3 loop 'print'", "line 2, column 1: There is no value to use, as the loop repeats while a condition is true. Instructions are written between braces.");
@@ -336,7 +336,7 @@ namespace Append.Test
             Warns("yes ? 5 else 1 print\n6", "6", "line 1, column 7: " + noEffect);
             Warns("[1] loop | 1 -> 5 | _ -> ()", "()", "line 1, column 17: " + noEffect);
             Warns("[1] loop 'string'", "()", "line 1, column 10: " + noEffect);
-            Warns("var f: (int -> void) = @x => x + 1\n5 f", "()", "line 1, column 32: " + noEffect);
+            Warns("var f: (int => void) = @x => x + 1\n5 f", "()", "line 1, column 32: " + noEffect);
             // the rest is not known to be useless
             Gives("var n = 0\nfunc x: int 'add' -> int {\n n += x\n n\n}\n5 add\n5 add + 1\n[5 add]\n[5] map @x => x\nn", "15");
             Gives("var f = @x: int => { x print\n x }\n5 f\n6", "6");
@@ -348,13 +348,13 @@ namespace Append.Test
         private void TestLambdaErrors()
         {
             Fails("var f = @x => x", "line 1, column 9: The type of '@x' is not known here, write it: '@x: type'.");
-            Fails("var f: (int -> int)", "line 1, column 1: The variable 'f' needs an initial value, as there is no default value for (int -> int).");
-            Fails("var f: (int -> int) = @x => \"a\"", "line 1, column 29: The lambda returns int but the value is of type string.");
-            Fails("var f: (int -> int) = @x: string => 5", null);
-            Fails("var f: (int -> int) = @x; @y => 5", null);
-            Fails("var f: (void -> int) = () => 5", null);
+            Fails("var f: (int => int)", "line 1, column 1: The variable 'f' needs an initial value, as there is no default value for (int => int).");
+            Fails("var f: (int => int) = @x => \"a\"", "line 1, column 29: The lambda returns int but the value is of type string.");
+            Fails("var f: (int => int) = @x: string => 5", null);
+            Fails("var f: (int => int) = @x; @y => 5", null);
+            Fails("var f: (void => int) = () => 5", null);
             Fails("var f = @x: int => x\n\"a\" f", "line 2, column 1: The parameter 1 of 'f' is of type int but the value is of type string.");
-            Fails("var f = @x: int => x\n1 f 2", "line 2, column 3: The function 'f' is of type (int -> int) but the number of parameters here is 2.");
+            Fails("var f = @x: int => x\n1 f 2", "line 2, column 3: The function 'f' is of type (int => int) but the number of parameters here is 2.");
             Fails("var f = @x: int => x\nf = f", null);
             Fails("var f = @x: int => x\n[f] = [@x => x]", "Functions cannot be compared.");
             Fails("@x: int; @x: int => x", null);
@@ -368,15 +368,15 @@ namespace Append.Test
             // existing functions
             Fails("var f = 'foo'", "line 1, column 9: There is no function 'foo'.");
             Fails("var f = '+'", "line 1, column 9: There are several functions '+': store it in a variable with a type to choose.");
-            Fails("var f: (int -> bool) = 'string'", "line 1, column 24: There is no function 'string' of type (int -> bool).");
+            Fails("var f: (int => bool) = 'string'", "line 1, column 24: There is no function 'string' of type (int => bool).");
             // operations on lists
             Fails("5 map @x => x", "line 1, column 3: 'map' applies to a list or a range but the value is of type int.");
             Fails("[1] sort", "line 1, column 5: There is no function 'sort' for ([int]). Write for example: a sort '<'.");
             Fails("[1] where @x => x + 1", "line 1, column 19: The lambda returns bool but the value is of type int.");
-            Fails("[1] map 5", "line 1, column 9: 'map' needs a function of type (int -> ...) but the value is of type int.");
-            Fails("[1] map @a; @b => a", "line 1, column 9: 'map' needs a function of type (int -> ...).");
+            Fails("[1] map 5", "line 1, column 9: 'map' needs a function of type (int => ...) but the value is of type int.");
+            Fails("[1] map @a; @b => a", "line 1, column 9: 'map' needs a function of type (int => ...).");
             Fails("[1] map 'print'", "line 1, column 5: There is no value to put in the list, use 'loop' instead of 'map'.");
-            Fails("[\"a\"] sort '+'", "line 1, column 12: There is no function '+' of type (string; string -> bool).");
+            Fails("[\"a\"] sort '+'", "line 1, column 12: There is no function '+' of type (string; string => bool).");
             Fails("[1, 0] map @x => 10 / x", "Division by zero.");
         }
 
@@ -659,7 +659,7 @@ namespace Append.Test
             Gives("func n: int 'divide' d: int => (n / d, n % d)\n17 divide 5", "(3, 2)");
             Gives("[1, 2] map @x => (x, x * x)", "[(1, 1), (2, 4)]");
             Gives("[(2, \"b\"), (1, \"a\")] sort @p; @q => p string < (q string)", "[(1, \"a\"), (2, \"b\")]");
-            Gives("var f: (int^2 -> int) = @p => (p | (@a, @b) -> a * b)\n(3, 4) f", "12");
+            Gives("var f: (int^2 => int) = @p => (p | (@a, @b) -> a * b)\n(3, 4) f", "12");
             Prints("[(1, \"a\"), (2, \"b\")] loop\n| (1, @s) -> s print\n| (@n, _) -> n print", "a\n2\n");
             // patterns
             const string axis = "func p: int^2 'f' -> string\n | (0, 0) -> \"origin\"\n | (0, _), (_, 0) -> \"axis\"\n | (< 0, @y) -> \"left {y}\"\n | _ -> \"other\"\n";
@@ -709,7 +709,7 @@ namespace Append.Test
             Gives(points + "func p: point2 'f' => 2\nfunc p: point3 'f' => 3\n\"{#point (1, 2) \\ f} {#point (1, 2, 3) \\ f}\"", "\"2 3\"");
             Gives(points + "var p = #point (1, 2)\nvar q: point2 = p\nvar r: #point (int, int) = q\nr", "#point (1, 2)");
             Gives("type pair = (int, int)\ntype ids = [id]\ntype id = int\nvar a: pair = (1, 2)\nvar b: ids = [5]\nvar c: id\n\"{a} {b} {c}\"", "\"(1, 2) [5] 0\"");
-            Gives("type test = (int -> bool)\nfunc n: int 'f' t: test => n t\n5 f @x => x > 3", "yes");
+            Gives("type test = (int => bool)\nfunc n: int 'f' t: test => n t\n5 f @x => x > 3", "yes");
             Gives("type a = #x b\ntype b = [a]\nvar v: a = #x [#x []]\nv", "#x [#x []]");
             Gives("type b = [a]\ntype a = #x b\nvar v: b = [#x []]\nv", "[#x []]");
             // a value can be given to any type that accepts its tag
@@ -777,11 +777,11 @@ namespace Append.Test
             Gives(types + "var l = [#point (1, 2)]\nvar s: [shape] = [#empty]\ns ++= l\ns ++ l", "[#empty, #point (1, 2), #point (1, 2)]");
             Gives(area + "func l: [shape] 'total' => l map 'area' \\ reduce 0; '+'\nvar c: [circle] = [#circle (#point (1, 2), 1), #circle (#point (1, 2), 2)]\nc total", "15");
             Gives(area + "var c = [#circle (#point (1, 2), 1)]\nc map 'area'", "[3]");
-            Gives(area + "var f: (circle -> int) = 'area'\nvar g: (shape -> int) = 'area'\nf := g\nvar c = #circle (#point (1, 2), 1)\n(c f) + (c g)", "6");
-            Gives(area + "var g: (shape -> int) = 'area'\n[#empty, #empty] map g", "[0, 0]");
+            Gives(area + "var f: (circle => int) = 'area'\nvar g: (shape => int) = 'area'\nf := g\nvar c = #circle (#point (1, 2), 1)\n(c f) + (c g)", "6");
+            Gives(area + "var g: (shape => int) = 'area'\n[#empty, #empty] map g", "[0, 0]");
             Prints(area + "[#empty] loop 'print'\nfunc s: shape 'show' => \"{s}\" print\n[#empty] loop 'show'\nvar h = @s: shape => s print\n[#empty] loop h", "#empty\n#empty\n#empty\n");
             Gives(types + "var t = (#empty, [#empty])\nvar u: (shape, [drawing]) = t\nu", "(#empty, [#empty])");
-            IsFormatted("type a = #x int\ntype b = a | #y | int?\nfunc p: (a | #z) 'f' q: [(#x int | #none)] -> int => 1\nvar l: b = #y");
+            IsFormatted("type a = #x int\ntype b = a | #y | int?\nfunc p: (a | #z) 'f' q: [#x int | #none] -> int => 1\nvar l: b = #y");
 
             Fails(types + "var d: drawing = #empty\nvar s: shape = d", "line 6, column 16: The variable 's' is of type shape but the value is of type drawing.");
             Fails("type a = #x int\ntype b = #x int^2\ntype c = a | b", "line 3, column 1: The tag #x is several times in 'c', with different contents.");
@@ -790,7 +790,7 @@ namespace Append.Test
             Fails("type a = a | #x", "line 1, column 1: The type 'a' cannot contain itself without a tag.");
             Fails("type a = foo | #x", "line 1, column 1: Unknown type 'foo'.");
             Fails(types + "var l: [shape] = []\nvar p: [point] = l", null);
-            Fails(area + "var g: (drawing -> int) = 'area'", null);
+            Fails(area + "var g: (drawing => int) = 'area'", null);
             Fails(types + "var s: shape = #empty\ns | #point _ -> 1 | #empty -> 2", "line 6, column 1: The value #circle _ is not handled.");
         }
 
@@ -826,9 +826,28 @@ namespace Append.Test
             Gives("func v: (int | int^2 | int^3) 'f' => v | @a: int -> a | (@a, @b) -> a + b | (@a, _, 0) -> a | _: int^3 -> 0\n[5 f, (1, 2) f, (7, 1, 0) f, (7, 1, 1) f]", "[5, 3, 7, 0]");
             Gives("var v: (int | string)? = #ok 5\nvar w = v \\ fill \"a\"\nv := #none\n\"{w} {v \\ fill \"a\"}\"", "\"5 a\"");
             Gives("var t: ((int | string), int) = (\"a\", 1)\nt := (2, 3)\nt | (@n: int, @m) -> n + m | _ -> 0", "5");
-            Gives("var v: (int | (int -> int)) = @x => x + 1\nv | @n: int -> n | @f: (int -> int) -> 5 f", "6");
-            Gives("var f: ((int | string) -> int) = @v => (v | @n: int -> n | _ -> 0)\n[1, 2] map f", "[1, 2]");
+            Gives("var v: (int | (int => int)) = @x => x + 1\nv | @n: int -> n | @f: (int => int) -> 5 f", "6");
+            Gives("var f: ((int | string) => int) = @v => (v | @n: int -> n | _ -> 0)\n[1, 2] map f", "[1, 2]");
             Gives("[1, 2] map @x: int => x + 1", "[2, 3]");
+            // brackets are only needed when nothing else tells where the type ends
+            Gives("let l: [int | string] = [1, \"a\"]\nlet m: [(int | string)] = l\nm", "[1, \"a\"]");
+            Gives("let l: [int => int] = [@x => x + 1, @x => x * 2]\nlet m: [(int => int)] = l\nm map @f => 5 f", "[6, 10]");
+            Gives("let l: [int; int => int] = ['+', '-']\nl map @f => 5 f 3", "[8, 2]");
+            Gives("let l: [() => int] = [() => 5]\nl map @f => () f", "[5]");
+            Gives("let t: (int | string, int => int) = (\"a\", @x => x + 1)\nt | (_, @f) -> 5 f", "6");
+            Gives("let t: (int; int => int, int) = ('+', 3)\nt | (@f, @n) -> 5 f n", "8");
+            Gives("var v: int | string = 5\nv := \"a\"\nv", "\"a\"");
+            Gives("var f: int | string => int = @v => (v | @n: int -> n | _ -> 0)\n(5 f) + (\"a\" f)", "5");
+            Gives("var f: int => int | string = @n => n > 3 ? 5 else 6\n5 f | @n: int -> n | _ -> 0", "5");
+            Gives("var f: int => int => int = @a => @b => a - b\nlet g = 5 f\n3 g", "2");
+            Gives("type test = int => bool\nlet l: [test] = [@n => n > 0, 'even']\nfunc n: int 'even' -> bool => n % 2 = 0\nl map @f => 5 f", "[yes, no]");
+            Gives("type op = int; int => int\ntype make = () => op\nlet m: make = () => '-'\nlet o = () m\n5 o 3", "2");
+            Gives("func f: (int => int) 'twice' n: int => n f \\ f\n(@x => x * 3) twice 2", "18");
+            Fails("let l: [int | string] = 5", "line 1, column 25: The variable 'l' is of type [int | string] but the value is of type int.");
+            Fails("let l: [int => int] = 5", "line 1, column 23: The variable 'l' is of type [int => int] but the value is of type int.");
+            Fails("var f: (int -> bool) = @n => n > 0", "line 1, column 13: The type of a function is written with '=>', for example '(int => bool)'.");
+            Fails("func n: int 'f' f: (int; int -> bool) => 1", "line 1, column 30: The type of a function is written with '=>', for example '(int => bool)'.");
+            Fails("let l: [int; int] = []", "line 1, column 17: Expecting => token.");
             // values of lists keep a precise type, so that they can be recognized
             const string lists = "type c = #c int\ntype s = c | #e\ntype v = int | [s]\nfunc x: v 'f' => x | _: int -> 1 | @l: [s] -> 2\n";
             Gives(lists + "let l: [c] = [#c 1]\nlet a: v = l\nlet m: [[s]] = [l]\nlet n: [[c]] = [l]\nlet o: [[s]] = n\n[a f, l f, m[0] f, o[0] f]", "[2, 2, 2, 2]");
@@ -842,7 +861,8 @@ namespace Append.Test
             Gives("(1, 2) | (@a: int, _: int) -> a", "1");
             Gives("(yes ? 5 else 6) | (@n: int) -> n", "5");
             Gives("type a = int\ntype b = int | a\nvar x: b = 5\nx + 1", "6");
-            IsFormatted("type a = int | [string] | #x\nvar v: (int | string) = 5\nv\n| @n: int -> n\n| _: string -> 0");
+            IsFormatted("type op = int => int\nlet l: [int => int] = [(@x => x + 1)]\nlet m: [int | string] = [1]\nlet t: (int | string, int) = (1, 2)\nvar f: int => int = @x => x\nvar g: (int; int => int) = '+'\nfunc f: (int => int) 'f' v: (int | string) => 1");
+            IsFormatted("type a = int | [string] | #x\nvar v: int | string = 5\nv\n| @n: int -> n\n| _: string -> 0");
 
             const string v5 = "var v: (int | string) = 5\n";
             Fails(v5 + "v + 1", "line 2, column 3: There is no function '+' for ((int | string), int). It exists for (int, int) or (float, float).");

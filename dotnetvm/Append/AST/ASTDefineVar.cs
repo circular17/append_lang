@@ -67,7 +67,7 @@ namespace Append.AST
 
         internal override string ToString(int surroundingPriority)
         {
-            return $"{(IsConstant ? "let" : "var")} {Name}" + (TypeName == "" ? "" : $": {TypeName}") +
+            return $"{(IsConstant ? "let" : "var")} {Name}" + (TypeName == "" ? "" : $": {Types.TypeName.RemoveBrackets(TypeName)}") +
                 (InitialValue == null ? "" : $" = {InitialValue}");
         }
     }

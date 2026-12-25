@@ -1,4 +1,4 @@
-# Append: syntax of the virtual machine
+﻿# Append: syntax of the virtual machine
 
 This describes what the virtual machine in `dotnetvm/` runs today. What is planned is listed at the end.
 
@@ -143,7 +143,7 @@ not a & b            // not (a & b)
 A lambda is a function without name. `@x` tells the name of the value it receives:
 
 ```
-var f: (int -> int) = @x => x + 1
+var f: int => int = @x => x + 1
 var g = @a: int; @b: int => a * b      // the types are needed if they cannot be deduced
 var h = () => 42
 
@@ -160,10 +160,12 @@ names sort '<'
 [1, 2, 3] reduce 0; '+'
 ```
 
-The type of a function is in brackets: `(int -> bool)`, `(int; int -> int)`, `(() -> int)`, `(string -> void)`.
+The type of a function is written like a lambda: `int => bool`, `int; int => int`, `() => int`, `string => void`.
+
+It is in brackets where nothing else tells where it ends, in particular for a parameter, as `=>` would start the body of the function:
 
 ```
-func l: [int] 'count_if' test: (int -> bool) -> int {
+func l: [int] 'count_if' test: (int => bool) -> int {
   var n = 0
   l loop @x { x test ? n += 1 }
   n
@@ -236,7 +238,7 @@ type tree = #empty | #node (tree, int, tree)
 
 A type is defined outside of functions and blocks, and is available in the whole program. It can contain itself, provided that it is after a tag or in a list.
 
-A choice is made of any types. When one of them is itself a choice, all its possibilities are included. A tag can only have one content, so `point2 | point3` is refused. The order does not matter: two choices with the same possibilities are the same type. Without giving it a name, a choice is written in brackets: `func p: (point2 | #empty) 'f'`.
+A choice is made of any types. When one of them is itself a choice, all its possibilities are included. A tag can only have one content, so `point2 | point3` is refused. The order does not matter: two choices with the same possibilities are the same type. Without giving it a name, a choice is written in brackets: `func p: (point2 | #empty) 'f'`. They are not needed where the end is clear: `var v: int | string = 5`, `[int | string]`, `(int | string, bool)`.
 
 A name does not create another type: `point2` and `#point int^2` are the same. A value can be given to any type that accepts all its possibilities: `#empty` can be a `shape` as well as a `tree`, and a `shape` can be a `drawing`. The other way round, a `drawing` is not a `shape`, as it can be something else. As lists and tuples are copied, a `[shape]` can be given where a `[drawing]` is needed. In the same way, a function for a `drawing` can be used as a function for a `shape`.
 

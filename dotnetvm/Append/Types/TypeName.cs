@@ -12,30 +12,65 @@
             => (name.StartsWith('#') ? $"({name})" : name) + suffix;
 
         /// <summary>
-        /// Splits the content of brackets: types separated by ",", ";" or "|", and what is after "->" if there is one
+        /// Splits the content of brackets: "type, type" then "type; type => type" then "type | type".
+        /// The result is what is after "=>" if there is one.
         /// </summary>
         public static (string[] Parts, char Separator, string? Result) Split(string name)
         {
-            List<string> parts = [];
-            var separator = '\0';
-            int depth = 0, start = 1;
-            for (int i = 1; i < name.Length - 1; i++)
+            var content = name[1..^1];
+            var parts = SplitContent(content, ',');
+            if (parts.Length > 1)
+                return ([.. parts.Select(AddBrackets)], ',', null);
+            parts = SplitContent(content, '=');
+            if (parts.Length > 1)
             {
-                if (name[i] is '(' or '[')
+                var parameters = parts[0] == VoidTypeDef.VoidLitteral ? [] : SplitContent(parts[0], ';');
+                return (parameters, ';', content[(content.IndexOf(parts[0]) + parts[0].Length)..].TrimStart()[2..].Trim());
+            }
+            parts = SplitContent(content, '|');
+            return (parts, parts.Length > 1 ? '|' : '\0', null);
+        }
+
+        /// <summary>
+        /// Adds brackets around a function type or a choice that is alone between other delimiters
+        /// </summary>
+        public static string AddBrackets(string name)
+            => SplitContent(name, '=').Length > 1 || SplitContent(name, '|').Length > 1 ? $"({name})" : name;
+
+        /// <summary>
+        /// Removes the brackets around a function type or a choice, as they are not needed between other delimiters.
+        /// </summary>
+        /// <param name="keepParameters">Keep them for a function with several parameters</param>
+        public static string RemoveBrackets(string name, bool keepParameters = true)
+        {
+            if (!name.StartsWith('(') || !name.EndsWith(')'))
+                return name;
+            var content = name[1..^1];
+            return SplitContent(content, ',').Length > 1 || AddBrackets(content) == content
+                || keepParameters && SplitContent(content, ';').Length > 1 ? name : content;
+        }
+
+        /// <summary>
+        /// Splits with a separator that is not inside brackets
+        /// </summary>
+        private static string[] SplitContent(string content, char separator)
+        {
+            List<string> parts = [];
+            int depth = 0, start = 0;
+            for (int i = 0; i < content.Length; i++)
+            {
+                if (content[i] is '(' or '[')
                     depth++;
-                else if (name[i] is ')' or ']')
+                else if (content[i] is ')' or ']')
                     depth--;
-                else if (depth == 0 && (name[i] is ';' or ',' or '|' or '-'))
+                else if (depth == 0 && content[i] == separator)
                 {
-                    parts.Add(name[start..i].Trim());
-                    if (name[i] == '-')
-                        return (parts is [VoidTypeDef.VoidLitteral] ? [] : [.. parts], ';', name[(i + 2)..^1].Trim());
-                    separator = name[i];
+                    parts.Add(content[start..i].Trim());
                     start = i + 1;
                 }
             }
-            parts.Add(name[start..^1].Trim());
-            return ([.. parts], separator, null);
+            parts.Add(content[start..].Trim());
+            return [.. parts];
         }
 
         /// <summary>
