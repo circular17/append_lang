@@ -26,8 +26,9 @@ circles map 'describe' \ loop 'print'
 #text "hello" \ describe \ print
 
 // A tag can be used without defining a type, and be written directly as a type
-func a: #point int^2 'plus' b: #point int^2
-  => (a, b) | (#point (@ax, @ay), #point (@bx, @by)) -> #point (ax + bx, ay + by)
+// The parameters can directly name the values they contain
+func #point (@ax: int, @ay: int) 'plus' #point (@bx: int, @by: int)
+  => #point (ax + bx, ay + by)
 
 #point (1, 2) \ plus #point (10, 20) \ print
 

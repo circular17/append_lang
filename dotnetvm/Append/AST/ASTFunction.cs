@@ -23,15 +23,23 @@ namespace Append.AST
         internal Func<ASTNode[], ASTNode>? Intrinsic { get; init; }
         public bool IsIntrinsic => Intrinsic != null;
 
+        /// <summary>
+        /// Body preceded by the definition of the captures, if there are patterns in the parameters
+        /// </summary>
+        internal ASTNode? Entry { get; set; }
+
         public ASTFunction(string name, 
             (string Name, string TypeName)[]? parameters = null,
             ASTNode? body = null, string returnTypeName = "")
+            : this(name, [.. (parameters ?? []).Select(p => new Parameter(p.Name, p.TypeName))], body, returnTypeName) { }
+
+        internal ASTFunction(string name, Parameter[] parameters, ASTNode? body = null, string returnTypeName = "")
         {
             Name = name;
             Body = body;
             ReturnTypeName = returnTypeName;
-            foreach (var param in parameters ?? [])
-                AddParameter(param.Name, param.TypeName);
+            foreach (var param in parameters)
+                AddParameter(param);
         }
 
         internal IEnumerable<Variable> Parameters => Variables.Take(ParameterCount);
@@ -54,7 +62,7 @@ namespace Append.AST
         {
             if (Body == null)
                 throw new Exceptions.AbstractFunctionException();
-            return (ASTSignal.Jump, Body);
+            return (ASTSignal.Jump, Entry ?? Body);
         }
 
         internal bool SameParameterTypes(IEnumerable<TypeId> parameterTypeIds)

@@ -38,6 +38,7 @@ namespace Append.Test
             TestChoices();
             TestTypesInChoices();
             TestRecords();
+            TestPatternsOutsideOfCases();
             TestMatch();
             TestTagErrors();
             TestLogic();
@@ -978,6 +979,53 @@ namespace Append.Test
             Fails("{. a = 1 } | {. a = _ } -> 1 | _ -> 2", "line 1, column 32: This case is never reached, previous ones already handle it.");
             Fails("type v = {. x: int, a: int } | {. x: int, b: int }\nfunc v: v 'f' => v | {. x = @x } -> x", "line 2, column 22: Several types have these fields: {. x: int, a: int } and {. x: int, b: int }. Mention the other fields, or write '@name: type'.");
             Warns("var p = {. x = 1 }\np.x = 2\np.x", "1", "line 2, column 5: This has no effect, as its value is not used. '=' compares, use ':=' to change a value.");
+        }
+
+        private void TestPatternsOutsideOfCases()
+        {
+            Gives("func #point (@ax: int, @ay: int) 'plus' #point (@bx: int, @by: int) => #point (ax + bx, ay + by)\n#point (1, 2) \\ plus #point (3, 4)", "#point (4, 6)");
+            Gives("func {. x = @ax: int, y = @ay: int } 'plus' {. x = @bx: int, y = @by: int } => {. x = ax + bx, y = ay + by }\n{. x = 1, y = 2 } plus {. y = 3, x = 9 }", "{. x = 10, y = 5 }");
+            Gives("type shape = #circle float | #empty\nfunc _: shape 'area' -> float\n | #circle @r -> r * r\n | _ -> 0.0\n#circle 2.0 \\ area", "4.0");
+            Gives("func (@a: int, @b: int) 'f' -> int\n | (0, _) -> 100 + b\n | _ -> a + b\n[(0, 2) f, (1, 2) f]", "[102, 3]");
+            Gives("func #circle @r: float 'area' => 3.0 * r * r\n#circle 2.0 \\ area", "12.0");
+            Gives("func n: int 'f' (@a: int, _: int); _: string => n + a\n1 f (2, 3); \"a\"", "3");
+            Gives("func (@a: (int | string), @b: (int => int)) 'f' => (a, 5 b)\n(\"a\", @x => x + 1) f", "(\"a\", 6)");
+            Gives("func (@n: int, @acc: int) 'g' -> int => n = 0 ? acc else (n - 1, acc + n) g\n(100000, 0) g", "5000050000");
+            Gives("func (@a: int, @b: int) 'f' {\n func x: int 'inner' => x + a * b\n let g = @y: int => y + b\n [5 inner, 1 g]\n}\n(2, 3) f", "[11, 4]");
+            Gives("func (@l: [int], _: int) 'f' {\n var m = l\n m[0] := 9\n (l, m)\n}\n([1, 2], 3) f", "([1, 2], [9, 2])");
+            Gives("[(1, 2), (3, 4)] map (@x, @y) => x * y", "[2, 12]");
+            Gives("[#p (1, 2), #p (3, 4)] map #p (@x, _) => x", "[1, 3]");
+            Gives("[#c 1, #c 2] map (#c @r) => r + 1", "[2, 3]");
+            Gives("[{. x = 1, y = 2 }] map {. x = @a } => a", "[1]");
+            Gives("[1, 2] map _ => 0", "[0, 0]");
+            Gives("[(1, 2), (3, 4)] reduce (0, 0); (@a, @b); (@c, @d) => (a + c, b + d)", "(4, 6)");
+            Gives("let f = (@x: int, @y: int) => x + y\nlet g = @n: int; (@x: int, _: int) => x + n\nlet h: (int^2 => int) = (@x, _) => x\n[(1, 2) f, 1 g (5, 6), (1, 2) h]", "[3, 6, 1]");
+            Gives("func f: (int => int) 'twice' g: (int => int) => 5 f \\ g\n[(@x => x + 1) twice @y => y * 2, (@x => x + 1) twice (@y => y * 2)]", "[12, 12]");
+            Gives("func n: int 'f' g: (int => int) => n g\nfunc n: int 'f' m: int; g: (int => int) => n g + m\n5 f (3); @x => x * 2", "13");
+            Gives("var s = 0\nvar l = [(1, 2), (3, 4), (5, 6)]\nl loop (@a, @b) {\n a = 1 ? next\n a = 5 ? break\n s += b\n}\ns", "4");
+            Gives("var s = 0\n[#c 1, #c 2] loop #c @r { s += r }\n[{. x = 1, y = 2 }] loop {. y = @a }\n{ s += a }\ns", "5");
+            Gives("func a: int 'divide' b: int => (a / b, a % b)\nlet (@quotient, @rest) = 17 divide 5\n\"{quotient}, {rest}\"", "\"3, 2\"");
+            Gives("let {. name = @n, size = (@w, _) } = {. name = \"A\", size = (3, 4) }\n(n, w)", "(\"A\", 3)");
+            Gives("let (@a: int?, @b: int) = (#ok 1, 2)\n(a \\ fill 5) + b", "3");
+            Gives("let (@a, @b) = (1, 2)\nfunc () 'g' => a + b\n[() g, [1] map (@x => x + a) \\ at 0 \\ fill 0]", "[3, 2]");
+            IsFormatted("func #point (@x: int, _: int) 'f' (@a: (int => int), @b: int); _: int | string\n  => 1\nlet (@x, @y) = (1, 2)\n[(1, 2)] map ((@a, @b) => a)\n[#c 1] map ((#c @r) => r)\n[1] map (_ => 0)\n[(1, 2)] loop (@a, @b) {\n  a print\n}\nlet f = @n: int; (@a: int, _: int) => a");
+            Fails("func #point int^2 'f' => 1", "line 1, column 13: Expecting a name and a type, as the parameters tell the types that a function accepts: '@name: type'.");
+            Fails("func #point (x: int, y: int) 'f' => 1", "line 1, column 14: The name of a value starts with '@' in a pattern: '@x: type'.");
+            Fails("func #point (@x, @y: int) 'f' => 1", "line 1, column 14: The type of '@x' is needed, as the parameters tell the types that a function accepts: '@x: type'.");
+            Fails("func (@x: int, 0) 'f' => 1", "line 1, column 16: Expecting a name and a type, as the parameters tell the types that a function accepts: '@name: type'.");
+            Fails("func @x: int 'f' => 1", "line 1, column 6: The name of a parameter is written without '@' when it is not inside a pattern: 'x: type'.");
+            Fails("func (@x: int) 'f' => 1", "line 1, column 6: Write a parameter without brackets: 'name: type'.");
+            Fails("func x: int 'f' (@x: int, _: int) => 1", "line 1, column 18: There are several captures named '@x'.");
+            Fails("func (@x: int, _: int) 'f' {\n x := 5\n}", "line 2, column 2: '@x' cannot be modified. Copy it to a variable if needed: 'var copy = x'.");
+            Fails("func _: void 'f' => 1", "line 1, column 1: A parameter cannot be void.");
+            Fails("type t = #a int | #b int\nlet l: [t] = [#a 1]\nl map (#a @x) => x", "line 3, column 7: All the values must be accepted here, but #b _ is not. Use cases to distinguish them.");
+            Fails("let (@x, 0) = (1, 2)", "line 1, column 5: All the values must be accepted here. Use cases to distinguish them.");
+            Fails("let (@x, @y) = 5", "line 1, column 5: The value is of type int but the pattern is a tuple of 2 values.");
+            Fails("let x = 1\nlet (@x, @y) = (1, 2)", "line 2, column 1: The variable 'x' is already defined in this block.");
+            Fails("var (@x, @y) = (1, 2)", "line 1, column 5: Use 'let' to name the values that a value contains.");
+            Fails("let f = (@x, @y) => x", "line 1, column 9: The type of '(@x, @y)' is not known here, write the type of each value: '@name: type'.");
+            Fails("yes loop (@a, @b) { }", "line 1, column 1: There is no value to use, as the loop repeats while a condition is true.");
+            Fails("5 = _", null);
         }
 
         private void TestMatch()

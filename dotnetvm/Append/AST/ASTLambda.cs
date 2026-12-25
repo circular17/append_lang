@@ -4,14 +4,14 @@ using Append.Types;
 namespace Append.AST
 {
     /// <summary>
-    /// Function without name: "@a; @b => body", "() => body". The type checker replaces it by an ASTMakeFunction.
+    /// Function without name: "@a; @b => body", "(@a, @b) => body", "() => body". The type checker replaces it by an ASTMakeFunction.
     /// </summary>
-    internal class ASTLambda((string Name, string TypeName)[] Parameters, ASTNode Body) : ASTNodeWithoutSubNodes
+    internal class ASTLambda(Parameter[] Parameters, ASTNode Body) : ASTNodeWithoutSubNodes
     {
         /// <summary>
         /// The type name is empty if it is to be deduced
         /// </summary>
-        public (string Name, string TypeName)[] Parameters { get; } = Parameters;
+        public Parameter[] Parameters { get; } = Parameters;
         public ASTNode Body { get; } = Body;
 
         internal override (ASTSignal, ASTNode?) Step(VMThread context, ref int step)
@@ -20,7 +20,7 @@ namespace Append.AST
         internal override string ToString(int surroundingPriority)
         {
             var parameters = Parameters.Length == 0 ? VoidTypeDef.VoidLitteral 
-                : string.Join("; ", Parameters.Select(p => $"@{p.Name}" + (p.TypeName == "" ? "" : $": {Types.TypeName.RemoveChoiceBrackets(p.TypeName)}")));
+                : string.Join("; ", Parameters.Select(p => p.ToLambdaString()));
             return Operations.Brackets($"{parameters} => {Body.ToString(Operations.Priorty(Operations.Piping))}",
                 Operations.Assignment.Split(' ')[0], surroundingPriority);
         }

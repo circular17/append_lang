@@ -26,8 +26,11 @@ let add_ten = 10 adder
 5 add_ten \ print
 
 // Sort by a value contained in a tag
-type person = #person (string, int)  // name and age
-func p: person 'age' -> int
-  | #person (_, @age) -> age
+func #person (_: string, @age: int) 'age' => age
 let people = [#person ("Ada", 36), #person ("Alan", 41), #person ("Grace", 25)]
 people sort @a; @b => a age < b age \ loop 'print'
+
+// A lambda or a loop can directly name the values as well
+let sizes = [(3, 4), (10, 2)]
+sizes map (@w, @h) => w * h \ print
+sizes loop (@w, @h) { "{w} x {h}" print }

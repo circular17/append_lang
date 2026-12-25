@@ -200,6 +200,10 @@ namespace Append
                     CheckDefinition(definition, scope, context);
                     break;
 
+                case ASTDefinePattern definition:
+                    CheckDefinition(definition, scope, context);
+                    break;
+
                 case ASTFunction function:
                     CheckFunction(function, scope);
                     break;
@@ -227,7 +231,7 @@ namespace Append
                     var sourceType = CheckSubNode(node, 0, scope, context, used: true, tail: false);
                     if (sourceType != TypeId.Bool)
                         return CheckEachLoop(astLoop, sourceType, scope, context);
-                    if (astLoop.Capture != null || astLoop.HasCases || astLoop.Function != null)
+                    if (astLoop.Capture != null || astLoop.Pattern != null || astLoop.HasCases || astLoop.Function != null)
                         throw new CompileException("There is no value to use, as the loop repeats while a condition is true."
                             + (astLoop.Function != null ? " Instructions are written between braces." : ""), 
                             node.Position);
@@ -336,6 +340,42 @@ namespace Append
             if (!scope.TryAddVariable(definition.Variable))
                 throw new CompileException(
                     $"The variable '{definition.Name}' is already defined in this block.", definition.Position);
+        }
+
+        /// <summary>
+        /// Translates "let pattern = value" into { subject := value; captures }
+        /// </summary>
+        private void CheckDefinition(ASTDefinePattern definition, Scope scope, Context context)
+        {
+            var typeName = definition.Pattern.FindTypeName();
+            var type = CheckSubNode(definition, 0, scope, context, used: true, tail: false,
+                typeName == null ? null : [FindType(typeName, definition)]);
+            if (type is TypeId.None or TypeId.Void)
+                throw new CompileException("There is no value here.", PositionOf(definition.GetSubNode(0), definition));
+            var subject = context.Container.AddLocalVariable("", "", type);
+            var captures = Destructure(definition.Pattern, subject, type, scope, new Scope("let", scope), context);
+            foreach (var captured in captures.Select(c => c.Variable!))
+                if (!scope.TryAddVariable(captured))
+                    throw new CompileException($"The variable '{captured.Name}' is already defined in this block.", definition.Position);
+            definition.Translation = new ASTBlock([new ASTWriteVar("", definition.GetSubNode(0)) { Variable = subject }, 
+                .. captures, new ASTConst(Value.Void)]) { Type = TypeId.Void };
+        }
+
+        /// <summary>
+        /// Finds the captures of a pattern outside of a case, which must then accept all the values
+        /// </summary>
+        private ASTWriteVar[] Destructure(Pattern pattern, Variable variable, TypeId type, Scope scope, Scope captureScope, 
+            Context context)
+        {
+            List<ASTNode> captures = [];
+            CheckPattern(pattern, variable, [], type, scope, captureScope, context, captures);
+            var coverage = new PatternCoverage(Types, type);
+            coverage.Add(pattern);
+            var unhandled = coverage.FindUnhandled();
+            if (unhandled != null)
+                throw new CompileException("All the values must be accepted here" 
+                    + (unhandled.Trim('(', ')', '_', ',', ' ') == "" ? "" : $", but {unhandled} is not") + ". Use cases to distinguish them.", pattern.Position);
+            return [.. captures.Cast<ASTWriteVar>()];
         }
 
         private ListTypeDef? FindList(TypeId type)
@@ -458,10 +498,12 @@ namespace Append
                 }
             }
 
+            var captures = loop.Pattern == null ? [] : Destructure(loop.Pattern, item, itemType, scope, loopScope, context);
             context.Loops.Push(new LoopContext());
             CheckSubNode(loop, 1, loopScope, context, used: false, tail: false);
             context.Loops.Pop();
-            return new ASTEachLoop(loop, item, source, index) { Function = function, Type = TypeId.Void, Position = loop.Position };
+            var entry = captures.Length == 0 ? null : new ASTBlock([.. captures, loop.GetSubNode(1)]);
+            return new ASTEachLoop(loop, item, source, index) { Function = function, Entry = entry, Type = TypeId.Void, Position = loop.Position };
         }
 
         /// <summary>
@@ -515,7 +557,8 @@ namespace Append
                 parameter.TypeId = FindType(parameter.TypeName, function);
                 if (parameter.TypeId == TypeId.Void)
                     throw new CompileException(
-                        $"The parameter '{parameter.Name}' cannot be void.", function.Position);
+                        parameter.Pattern != null ? "A parameter cannot be void." 
+                            : $"The parameter '{parameter.Name}' cannot be void.", function.Position);
             }
             if (function.ReturnTypeName != "")
                 function.ReturnType = FindType(function.ReturnTypeName, function);
@@ -533,12 +576,15 @@ namespace Append
         private void CheckFunction(ASTFunction function, Scope parentScope)
         {
             var scope = new Scope("func " + function.Name, parentScope);
+            // the first parameter without name can still have cases
             foreach (var parameter in function.Parameters)
-                if (!scope.TryAddVariable(parameter))
+                if (!scope.TryAddVariable(parameter) && parameter.Pattern == null)
                     throw new CompileException(
                         $"There are several parameters named '{parameter.Name}'.", function.Position);
 
             var context = new Context(function);
+            var captures = function.Parameters.Where(p => p.Pattern != null).ToArray()
+                .SelectMany(p => Destructure(p.Pattern!, p, p.TypeId, parentScope, scope, context)).ToArray();
             var type = CheckSubNode(function, 0, scope, context,
                 used: function.ReturnType != TypeId.Void, tail: true, ExpectedReturnType(function, context));
             // when the end of the body is not reached, there are only explicit returns
@@ -546,6 +592,8 @@ namespace Append
                 AddReturnedType(function, context, type, PositionOf(function.Body!, function));
             if (function.ReturnType == TypeId.None)
                 function.ReturnType = context.InferredType == TypeId.None ? TypeId.Void : context.InferredType;
+            if (captures.Length > 0)
+                function.Entry = new ASTBlock([.. captures, function.Body!]) { Type = function.Body!.Type };
         }
 
         private void CheckReturn(ASTNode node, Scope scope, Context context)
@@ -1279,11 +1327,13 @@ namespace Append
             };
             for (int i = 0; i < lambda.Parameters.Length; i++)
             {
-                var (name, typeName) = lambda.Parameters[i];
+                var (name, typeName, pattern) = lambda.Parameters[i];
                 function.Variables[i].TypeId = typeName != "" ? FindType(typeName, lambda) : parameters?[i]
-                    ?? throw new CompileException($"The type of '@{name}' is not known here, write it: '@{name}: type'.", lambda.Position);
+                    ?? throw new CompileException(pattern == null ? $"The type of '@{name}' is not known here, write it: '@{name}: type'."
+                        : $"The type of '{pattern}' is not known here, write the type of each value: '@name: type'.", lambda.Position);
                 if (function.Variables[i].TypeId == TypeId.Void)
-                    throw new CompileException($"The parameter '{name}' cannot be void.", lambda.Position);
+                    throw new CompileException(pattern != null ? "A parameter cannot be void." 
+                        : $"The parameter '{name}' cannot be void.", lambda.Position);
             }
             CheckFunction(function, scope);
             return MakeFunctionValue(lambda, function, context);

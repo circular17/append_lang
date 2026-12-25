@@ -351,6 +351,31 @@ func s: shape 'area' -> float
 - A case that can never be reached is an error, so `| _` comes last.
 - Each case is an instruction or a block `{ ... }`. Another match inside a case needs brackets or a block, otherwise the next `|` would be ambiguous.
 
+### Patterns without cases
+
+When a value always has the same form, a pattern can directly name what it contains. There is no `|`, as there is only one possibility.
+
+A parameter is either a name or a pattern. In a pattern, `@` is before each name and the type is after it. `_: type` is a value that is not used:
+
+```
+func #point (@ax: int, @ay: int) 'plus' #point (@bx: int, @by: int)
+  => #point (ax + bx, ay + by)
+
+func #person (_: string, @age: int) 'age' => age
+```
+
+In a lambda, a loop or after `let`, the types are already known:
+
+```
+points map (@x, @y) => x * y
+points loop (@x, @y) { "{x}, {y}" print }
+let (@quotient, @rest) = 17 divide 5
+```
+
+- All the values must be accepted, so there cannot be comparisons, nor one tag among several ones.
+- The fields of a record are all written in the header of a function: `func {. x = @x: int, y = _: int } 'x'`. Otherwise only the useful ones are: `let {. name = @n } = ada`.
+- As `#circle @r => r` is a tag containing a lambda, write `(#circle @r) => r` to have the pattern `#circle @r`.
+
 ## Missing values and errors
 
 Adding `?` or `!` to a type tells that there may be no value:
