@@ -42,6 +42,6 @@ namespace Append.AST
         public int Index { get; } = index;
 
         public override string ToString()
-            => $"{Name}: {TypeName}";
+            => $"{Name}: {Types.TypeName.RemoveChoiceBrackets(TypeName)}";
     }
 }

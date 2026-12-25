@@ -71,7 +71,7 @@ namespace Append.AST
             else
                 header = $"func {parameters[0]} '{Name}' {string.Join("; ", parameters.Skip(1))}";
             if (ReturnTypeName != "")
-                header += $" -> {ReturnTypeName}";
+                header += $" -> {Types.TypeName.RemoveChoiceBrackets(ReturnTypeName)}";
 
             var body = Body?.ToString() ?? VoidTypeDef.VoidLitteral;
             var written = Body is ASTImplicitOk ok ? ok.Returned : Body;

@@ -1,4 +1,4 @@
-// A lambda is a function without name: @x => ...
+﻿// A lambda is a function without name: @x => ...
 let names = ["Grace", "", "Ada", "Alan"]
 names
 \ where @n => n != ""
@@ -27,6 +27,7 @@ let add_ten = 10 adder
 
 // Sort by a value contained in a tag
 type person = #person (string, int)  // name and age
-func p: person 'age' -> int | #person (_, @age) -> age
+func p: person 'age' -> int
+  | #person (_, @age) -> age
 let people = [#person ("Ada", 36), #person ("Alan", 41), #person ("Grace", 25)]
 people sort @a; @b => a age < b age \ loop 'print'
