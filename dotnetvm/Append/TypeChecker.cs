@@ -104,7 +104,7 @@ namespace Append
         {
             if (node is not (ASTMatchedValue or ASTCurrentElement))
                 node.Type = TypeId.Void;
-            if (node is ASTList or ASTTuple or ASTLambda or ASTFunctionRef)
+            if (node is ASTList or ASTTuple or ASTRecord or ASTLambda or ASTFunctionRef)
                 expected = WithPossibilities(expected);
             switch (node)
             {
@@ -136,6 +136,16 @@ namespace Append
                     CheckTuple(tuple, scope, context, expected);
                     break;
 
+                case ASTRecord record:
+                    CheckRecord(record, scope, context, expected);
+                    break;
+
+                case ASTField field:
+                    var recordType = CheckSubNode(node, 0, scope, context, used: true, tail: false);
+                    (node.Type, field.FieldIndex) = FindField(recordType, field.FieldName, node.Position);
+                    Borrow(node.GetSubNode(0));
+                    break;
+
                 case ASTIndex:
                     var indexedType = CheckSubNode(node, 0, scope, context, used: true, tail: false);
                     node.Type = ElementTypeOf(indexedType, node.Position);
@@ -144,8 +154,8 @@ namespace Append
                         Borrow(node.GetSubNode(0));
                     break;
 
-                case ASTWriteIndex writeIndex:
-                    CheckWriteIndex(writeIndex, scope, context);
+                case ASTWriteElement writeElement:
+                    CheckWriteElement(writeElement, scope, context);
                     break;
 
                 case ASTTag tag:
@@ -316,7 +326,7 @@ namespace Append
             if (type is TypeId.None or TypeId.Void)
                 throw new CompileException($"The variable '{definition.Name}' has no value.", definition.Position);
             definition.IsList = FindList(type) != null;
-            if (definition.InitialValue == null && Types.GetTypeDef(type) is TagTypeDef or TupleTypeDef or FunctionTypeDef)
+            if (definition.InitialValue == null && Types.GetTypeDef(type) is TagTypeDef or TupleTypeDef or RecordTypeDef or FunctionTypeDef)
                 throw new CompileException($"The variable '{definition.Name}' needs an initial value, "
                     + $"as there is no default value for {NameOf(type)}.", definition.Position);
 
@@ -360,28 +370,46 @@ namespace Append
             list.Type = FindListType(elementType);
         }
 
-        private void CheckWriteIndex(ASTWriteIndex write, Scope scope, Context context)
+        /// <summary>
+        /// Finds a field of a record, which can be after a tag if it is the only possibility
+        /// </summary>
+        private (TypeId Type, int Index) FindField(TypeId type, string name, int position)
+        {
+            var tagType = FindTagType(type);
+            var recordType = tagType is { IsChoice: false } ? tagType.Tags[0].ContentType : type;
+            if (recordType == TypeId.None || Types.GetTypeDef(recordType) is not RecordTypeDef record)
+                throw new CompileException($"There is no field '{name}' as the value is of type {NameOf(type)}."
+                    + (tagType is { IsChoice: true } ? " Use cases to know what it contains." : ""), position);
+            var index = Array.IndexOf(record.FieldNames, name);
+            return index >= 0 ? (record.FieldTypes[index], index)
+                : throw new CompileException($"There is no field '{name}' in {NameOf(type)}.", position);
+        }
+
+        private void CheckWriteElement(ASTWriteElement write, Scope scope, Context context)
         {
             write.Variable = FindVariable(write.VarName, write, scope);
             write.ParentHops = context.Container.Depth - write.Variable.Container.Depth;
             var type = write.Variable.TypeId;
             ChangeVariable(write.Variable, context, write.Position);
-            write.IndexVariables = new Variable[write.IndexCount];
-            for (int i = 0; i < write.IndexCount; i++)
-            {
-                type = ElementTypeOf(type, write.Position);
-                CheckValue(write, i, scope, context, TypeId.Int, "index");
-                write.IndexVariables[i] = context.Container.AddLocalVariable("", "", TypeId.Int);
-            }
+            var indexCount = 0;
+            foreach (var access in write.Path)
+                if (access.FieldName != null)
+                    (type, access.FieldIndex) = FindField(type, access.FieldName, write.Position);
+                else
+                {
+                    type = ElementTypeOf(type, write.Position);
+                    CheckValue(write, indexCount++, scope, context, TypeId.Int, "index");
+                    access.IndexVariable = context.Container.AddLocalVariable("", "", TypeId.Int);
+                }
 
-            var target = $"element of '{write.VarName}'";
+            var target = write.Path[^1].FieldName is string fieldName ? $"field '{fieldName}'" : $"element of '{write.VarName}'";
             if (write.Assignment == ":=")
             {
-                CheckValue(write, write.IndexCount, scope, context, type, target);
+                CheckValue(write, indexCount, scope, context, type, target);
                 return;
             }
             var current = new ASTCurrentElement(write, type);
-            var newValue = write.GetSubNode(write.IndexCount);
+            var newValue = write.GetSubNode(indexCount);
             var operation = write.Assignment[..^1];
             ASTNode combined = operation == Operations.BitAnd ? new ASTLogical(current, newValue, IsAnd: true) 
                 : new ASTCall(operation, [current, newValue]);
@@ -442,8 +470,8 @@ namespace Append
         private static bool IsPure(ASTNode node)
             => node is ASTConst or ASTReadVar or ASTMatchedValue or ASTCurrentElement or ASTMakeFunction
                 || node is ASTCallValue or ASTListOperation // functions used as values do not modify variables
-                    or ASTUnaryIntrinsic or ASTBinaryIntrinsic or ASTLogical or ASTIndex 
-                    or ASTInterpolation or ASTList or ASTTuple or ASTTag or ASTConvert
+                    or ASTUnaryIntrinsic or ASTBinaryIntrinsic or ASTLogical or ASTIndex or ASTField
+                    or ASTInterpolation or ASTList or ASTTuple or ASTRecord or ASTTag or ASTConvert
                 && Enumerable.Range(0, node.SubNodeCount).All(i => IsPure(node.GetSubNode(i)));
 
         /// <summary>
@@ -451,8 +479,8 @@ namespace Append
         /// </summary>
         private static bool HasNoEffect(ASTNode node)
             => node is ASTConst or ASTReadVar or ASTMatchedValue or ASTCurrentElement or ASTMakeFunction
-                || node is ASTUnaryIntrinsic or ASTBinaryIntrinsic or ASTLogical or ASTIndex 
-                    or ASTInterpolation or ASTList or ASTTuple or ASTTag or ASTConvert
+                || node is ASTUnaryIntrinsic or ASTBinaryIntrinsic or ASTLogical or ASTIndex or ASTField
+                    or ASTInterpolation or ASTList or ASTTuple or ASTRecord or ASTTag or ASTConvert
                 && Enumerable.Range(0, node.SubNodeCount).All(i => HasNoEffect(node.GetSubNode(i)));
 
         private static string DescribeNoEffect(ASTNode node)
@@ -460,7 +488,7 @@ namespace Append
             {
                 ASTMakeFunction { IsLambda: true } => " A lambda does nothing until it is called.",
                 ASTMakeFunction make => $" To call the function, write '() {make.Function.Name}' or 'value {make.Function.Name}'.",
-                ASTBinaryIntrinsic { Operation.Name: "=" } comparison when comparison.GetSubNode(0) is ASTReadVar or ASTIndex 
+                ASTBinaryIntrinsic { Operation.Name: "=" } comparison when comparison.GetSubNode(0) is ASTReadVar or ASTIndex or ASTField
                     => $" '=' compares, use ':=' to change a value.",
                 _ => ""
             };
@@ -474,6 +502,8 @@ namespace Append
                 read.IsBorrowed = true;
             else if (node is ASTIndex index)
                 index.IsBorrowed = true;
+            else if (node is ASTField field)
+                field.IsBorrowed = true;
         }
 
         private void DeclareFunction(ASTFunction function, Scope scope, Context context)
@@ -811,6 +841,7 @@ namespace Append
                 (_, TagTypeDef b) => FindChosenType(from, b) != TypeId.None,
                 (ListTypeDef a, ListTypeDef b) => AreContentsAccepted([a.ElementType], [b.ElementType]),
                 (TupleTypeDef a, TupleTypeDef b) => AreContentsAccepted(a.ElementTypes, b.ElementTypes),
+                (RecordTypeDef a, RecordTypeDef b) => a.FieldNames == b.FieldNames && AreContentsAccepted(a.FieldTypes, b.FieldTypes),
                 (FunctionTypeDef a, FunctionTypeDef b) => AreContentsAccepted(b.Parameters, a.Parameters) && AreContentsAccepted([a.ReturnType], [b.ReturnType]),
                 _ => false
             };
@@ -907,12 +938,78 @@ namespace Append
         }
 
         /// <summary>
-        /// Explains the difference when both types have the same tag
+        /// Checks a record, each field having its own type
+        /// </summary>
+        private void CheckRecord(ASTRecord node, Scope scope, Context context, IReadOnlyCollection<TypeId>? expected)
+        {
+            RecordTypeDef[] records = [.. (expected ?? []).Distinct().Where(t => t != TypeId.None).Select(Types.GetTypeDef).OfType<RecordTypeDef>()];
+            var fields = new (string Name, TypeId Type)[node.SubNodeCount];
+            for (int i = 0; i < fields.Length; i++)
+            {
+                var name = node.FieldNames[i];
+                var type = CheckSubNode(node, i, scope, context, used: true, tail: false, [.. records.Where(r => r.FieldNames.Contains(name))
+                    .Select(r => r.FieldTypes[Array.IndexOf(r.FieldNames, name)]).Distinct()]);
+                if (type is TypeId.None or TypeId.Void)
+                    throw new CompileException($"There is no value to put in the field '{name}'.", PositionOf(node.GetSubNode(i), node));
+                fields[i] = (name, type);
+            }
+            node.Type = FindRecordType(fields);
+            node.OrderedNames = ((RecordTypeDef)Types.GetTypeDef(node.Type)).FieldNames;
+        }
+
+        /// <summary>
+        /// Order of the fields, for each set of names in alphabetical order
+        /// </summary>
+        private readonly Dictionary<string, string[]> _fieldOrders = [];
+
+        /// <summary>
+        /// Type "{. name: type, name: type .}", created the first time. The order does not matter.
+        /// </summary>
+        private TypeId FindRecordType((string Name, TypeId Type)[] fields)
+        {
+            var names = string.Join(' ', fields.Select(f => f.Name).Order(StringComparer.Ordinal));
+            if (!_fieldOrders.TryGetValue(names, out var order))
+                _fieldOrders.Add(names, order = [.. fields.Select(f => f.Name)]);
+            var types = order.Select(name => fields.First(f => f.Name == name).Type).ToArray();
+            var record = new RecordTypeDef(RecordTypeDef.NameFor(order.Zip(types.Select(NameOf))), order, types);
+            if (GlobalScope.TryFindType(record.Name, out var found))
+                return found.RefTypeId;
+            var id = Types.AddRefType(record);
+            GlobalScope.AddType(id, record);
+            NativeTypes.AddCommonFunctions(Types, GlobalScope, id);
+            return id;
+        }
+
+        /// <summary>
+        /// Explains the difference between two records
+        /// </summary>
+        private string DescribeFieldDifference(RecordTypeDef expected, RecordTypeDef actual)
+        {
+            var missing = expected.FieldNames.Except(actual.FieldNames).FirstOrDefault();
+            var added = actual.FieldNames.Except(expected.FieldNames).FirstOrDefault();
+            if (added != null)
+                return $" There is no field '{added}'" + (missing != null ? $", but '{missing}' is missing." : ".");
+            if (missing != null)
+                return $" The field '{missing}' is missing.";
+            for (int i = 0; i < expected.FieldTypes.Length; i++)
+                if (expected.FieldTypes[i] != actual.FieldTypes[i] && !IsConvertible(actual.FieldTypes[i], expected.FieldTypes[i]))
+                    return $" The field '{expected.FieldNames[i]}' is of type {NameOf(expected.FieldTypes[i])}.";
+            return "";
+        }
+
+        /// <summary>
+        /// Explains the difference when both types are records or have the same tag
         /// </summary>
         private string DescribeTagDifference(TypeId expected, TypeId actual)
         {
+            if (expected != TypeId.None && actual != TypeId.None 
+                && Types.GetTypeDef(expected) is RecordTypeDef expectedRecord && Types.GetTypeDef(actual) is RecordTypeDef actualRecord)
+                return DescribeFieldDifference(expectedRecord, actualRecord);
             if (FindTagType(actual) is not { Tags: [Tag tag], IsChoice: false } || FindTagType(expected)?.FindTag(tag.Name) is not Tag other)
                 return "";
+            if (tag.HasContent && other.HasContent && Types.GetTypeDef(tag.ContentType) is RecordTypeDef 
+                && Types.GetTypeDef(other.ContentType) is RecordTypeDef)
+                return DescribeTagDifference(other.ContentType, tag.ContentType);
             return $" It accepts #{tag.Name} " + (other.HasContent ? $"with a value of type {NameOf(other.ContentType)}." : "without value.");
         }
 
@@ -992,6 +1089,7 @@ namespace Append
                 {
                     TuplePattern tuple => choice.Others.FirstOrDefault(t => 
                         Types.GetTypeDef(t) is TupleTypeDef other && other.ElementTypes.Length == tuple.Items.Length),
+                    RecordPattern record => FindRecordWith(record, choice),
                     ComparisonPattern { OperatorName: not "!=", Value: ASTConst constant } 
                         when choice.Others.Contains(constant.Value.TypeId) => constant.Value.TypeId,
                     _ => TypeId.None
@@ -1052,6 +1150,22 @@ namespace Append
                     }
                     return condition;
 
+                case RecordPattern recordPattern:
+                    if (Types.GetTypeDef(type) is not RecordTypeDef recordType)
+                        throw new CompileException($"The value is of type {NameOf(type)} but the pattern is a record.", recordPattern.Position);
+                    ASTNode? fieldsCondition = null;
+                    foreach (var (name, fieldPattern) in recordPattern.Fields)
+                    {
+                        var index = Array.IndexOf(recordType.FieldNames, name);
+                        if (index < 0)
+                            throw new CompileException($"There is no field '{name}' in {NameOf(type)}.", recordPattern.Position);
+                        var fieldCondition = CheckPattern(fieldPattern, variable, [.. path, index],
+                            recordType.FieldTypes[index], scope, caseScope, context, captures);
+                        if (fieldCondition != null)
+                            fieldsCondition = fieldsCondition == null ? fieldCondition : Combine(fieldsCondition, fieldCondition, isAnd: true);
+                    }
+                    return fieldsCondition;
+
                 case ComparisonPattern comparison:
                     var call = new ASTCall(comparison.OperatorName, 
                         [new ASTMatchedValue(variable, path, type), comparison.Value]) { Position = comparison.Position };
@@ -1073,6 +1187,22 @@ namespace Append
                     throw new CompileException($"There are several captures named '@{name}'.", pattern.Position);
                 captures.Add(new ASTWriteVar(name, new ASTMatchedValue(variable, path, capturedType)) { Variable = captured });
             }
+        }
+
+        /// <summary>
+        /// Finds the record of a choice having the fields of the pattern, or None
+        /// </summary>
+        private TypeId FindRecordWith(RecordPattern pattern, TagTypeDef choice)
+        {
+            var suitable = choice.Others.Where(t => Types.GetTypeDef(t) is RecordTypeDef record
+                && pattern.Fields.All(f => record.FieldNames.Contains(f.Name))).ToArray();
+            var exact = suitable.Where(t => ((RecordTypeDef)Types.GetTypeDef(t)).FieldNames.Length == pattern.Fields.Length).ToArray();
+            if (exact.Length == 1)
+                return exact[0];
+            if (suitable.Length > 1)
+                throw new CompileException($"Several types have these fields: {string.Join(" and ", suitable.Select(NameOf))}. "
+                    + "Mention the other fields, or write '@name: type'.", pattern.Position);
+            return suitable.FirstOrDefault();
         }
 
         private static ASTLogical Combine(ASTNode left, ASTNode right, bool isAnd)
@@ -1460,6 +1590,13 @@ namespace Append
                 if (valueType == TypeId.Void && !canFail)
                     throw new CompileException($"The type '{name}' does not exist, as there is no value.", node.Position);
                 return FindOutcomeType(valueType, canFail);
+            }
+            else if (name.StartsWith('{'))
+            {
+                var fields = TypeName.SplitFields(name).Select(f => (f.Name, Type: FindType(f.TypeName, node))).ToArray();
+                return fields.Any(f => f.Type == TypeId.Void)
+                    ? throw new CompileException($"The type '{name}' does not exist, as there is no value.", node.Position)
+                    : FindRecordType(fields);
             }
             else if (name.StartsWith('('))
             {

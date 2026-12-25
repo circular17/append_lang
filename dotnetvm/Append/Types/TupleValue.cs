@@ -3,7 +3,7 @@
     /// <summary>
     /// Values in a certain order. They cannot be changed separately.
     /// </summary>
-    public class TupleValue(Value[] items)
+    public class TupleValue(Value[] items) : ContainerValue
     {
         public Value[] Items { get; } = items;
     }

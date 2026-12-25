@@ -103,6 +103,24 @@ namespace Append.AST
     }
 
     /// <summary>
+    /// Record, only with the fields that matter: "{. name = pattern, name > value .}"
+    /// </summary>
+    public class RecordPattern((string Name, Pattern Pattern)[] fields) : Pattern
+    {
+        public (string Name, Pattern Pattern)[] Fields { get; } = fields;
+
+        /// <summary>
+        /// Pattern for a field, accepting everything if it is not mentioned
+        /// </summary>
+        internal Pattern FindField(string name)
+            => Fields.FirstOrDefault(f => f.Name == name).Pattern ?? new AnyPattern();
+
+        public override string ToString() 
+            => "{. " + string.Join(", ", Fields.Select(f => f.Name 
+                + (f.Pattern is ComparisonPattern { OperatorName: not "=" } ? " " : " = ") + f.Pattern)) + " .}";
+    }
+
+    /// <summary>
     /// Comparison with a value: "0", "&lt; 0"
     /// </summary>
     public class ComparisonPattern(string operatorName, ASTNode value) : Pattern

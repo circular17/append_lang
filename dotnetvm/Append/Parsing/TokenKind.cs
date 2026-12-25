@@ -24,6 +24,8 @@
         CloseSquareBracket, // ]
         OpenWideBracket,  // {|, [|
         CloseWideBracket, // |}, |]   
+        OpenRecord,       // {.
+        CloseRecord,      // .}
         Pipe,             // |
         DoubleArrow,      // =>
         Assignment,

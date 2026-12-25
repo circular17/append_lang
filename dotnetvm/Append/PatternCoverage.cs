@@ -4,7 +4,7 @@ using Append.Types;
 namespace Append
 {
     /// <summary>
-    /// Finds values that are not handled by patterns. Tags, tuples, booleans and the types of a choice can be enumerated, 
+    /// Finds values that are not handled by patterns. Tags, tuples, records, booleans and the types of a choice can be enumerated, 
     /// other types are only entirely handled by patterns accepting everything.
     /// </summary>
     internal class PatternCoverage(TypeManager Types, TypeId Type)
@@ -45,14 +45,15 @@ namespace Append
                     if (searchedNames != null && !searchedNames.Contains(name))
                         continue;
                     var unhandled = FindUnhandled(
-                        [.. rows.Select(r => Expand(r, name, fields.Length)).OfType<Pattern[]>()],
-                        Expand(searched, name, fields.Length)!,
+                        [.. rows.Select(r => Expand(r, name, fields.Length, types[0])).OfType<Pattern[]>()],
+                        Expand(searched, name, fields.Length, types[0])!,
                         [.. fields, .. types[1..]]);
                     if (unhandled != null)
                     {
                         var values = unhandled[..fields.Length];
                         var text = name.StartsWith(':') ? values[0] == "_" ? "_" + name : values[0]
                             : name == TupleName ? $"({string.Join(", ", values)})"
+                            : name == RecordName ? DescribeFields(types[0], values)
                             : string.Join(" ", [name, .. values.Select(v => v.StartsWith('#') && v.Contains(' ') ? $"({v})" : v)]);
                         return [text, .. unhandled[fields.Length..]];
                     }
@@ -65,6 +66,14 @@ namespace Append
         }
 
         private const string TupleName = "()";
+        private const string RecordName = "{.}";
+
+        private string DescribeFields(TypeId type, string[] values)
+        {
+            var names = ((RecordTypeDef)Types.GetTypeDef(type)).FieldNames;
+            var fields = names.Zip(values).Where(f => f.Second != "_").Select(f => $"{f.First} = {f.Second}").ToArray();
+            return fields.Length == 0 ? "_" : $"{{. {string.Join(", ", fields)} .}}";
+        }
 
         private (string Name, TypeId[] Fields)[] GetPossibilities(TypeId type)
         {
@@ -73,6 +82,8 @@ namespace Append
                     .. tagType.Others.Select(t => (NameOf(t), new[] { t }))];
             else if (Types.GetTypeDef(type) is TupleTypeDef tuple)
                 return [(TupleName, tuple.ElementTypes)];
+            else if (Types.GetTypeDef(type) is RecordTypeDef record)
+                return [(RecordName, record.FieldTypes)];
             else
                 return [.. BoolTypeDef.BoolLitterals.Select(b => (b, Array.Empty<TypeId>()))];
         }
@@ -94,6 +105,7 @@ namespace Append
                 TypePattern { IsAny: false } type => [.. type.Tags.Select(t => "#" + t.Name), .. type.Others.Select(NameOf)],
                 TagPattern tag => ["#" + tag.TagName],
                 TuplePattern => [TupleName],
+                RecordPattern => [RecordName],
                 ComparisonPattern { OperatorName: "=", Value: ASTConst { Value.TypeId: TypeId.Bool } constant }
                     => [constant.Value.ToString()],
                 _ => null
@@ -104,7 +116,7 @@ namespace Append
         /// Replaces the first pattern by the patterns of the values it contains, 
         /// or returns null if it does not accept this possibility
         /// </summary>
-        private Pattern[]? Expand(Pattern[] row, string name, int fieldCount)
+        private Pattern[]? Expand(Pattern[] row, string name, int fieldCount, TypeId type)
         {
             if (row[0].IsAny)
                 return [.. Enumerable.Repeat(new AnyPattern(), fieldCount), .. row[1..]];
@@ -118,6 +130,7 @@ namespace Append
             {
                 TagPattern { Content: Pattern content } => [content, .. row[1..]],
                 TuplePattern tuple => [.. tuple.Items, .. row[1..]],
+                RecordPattern record => [.. ((RecordTypeDef)Types.GetTypeDef(type)).FieldNames.Select(record.FindField), .. row[1..]],
                 _ => row[1..]
             };
         }

@@ -1,18 +1,24 @@
 ﻿namespace Append.Types
 {
     /// <summary>
-    /// Content of a list. A list behaves like a number: changing a variable never changes another one.
+    /// Content made of other values. It behaves like a number: changing a variable never changes another one.
     /// To avoid useless copies, the content is only copied when it is modified 
     /// while something else may refer to it.
     /// </summary>
-    public class ListValue(List<Value> items)
+    public abstract class ContainerValue
     {
-        public List<Value> Items { get; } = items;
-
         /// <summary>
         /// Whether there may be other references to this content, so that it must not be modified
         /// </summary>
         public bool IsShared { get; internal set; }
+    }
+
+    /// <summary>
+    /// Content of a list
+    /// </summary>
+    public class ListValue(List<Value> items) : ContainerValue
+    {
+        public List<Value> Items { get; } = items;
 
         public ListValue() : this([]) { }
 

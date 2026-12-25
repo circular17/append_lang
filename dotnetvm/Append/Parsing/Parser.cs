@@ -264,7 +264,7 @@ namespace Append.Parsing
         private string? ParseTagContentType()
         {
             if (IsToken(TokenKind.Identifier) && IsToken(TokenKind.Colon, _index + 1))
-                throw new ParsingException("What a tag contains has no name, write only the type: '#tag int' or '#tag (int, int)'.");
+                throw new ParsingException("What a tag contains has no name, write only the type: '#tag int', or a record: '#tag {. name: int .}'.");
             return TryTypeName(out var content) ? content : null;
         }
 
@@ -348,6 +348,15 @@ namespace Append.Parsing
                 ExpectToken(TokenKind.CloseBracket);
                 pattern = new TuplePattern([.. items]);
             }
+            else if (IsToken(TokenKind.OpenRecord))
+                pattern = new RecordPattern([.. ParseFields(() =>
+                {
+                    // "age > 18" is shorter than "age = > 18"
+                    var isComparison = IsToken(TokenKind.Operator) && _patternOperators.Contains(Tokens[_index].ToString());
+                    if (!isComparison && !TryToken(TokenKind.Operator, "="))
+                        throw new ParsingException("Expecting '=' and a pattern, or a comparison.");
+                    return TryPattern(out var field) ? field : throw new ParsingException("Pattern expected.");
+                })]);
             else if (IsToken(TokenKind.OpenBracket) && _index + 1 < Tokens.Count
                 && Tokens[_index + 1].Kind is TokenKind.Tag or TokenKind.Capture or TokenKind.AnyValue)
             {
@@ -372,6 +381,58 @@ namespace Append.Parsing
             return true;
         }
 
+        /// <summary>
+        /// Parses what is between "{." and ".}": fields separated by commas or ends of line
+        /// </summary>
+        /// <param name="parseField">Parses what follows the name of the field</param>
+        private List<(string Name, T Field)> ParseFields<T>(Func<T> parseField)
+        {
+            ExpectToken(TokenKind.OpenRecord);
+            List<(string Name, T Field)> fields = [];
+            do
+            {
+                SkipEOL();
+                if (IsToken(TokenKind.CloseRecord) && fields.Count > 0)
+                    break;
+                var position = CurrentPosition;
+                var name = ParseFieldName();
+                if (fields.Any(f => f.Name == name))
+                    throw new ParsingException($"There are several fields named '{name}'.", position);
+                fields.Add((name, parseField()));
+            } while (TryToken(TokenKind.Comma) || IsToken(TokenKind.EndOfLine));
+            ExpectToken(TokenKind.CloseRecord);
+            return fields;
+        }
+
+        /// <summary>
+        /// Name of a field, which can be a keyword as there is no ambiguity
+        /// </summary>
+        private string ParseFieldName()
+            => TryIdentifier(out var name) || TryToken(TokenKind.Keyword, out name) ? name
+                : throw new ParsingException("Expecting the name of a field.");
+
+        private ASTRecord ParseRecord()
+        {
+            var allowed = (_casesAllowed, _pipeAllowed, _isElse);
+            (_casesAllowed, _pipeAllowed, _isElse) = (true, true, false);
+            var fields = ParseFields(() =>
+            {
+                if (IsToken(TokenKind.Colon))
+                    throw new ParsingException("The value of a field is written after '=', for example '{. age = 36 .}'.");
+                ExpectOperator("=");
+                SkipEOL();
+                return TryExpression(out var value) ? value : throw new ExpressionExpectedException();
+            });
+            (_casesAllowed, _pipeAllowed, _isElse) = allowed;
+            return new ASTRecord([.. fields.Select(f => f.Name)], [.. fields.Select(f => f.Field)]);
+        }
+
+        private void ExpectOperator(string name)
+        {
+            if (!TryToken(TokenKind.Operator, name))
+                throw new ParsingException($"Expecting '{name}'.");
+        }
+
         private bool TryPatternType([NotNullWhen(true)] out string? typeName)
         {
             typeName = null;
@@ -388,9 +449,9 @@ namespace Append.Parsing
             var depth = 0;
             for (int i = _index; i < Tokens.Count; i++)
             {
-                if (Tokens[i].Kind is TokenKind.OpenBracket or TokenKind.OpenSquareBracket or TokenKind.OpenBrace)
+                if (Tokens[i].Kind is TokenKind.OpenBracket or TokenKind.OpenSquareBracket or TokenKind.OpenBrace or TokenKind.OpenRecord)
                     depth++;
-                else if (Tokens[i].Kind is TokenKind.CloseBracket or TokenKind.CloseSquareBracket or TokenKind.CloseBrace)
+                else if (Tokens[i].Kind is TokenKind.CloseBracket or TokenKind.CloseSquareBracket or TokenKind.CloseBrace or TokenKind.CloseRecord)
                 {
                     if (--depth == 0)
                         return false;
@@ -535,7 +596,7 @@ namespace Append.Parsing
 
         /// <summary>
         /// Name of a type, "[type]" for a list, "(type, type)" for a tuple, "(type => type)" for a function 
-        /// "(type | type)" for a choice or "#tag type". It can be followed by "^2" to have it twice in a tuple, 
+        /// "(type | type)" for a choice, "{. name: type .}" for a record or "#tag type". It can be followed by "^2" to have it twice in a tuple, 
         /// by "?" if the value is optional or "!" if it can be an error.
         /// </summary>
         private bool TryTypeName([NotNullWhen(true)] out string? typeName)
@@ -546,6 +607,9 @@ namespace Append.Parsing
                 ExpectToken(TokenKind.CloseSquareBracket);
                 typeName = Types.ListTypeDef.NameFor(elementTypeName);
             }
+            else if (IsToken(TokenKind.OpenRecord))
+                typeName = Types.RecordTypeDef.NameFor(ParseFields(() => TryToken(TokenKind.Colon) ? ParseDelimitedType() 
+                    : throw new ParsingException("The type of a field is written after ':', for example '{. age: int .}'.")));
             else if (TryToken(TokenKind.OpenBracket))
             {
                 typeName = ParseTypeInBrackets();
@@ -764,12 +828,12 @@ namespace Append.Parsing
             if (!IsToken(TokenKind.Assignment))
                 return true;
 
-            List<ASTNode> indexes = [];
+            List<ElementAccess> path = [];
             var target = expr;
-            while (target is ASTIndex indexed)
+            while (target is ASTIndex or ASTField)
             {
-                indexes.Insert(0, indexed.GetSubNode(1));
-                target = indexed.GetSubNode(0);
+                path.Insert(0, target is ASTField field ? new(field.FieldName, null) : new(null, target.GetSubNode(1)));
+                target = target.GetSubNode(0);
             }
             if (target is not ASTReadVar read)
                 throw new LeftSideCannotBeAssignedException();
@@ -782,9 +846,9 @@ namespace Append.Parsing
             SkipEOL();
             if (!TryInnerExpression(out var assignedValue))
                 throw new ExpressionExpectedException();
-            if (indexes.Count > 0)
+            if (path.Count > 0)
             {
-                expr = At(operatorPosition, new ASTWriteIndex(read.VarName, [.. indexes], assignment, assignedValue));
+                expr = At(operatorPosition, new ASTWriteElement(read.VarName, [.. path], assignment, assignedValue));
                 return true;
             }
             if (operation == Operations.BitAnd)
@@ -818,7 +882,7 @@ namespace Append.Parsing
             if (TryKeyword("else"))
             {
                 // "return" and ":=" have no value, so the pipe clearly applies to what follows them
-                if (yesBody is not (ASTReturn or ASTWriteVar or ASTWriteIndex)
+                if (yesBody is not (ASTReturn or ASTWriteVar or ASTWriteElement)
                     && FindPipe(start, beforeElse) is int pipe)
                 {
                     _index = pipe;
@@ -859,9 +923,9 @@ namespace Append.Parsing
             var depth = 0;
             for (int i = start; i < end; i++)
             {
-                if (Tokens[i].Kind is TokenKind.OpenBracket or TokenKind.OpenSquareBracket or TokenKind.OpenBrace)
+                if (Tokens[i].Kind is TokenKind.OpenBracket or TokenKind.OpenSquareBracket or TokenKind.OpenBrace or TokenKind.OpenRecord)
                     depth++;
-                else if (Tokens[i].Kind is TokenKind.CloseBracket or TokenKind.CloseSquareBracket or TokenKind.CloseBrace)
+                else if (Tokens[i].Kind is TokenKind.CloseBracket or TokenKind.CloseSquareBracket or TokenKind.CloseBrace or TokenKind.CloseRecord)
                     depth--;
                 else if (depth == 0 && IsPipe(i))
                     return i;
@@ -1187,15 +1251,20 @@ namespace Append.Parsing
         }
 
         /// <summary>
-        /// Value that can be followed by indexes: "a[i][j]"
+        /// Value that can be followed by indexes and fields: "a[i][j]", "a.name"
         /// </summary>
         private bool TryIndexed([NotNullWhen(true)] out ASTNode? expr)
         {
             if (!TryAtom(out expr))
                 return false;
-            while (IsToken(TokenKind.OpenSquareBracket))
+            while (IsToken(TokenKind.OpenSquareBracket) || IsToken(TokenKind.Dot))
             {
                 var position = CurrentPosition;
+                if (TryToken(TokenKind.Dot))
+                {
+                    expr = At(position, new ASTField(expr, ParseFieldName()));
+                    continue;
+                }
                 var indexes = ParseItems();
                 if (indexes.Length != 1)
                     throw new ParsingException("Expecting one index.", position);
@@ -1267,6 +1336,8 @@ namespace Append.Parsing
                 expr = new ASTReadVar(varName);
             else if (IsToken(TokenKind.OpenSquareBracket))
                 expr = new ASTList(ParseItems());
+            else if (IsToken(TokenKind.OpenRecord))
+                expr = ParseRecord();
             else if (TryToken(TokenKind.SingleQuote))
             {
                 if (!TryIdentifier(out var functionName) && !TryOperator(out functionName, 
