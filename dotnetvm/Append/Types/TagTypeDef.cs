@@ -42,7 +42,7 @@
         public static string NameFor(string tagName, string? contentTypeName)
             => "#" + tagName + (contentTypeName == null ? "" : " " + contentTypeName);
 
-        public static string NameForChoice(IEnumerable<string> typeNames) => $"({string.Join(" | ", typeNames)})";
+        public static string NameForChoice(IEnumerable<string> typeNames) => $"({string.Join(" | ", typeNames.Select(TypeName.RemoveFunctionBrackets))})";
 
         public override Value MakeValueFromLiteral(TypeId typeId, string text)
             => throw new NotSupportedException();

@@ -15,7 +15,7 @@
     {
         public TypeId[] ElementTypes => Parameters;
 
-        public static string NameFor(IEnumerable<string> elementTypeNames) => $"({string.Join(", ", elementTypeNames.Select(n => TypeName.RemoveBrackets(n)))})";
+        public static string NameFor(IEnumerable<string> elementTypeNames) => $"({string.Join(", ", elementTypeNames.Select(TypeName.RemoveBrackets))})";
 
         public override Value MakeValueFromLiteral(TypeId typeId, string text)
             => throw new NotSupportedException();

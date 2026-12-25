@@ -15,6 +15,6 @@
         }
 
         internal override string ToString(int surroundingPriority)
-            => $"type {Name} = " + (TypeNames.Length == 1 ? Types.TypeName.RemoveBrackets(TypeNames[0]) : string.Join(" | ", TypeNames));
+            => $"type {Name} = " + (TypeNames.Length == 1 ? Types.TypeName.RemoveBrackets(TypeNames[0]) : string.Join(" | ", TypeNames.Select(Types.TypeName.RemoveFunctionBrackets)));
     }
 }

@@ -243,23 +243,15 @@ namespace Append.Parsing
             if (!TryToken(TokenKind.Operator, "="))
                 throw new ParsingException("Expecting '=' and a type.");
             SkipEOL();
-            if (IsToken(TokenKind.Void))
-            {
-                type = At(position, new ASTTypeDef(typeName, [ParseFunctionType(null)]));
-                return true;
-            }
             TryToken(TokenKind.Pipe); // optional before the first possibility
 
             List<string> possibilities = [];
             do
             {
                 SkipEOL();
-                if (!TryTypeName(out var possibility))
-                    throw new MissingTypeException();
-                possibilities.Add(possibility);
+                possibilities.Add(ParsePossibleType());
             } while (TryNextCase());
-            if (IsInFunctionType())
-                possibilities = [ParseFunctionType(possibilities.Count == 1 ? possibilities[0] : Types.TagTypeDef.NameForChoice(possibilities))];
+            CheckTypeEnd();
             type = At(position, new ASTTypeDef(typeName, [.. possibilities]));
             return true;
         }
@@ -594,50 +586,69 @@ namespace Append.Parsing
 
         /// <summary>
         /// Type for which the end is clear, so that a function type or a choice does not need brackets:
-        /// "type; type => type" or "type | type"
+        /// "type => type" or "type | type"
         /// </summary>
         private string ParseDelimitedType()
         {
-            if (IsToken(TokenKind.Void))
-                return ParseFunctionType(null);
             var type = ParseChoiceType();
-            return IsInFunctionType() ? ParseFunctionType(type) : type;
+            CheckTypeEnd();
+            return type;
+        }
+
+        private void CheckTypeEnd()
+        {
+            if (IsToken(TokenKind.Semicolon))
+                throw new ParsingException("The types of several parameters are in brackets, for example '(int; int) => int'.", CurrentPosition);
         }
 
         private string ParseChoiceType()
         {
             List<string> types = [];
             do
-                types.Add(TryTypeName(out var name) ? name : throw new MissingTypeException());
+                types.Add(ParsePossibleType());
             while (TryToken(TokenKind.Pipe));
             return types.Count == 1 ? types[0] : Types.TagTypeDef.NameForChoice(types);
         }
 
         /// <summary>
-        /// Whether the type before is in fact the one of the first parameter of a function
+        /// Type or function type without brackets: "type => type", "(type; type) => type", "() => type"
         /// </summary>
-        private bool IsInFunctionType()
-            => IsToken(TokenKind.DoubleArrow) || IsToken(TokenKind.Semicolon) || IsToken(TokenKind.SingleArrow);
-
-        /// <summary>
-        /// End of the type of a function, after the type of the first parameter if there is one
-        /// </summary>
-        private string ParseFunctionType(string? firstParameter)
+        private string ParsePossibleType()
         {
             List<string> parameters = [];
-            if (firstParameter == null)
-                ExpectToken(TokenKind.Void);
-            else
+            if (!TryToken(TokenKind.Void) && !TryParameterTypes(out parameters))
             {
-                parameters.Add(firstParameter);
-                while (TryToken(TokenKind.Semicolon))
-                    parameters.Add(ParseChoiceType());
+                if (!TryTypeName(out var type))
+                    throw new MissingTypeException();
+                if (!IsToken(TokenKind.DoubleArrow) && !IsToken(TokenKind.SingleArrow))
+                    return type;
+                parameters = [type];
             }
             if (IsToken(TokenKind.SingleArrow))
-                throw new ParsingException("The type of a function is written with '=>', for example '(int => bool)'.", CurrentPosition);
+                throw new ParsingException("The type of a function is written with '=>', for example 'int => bool'.", CurrentPosition);
             ExpectToken(TokenKind.DoubleArrow);
-            var returned = ParseChoiceType();
-            return Types.FunctionTypeDef.NameFor(parameters, IsToken(TokenKind.DoubleArrow) ? ParseFunctionType(returned) : returned);
+            return Types.FunctionTypeDef.NameFor(parameters, ParsePossibleType());
+        }
+
+        /// <summary>
+        /// Types of several parameters: "(type; type)"
+        /// </summary>
+        private bool TryParameterTypes(out List<string> types)
+        {
+            types = [];
+            var start = _index;
+            if (!TryToken(TokenKind.OpenBracket))
+                return false;
+            do
+                types.Add(ParseChoiceType());
+            while (TryToken(TokenKind.Semicolon));
+            if (types.Count > 1)
+            {
+                ExpectToken(TokenKind.CloseBracket);
+                return true;
+            }
+            _index = start;
+            return false;
         }
 
         private static readonly string[] _typeSuffixes = 
