@@ -20,7 +20,7 @@ namespace Append.AST
         internal override string ToString(int surroundingPriority)
         {
             var parameters = Parameters.Length == 0 ? VoidTypeDef.VoidLitteral 
-                : string.Join("; ", Parameters.Select(p => $"@{p.Name}" + (p.TypeName == "" ? "" : $": {p.TypeName}")));
+                : string.Join("; ", Parameters.Select(p => $"@{p.Name}" + (p.TypeName == "" ? "" : $": {Types.TypeName.RemoveChoiceBrackets(p.TypeName)}")));
             return Operations.Brackets($"{parameters} => {Body.ToString(Operations.Priorty(Operations.Piping))}",
                 Operations.Assignment.Split(' ')[0], surroundingPriority);
         }

@@ -12,30 +12,66 @@
             => (name.StartsWith('#') ? $"({name})" : name) + suffix;
 
         /// <summary>
-        /// Splits the content of brackets: types separated by ",", ";" or "|", and what is after "->" if there is one
+        /// Splits the content of brackets: "type, type", "type | type" or "type; type => type".
+        /// The result is what is after "=>" if there is one.
         /// </summary>
         public static (string[] Parts, char Separator, string? Result) Split(string name)
         {
+            var content = name[1..^1];
+            var parts = SplitContent(content, ',');
+            if (parts.Length > 1)
+                return ([.. parts.Select(AddBrackets)], ',', null);
+            var parameters = SplitContent(content, '=')[0];
+            if (parameters != content.Trim())
+                return (parameters == VoidTypeDef.VoidLitteral ? [] : SplitContent(parameters, ';'), ';', 
+                    content[(content.IndexOf(parameters) + parameters.Length)..].TrimStart()[2..].Trim());
+            parts = SplitContent(content, '|');
+            return (parts, parts.Length > 1 ? '|' : '\0', null);
+        }
+
+        /// <summary>
+        /// Adds brackets around a function type or a choice that is alone between other delimiters
+        /// </summary>
+        public static string AddBrackets(string name)
+            => IsFunction(name) || IsChoice(name) ? $"({name})" : name;
+
+        /// <summary>
+        /// Removes the brackets around a function type or a choice, as they are not needed between other delimiters
+        /// </summary>
+        public static string RemoveBrackets(string name)
+            => name.StartsWith('(') && name.EndsWith(')') && SplitContent(name[1..^1], ',').Length == 1 
+                && AddBrackets(name[1..^1]) == name ? name[1..^1] : name;
+
+        /// <summary>
+        /// Removes the brackets around a choice only, where a function type needs them
+        /// </summary>
+        public static string RemoveChoiceBrackets(string name)
+            => IsFunction(RemoveBrackets(name)) ? name : RemoveBrackets(name);
+
+        private static bool IsChoice(string content) => SplitContent(content, '|').Length > 1;
+        private static bool IsFunction(string content) => SplitContent(content, '=').Length > 1;
+
+        /// <summary>
+        /// Splits with a separator that is not inside brackets
+        /// </summary>
+        private static string[] SplitContent(string content, char separator)
+        {
             List<string> parts = [];
-            var separator = '\0';
-            int depth = 0, start = 1;
-            for (int i = 1; i < name.Length - 1; i++)
+            int depth = 0, start = 0;
+            for (int i = 0; i < content.Length; i++)
             {
-                if (name[i] is '(' or '[')
+                if (content[i] is '(' or '[')
                     depth++;
-                else if (name[i] is ')' or ']')
+                else if (content[i] is ')' or ']')
                     depth--;
-                else if (depth == 0 && (name[i] is ';' or ',' or '|' or '-'))
+                else if (depth == 0 && content[i] == separator)
                 {
-                    parts.Add(name[start..i].Trim());
-                    if (name[i] == '-')
-                        return (parts is [VoidTypeDef.VoidLitteral] ? [] : [.. parts], ';', name[(i + 2)..^1].Trim());
-                    separator = name[i];
+                    parts.Add(content[start..i].Trim());
                     start = i + 1;
                 }
             }
-            parts.Add(name[start..^1].Trim());
-            return ([.. parts], separator, null);
+            parts.Add(content[start..].Trim());
+            return [.. parts];
         }
 
         /// <summary>

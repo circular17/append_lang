@@ -1474,12 +1474,12 @@ namespace Append
                         ? throw new CompileException($"The type '{name}' does not exist, as there is no value.", node.Position)
                         : FindTupleType(parameterTypes);
                 if (parameterTypes.Contains(TypeId.Void))
-                    throw new CompileException("A parameter cannot be void, write (() -> type) when there is none.", node.Position);
+                    throw new CompileException("A parameter cannot be void, write (() => type) when there is none.", node.Position);
                 return FindFunctionType(parameterTypes, FindType(returnTypeName, node));
             }
             else if (name.StartsWith('['))
             {
-                var elementType = FindType(name[1..^1], node);
+                var elementType = FindType(TypeName.AddBrackets(name[1..^1]), node);
                 if (elementType == TypeId.Void)
                     throw new CompileException($"The type '{name}' does not exist, as there is no value.", node.Position);
                 return FindListType(elementType);
