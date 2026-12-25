@@ -56,7 +56,7 @@ namespace Append.AST
                     var leftValue = context.Value;
 
 #if DEBUG
-                    if (leftValue.TypeId != Operation.LeftType || rightValue.TypeId != Operation.RightType)
+                    if (!leftValue.Matches(Operation.LeftType) || !rightValue.Matches(Operation.RightType))
                         throw new Exceptions.InvalidValueTypeException();
 #endif
                     context.Value = Operation.Apply(leftValue, rightValue);

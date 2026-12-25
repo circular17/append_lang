@@ -243,23 +243,15 @@ namespace Append.Parsing
             if (!TryToken(TokenKind.Operator, "="))
                 throw new ParsingException("Expecting '=' and a type.");
             SkipEOL();
-            TryToken(TokenKind.Pipe); // optional before the first tag
+            TryToken(TokenKind.Pipe); // optional before the first possibility
 
-            List<(string?, string?)> possibilities = [];
+            List<string> possibilities = [];
             do
             {
                 SkipEOL();
-                if (TryToken(TokenKind.Tag, out string tag))
-                    possibilities.Add((tag[1..], ParseTagContentType()));
-                else if (possibilities.Count == 0 && TryTypeName(out var otherType))
-                {
-                    if (TryNextCase())
-                        throw new ParsingException("When there are several possibilities, each one must be a tag.", position);
-                    possibilities.Add((null, otherType));
-                    break;
-                }
-                else
-                    throw possibilities.Count == 0 ? new MissingTypeException() : new ExpectedTokenException(TokenKind.Tag);
+                if (!TryTypeName(out var possibility))
+                    throw new MissingTypeException();
+                possibilities.Add(possibility);
             } while (TryNextCase());
             type = At(position, new ASTTypeDef(typeName, [.. possibilities]));
             return true;
@@ -538,7 +530,7 @@ namespace Append.Parsing
 
         /// <summary>
         /// Name of a type, "[type]" for a list, "(type, type)" for a tuple, "(type -> type)" for a function 
-        /// or "#tag type". It can be followed by "^2" to have it twice in a tuple, 
+        /// "(type | type)" for a choice or "#tag type". It can be followed by "^2" to have it twice in a tuple, 
         /// by "?" if the value is optional or "!" if it can be an error.
         /// </summary>
         private bool TryTypeName([NotNullWhen(true)] out string? typeName)
@@ -577,7 +569,7 @@ namespace Append.Parsing
         }
 
         /// <summary>
-        /// Parses "type; type -> type" for a function, "type, type" for a tuple, or just a type
+        /// Parses "type; type -> type" for a function, "type, type" for a tuple, "type | type" for a choice, or just a type
         /// </summary>
         private string ParseTypeInBrackets()
         {
@@ -594,6 +586,12 @@ namespace Append.Parsing
                     while (TryToken(TokenKind.Comma))
                         types.Add(ParseTypeName());
                     return Types.TupleTypeDef.NameFor(types);
+                }
+                if (IsToken(TokenKind.Pipe))
+                {
+                    while (TryToken(TokenKind.Pipe))
+                        types.Add(ParseTypeName());
+                    return Types.TagTypeDef.NameForChoice(types);
                 }
                 while (TryToken(TokenKind.Semicolon))
                     types.Add(ParseTypeName());

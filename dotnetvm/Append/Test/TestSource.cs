@@ -35,6 +35,7 @@ namespace Append.Test
             TestTags();
             TestTuples();
             TestTagsAsTypes();
+            TestChoices();
             TestMatch();
             TestTagErrors();
             TestLogic();
@@ -736,10 +737,61 @@ namespace Append.Test
             Fails("type a = #x radius: float", "line 1, column 13: What a tag contains has no name, write only the type: '#tag int' or '#tag (int, int)'.");
             Fails("type a = [a]", "line 1, column 1: The type 'a' cannot contain itself without a tag.");
             Fails("type a = b\ntype b = a", null);
-            Fails("type a = int | #x", null);
+            Fails("type a = int | #x", "line 1, column 1: A choice is only possible between tags, but 'int' is not one.");
             Fails("var x = #a ()", null);
             Fails("var p: #point int^2 = #point (1, 2)\np | #point -> 1", "line 2, column 5: The tag #point contains a value of type (int, int), write for example '#point _'.");
             Fails("#empty | #empty _ -> 1", "line 1, column 10: The tag #empty contains no value.");
+        }
+
+        private void TestChoices()
+        {
+            const string types = "type point = #point int^2\ntype circle = #circle (point, int)\n"
+                + "type shape = point | circle | #empty\ntype drawing = shape | #text string\n";
+            const string area = types + "func s: shape 'area'\n | #point _ -> 0\n | #circle (_, @r) -> 3 * r * r\n | #empty -> 0\n";
+            Gives(area + "#circle (#point (1, 2), 2) \\ area", "12");
+            Gives(area + "var c: circle = #circle (#point (1, 2), 2)\nc area", "12");
+            Gives(types + "var s: shape = #empty\nvar d: drawing = s\nd := #text \"a\"\n\"{s} {d}\"", "\"#empty #text \"\"a\"\"\"");
+            Gives(types + "var d: drawing = #text \"a\"\nd | #point _ -> 1 | #circle _ -> 2 | #empty -> 3 | #text _ -> 4", "4");
+            Gives(types + "var p = #point (1, 2)\nvar s: shape = p\nvar d: drawing = #empty\nd := yes ? p else s\ns = d & d = s & p = d", "yes");
+            // the order of definitions and of tags does not matter
+            Gives("type a = b | #x\ntype b = #y int | #z\nvar v: a = #y 1\nv", "#y 1");
+            Gives("type a = #x | #y\ntype b = #y | #x\nvar v: a = #x\nvar w: b = v\nvar l: [a] = [w]\nl", "[#x]");
+            Gives("type a = #x | #y\ntype b = #y | #z\ntype c = a | b\nvar v: c = #z\nv", "#z");
+            Gives("type a = #x int\ntype b = #x int\ntype c = a | b\nvar v: c = #x 1\nv", "#x 1");
+            Gives("type r = int? | #err string\nfunc n: int 'f' -> int? => n\nvar v: r = 1 f\nv := #err \"e\"\nv", "#err \"e\"");
+            Gives("type r = #none | #ok int\nfunc n: int 'f' -> r => n = 0 ? #none else n\n(5 f \\ fill 1) + (0 f \\ fill 1)", "6");
+            // types containing themselves
+            Gives("type tree = leaf | node\ntype leaf = #leaf\ntype node = #node (tree, tree)\nfunc t: tree 'size' -> int\n | #leaf -> 1\n | #node (@a, @b) -> a size + b size\n"
+                + "let n: node = #node (#leaf, #node (#leaf, #leaf))\nn size", "3");
+            Gives("type a = #x b | #end\ntype b = #y a | #stop\ntype c = a | b\nvar v: c = #x (#y #end)\nv", "#x (#y #end)");
+            Gives("type d = #p (d?, #x [e])\ntype e = #x [e]\nvar v: d = #p (#none, #x [#x []])\nv | #p (_, @x) -> {\n var y: e = x\n y\n}", "#x [#x []]");
+            // choices without name
+            Gives("func p: (#a int | #b) 'f' => p | #a @n -> n | #b -> 0\n(#a 5 \\ f) + (#b \\ f)", "5");
+            Gives(types + "func p: (point | #none) 'f' => 1\nfunc p: shape 'f' => 2\n(#none \\ f) + (#circle (#point (1, 2), 3) \\ f)", "3");
+            Gives("var a: (#a | #b)? = #ok #b\nvar b: [(#a | #b)] = [#a, #b]\n\"{a} {b}\"", "\"#ok #b [#a, #b]\"");
+            // the most specific function
+            const string f = types + "func s: shape 'f' => 1\nfunc d: drawing 'f' => 2\n";
+            Gives(f + "var s: shape = #empty\nvar d: drawing = s\n[#empty \\ f, s f, d f, #text \"a\" \\ f]", "[1, 1, 2, 2]");
+            // lists, tuples and functions
+            Gives(types + "var l = [#point (1, 2)]\nvar s: [shape] = l\ns ++= [#empty]\nl[0] := #point (3, 4)\n\"{l} {s}\"", "\"[#point (3, 4)] [#point (1, 2), #empty]\"");
+            Gives(types + "var l = [#point (1, 2)]\nvar s: [shape] = [#empty]\ns ++= l\ns ++ l", "[#empty, #point (1, 2), #point (1, 2)]");
+            Gives(area + "func l: [shape] 'total' => l map 'area' \\ reduce 0; '+'\nvar c: [circle] = [#circle (#point (1, 2), 1), #circle (#point (1, 2), 2)]\nc total", "15");
+            Gives(area + "var c = [#circle (#point (1, 2), 1)]\nc map 'area'", "[3]");
+            Gives(area + "var f: (circle -> int) = 'area'\nvar g: (shape -> int) = 'area'\nf := g\nvar c = #circle (#point (1, 2), 1)\n(c f) + (c g)", "6");
+            Gives(area + "var g: (shape -> int) = 'area'\n[#empty, #empty] map g", "[0, 0]");
+            Prints(area + "[#empty] loop 'print'\nfunc s: shape 'show' => \"{s}\" print\n[#empty] loop 'show'\nvar h = @s: shape => s print\n[#empty] loop h", "#empty\n#empty\n#empty\n");
+            Gives(types + "var t = (#empty, [#empty])\nvar u: (shape, [drawing]) = t\nu", "(#empty, [#empty])");
+            IsFormatted("type a = #x int\ntype b = a | #y | int?\nfunc p: (a | #z) 'f' q: [(#x int | #none)] -> int => 1\nvar l: b = #y");
+
+            Fails(types + "var d: drawing = #empty\nvar s: shape = d", "line 6, column 16: The variable 's' is of type shape but the value is of type drawing.");
+            Fails("type a = #x int\ntype b = #x int^2\ntype c = a | b", "line 3, column 1: The tag #x is several times in 'c', with different contents.");
+            Fails("type a = #x int | #x string", "line 1, column 1: The tag #x is several times in 'a', with different contents.");
+            Fails("type a = b | #x\ntype b = a | #y", "line 1, column 1: The type 'a' cannot contain itself without a tag.");
+            Fails("type a = a | #x", "line 1, column 1: The type 'a' cannot contain itself without a tag.");
+            Fails("type a = foo | #x", "line 1, column 1: Unknown type 'foo'.");
+            Fails(types + "var l: [shape] = []\nvar p: [point] = l", null);
+            Fails(area + "var g: (drawing -> int) = 'area'", null);
+            Fails(types + "var s: shape = #empty\ns | #point _ -> 1 | #empty -> 2", "line 6, column 1: The value #circle _ is not handled.");
         }
 
         private void TestMatch()

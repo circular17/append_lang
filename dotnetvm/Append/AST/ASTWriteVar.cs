@@ -38,7 +38,7 @@ namespace Append.AST
 
                 default:
 #if DEBUG
-                    if (Variable.TypeId != context.Value.TypeId)
+                    if (!context.Value.Matches(Variable.TypeId))
                         throw new Exceptions.InvalidValueTypeException();
 #endif
                     context.WriteVariable(Variable, ParentHops, context.Value);
