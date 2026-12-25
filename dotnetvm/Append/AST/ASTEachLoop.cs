@@ -14,6 +14,11 @@ namespace Append.AST
         /// </summary>
         public (ASTNode Node, Variable Variable)? Function { get; init; }
 
+        /// <summary>
+        /// Body preceded by the definition of the captures, if there is a pattern
+        /// </summary>
+        public ASTNode? Entry { get; init; }
+
         internal override int SubNodeCount => Loop.SubNodeCount;
         internal override ASTNode GetSubNode(int index) => Loop.GetSubNode(index);
         internal override void SetSubNode(int index, ASTNode node) => Loop.SetSubNode(index, node);
@@ -48,7 +53,7 @@ namespace Append.AST
                     }
                     context.WriteVariable(Item, 0, item);
                     context.WriteVariable(Index, 0, Value.FromInt(index + 1));
-                    return (ASTSignal.Enter, GetSubNode(1));
+                    return (ASTSignal.Enter, Entry ?? GetSubNode(1));
 
                 default:
 #if DEBUG

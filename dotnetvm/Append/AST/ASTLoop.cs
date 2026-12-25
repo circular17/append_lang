@@ -16,6 +16,11 @@ namespace Append.AST
         public string? Capture { get; init; }
 
         /// <summary>
+        /// Gives names to what the current value contains: "a loop (@x, @y) { }", or null
+        /// </summary>
+        public Pattern? Pattern { get; init; }
+
+        /// <summary>
         /// Function to call with each value, or null if there is a block or cases. 
         /// The type checker replaces the body by the call.
         /// </summary>
@@ -97,7 +102,7 @@ namespace Append.AST
                 return $"{conditionStr}loop{Environment.NewLine}{Body}";
             if (Function != null)
                 return $"{conditionStr}loop {Function.ToString(Operations.Priorty(Operations.Piping))}";
-            var capture = Capture == null ? "" : $"@{Capture} ";
+            var capture = Capture != null ? $"@{Capture} " : Pattern != null ? $"{Pattern} " : "";
             return $"{conditionStr}loop {capture}{Body.ToString(surroundingPriority)}";
         }
     }

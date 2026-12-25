@@ -318,11 +318,6 @@
                         pos++;
                     return TokenKind.Operator;
                 }
-                else if (c2 == '}')
-                {
-                    pos++;
-                    return TokenKind.CloseRecord;
-                }
                 else
                     return TokenKind.Dot;
 

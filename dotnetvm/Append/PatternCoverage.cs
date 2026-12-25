@@ -72,7 +72,7 @@ namespace Append
         {
             var names = ((RecordTypeDef)Types.GetTypeDef(type)).FieldNames;
             var fields = names.Zip(values).Where(f => f.Second != "_").Select(f => $"{f.First} = {f.Second}").ToArray();
-            return fields.Length == 0 ? "_" : $"{{. {string.Join(", ", fields)} .}}";
+            return fields.Length == 0 ? "_" : $"{{. {string.Join(", ", fields)} }}";
         }
 
         private (string Name, TypeId[] Fields)[] GetPossibilities(TypeId type)

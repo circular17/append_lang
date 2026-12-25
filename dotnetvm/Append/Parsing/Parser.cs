@@ -58,6 +58,12 @@ namespace Append.Parsing
             return node;
         }
 
+        private static Pattern At(int position, Pattern pattern)
+        {
+            pattern.Position = position;
+            return pattern;
+        }
+
         private ASTMain ParseProgram()
         {
             List<ASTNode> instructions = [];
@@ -108,7 +114,7 @@ namespace Append.Parsing
                 instruction = function;
                 return true;
             }
-            else if (TryVarDef(out ASTDefineVar? def))
+            else if (TryVarDef(out ASTNode? def))
             {
                 instruction = def;
                 return true;
@@ -180,12 +186,21 @@ namespace Append.Parsing
         /// </summary>
         private ASTLoop ParseLoop(ASTNode source)
         {
+            var position = CurrentPosition;
+            if (SkipPattern(_index) is int end && !IsLambda())
+            {
+                while (IsToken(TokenKind.EndOfLine, end))
+                    end++;
+                if (IsToken(TokenKind.OpenBrace, end))
+                    return TryPattern(out var pattern) ? new ASTLoop(source, ParseLoopBody()) { Pattern = pattern } 
+                        : throw new ParsingException("Pattern expected.");
+            }
+
             var isLambda = IsToken(TokenKind.Capture) && (IsToken(TokenKind.DoubleArrow, _index + 1)
                 || IsToken(TokenKind.Colon, _index + 1) || IsToken(TokenKind.Semicolon, _index + 1));
             if (!isLambda && TryToken(TokenKind.Capture, out string capture))
                 return new ASTLoop(source, ParseLoopBody()) { Capture = capture[1..] };
 
-            var position = CurrentPosition;
             var cases = _casesAllowed ? ParseCases() : [];
             if (cases.Length == 0)
             {
@@ -264,7 +279,7 @@ namespace Append.Parsing
         private string? ParseTagContentType()
         {
             if (IsToken(TokenKind.Identifier) && IsToken(TokenKind.Colon, _index + 1))
-                throw new ParsingException("What a tag contains has no name, write only the type: '#tag int', or a record: '#tag {. name: int .}'.");
+                throw new ParsingException("What a tag contains has no name, write only the type: '#tag int', or a record: '#tag {. name: int }'.");
             return TryTypeName(out var content) ? content : null;
         }
 
@@ -281,15 +296,15 @@ namespace Append.Parsing
             return false;
         }
 
-        private List<(string Name, string TypeName)> ParseVariablesAndTypes()
+        private List<Parameter> ParseParameters()
         {
-            List<(string Name, string TypeName)> variables = [];
-            if (TryVariableAndType(out var variable))
+            List<Parameter> variables = [];
+            if (TryParameter(out var variable))
             {
                 variables.Add(variable);
                 while (TryToken(TokenKind.Semicolon))
                 {
-                    if (!TryVariableAndType(out variable))
+                    if (!TryParameter(out variable))
                         throw new ExpectedTokenException(TokenKind.Identifier);
                     variables.Add(variable);
                 }
@@ -367,7 +382,9 @@ namespace Append.Parsing
             else
             {
                 var comparison = TryOperator(out var operatorName, _patternOperators);
-                if (TryConcat(out var compared))
+                if (TryConcat(out var compared) && compared is ASTReadVar name && IsToken(TokenKind.Colon))
+                    throw new ParsingException($"The name of a value starts with '@' in a pattern: '@{name.VarName}: type'.", position);
+                if (compared != null)
                     pattern = new ComparisonPattern(comparison ? operatorName! : "=", compared);
                 else if (comparison)
                     throw new RightOperandExpectedException();
@@ -382,7 +399,7 @@ namespace Append.Parsing
         }
 
         /// <summary>
-        /// Parses what is between "{." and ".}": fields separated by commas or ends of line
+        /// Parses what is between "{." and "}": fields separated by commas or ends of line
         /// </summary>
         /// <param name="parseField">Parses what follows the name of the field</param>
         private List<(string Name, T Field)> ParseFields<T>(Func<T> parseField)
@@ -392,7 +409,7 @@ namespace Append.Parsing
             do
             {
                 SkipEOL();
-                if (IsToken(TokenKind.CloseRecord) && fields.Count > 0)
+                if (IsToken(TokenKind.CloseBrace) && fields.Count > 0)
                     break;
                 var position = CurrentPosition;
                 var name = ParseFieldName();
@@ -400,7 +417,7 @@ namespace Append.Parsing
                     throw new ParsingException($"There are several fields named '{name}'.", position);
                 fields.Add((name, parseField()));
             } while (TryToken(TokenKind.Comma) || IsToken(TokenKind.EndOfLine));
-            ExpectToken(TokenKind.CloseRecord);
+            ExpectToken(TokenKind.CloseBrace);
             return fields;
         }
 
@@ -418,7 +435,7 @@ namespace Append.Parsing
             var fields = ParseFields(() =>
             {
                 if (IsToken(TokenKind.Colon))
-                    throw new ParsingException("The value of a field is written after '=', for example '{. age = 36 .}'.");
+                    throw new ParsingException("The value of a field is written after '=', for example '{. age = 36 }'.");
                 ExpectOperator("=");
                 SkipEOL();
                 return TryExpression(out var value) ? value : throw new ExpressionExpectedException();
@@ -449,9 +466,9 @@ namespace Append.Parsing
             var depth = 0;
             for (int i = _index; i < Tokens.Count; i++)
             {
-                if (Tokens[i].Kind is TokenKind.OpenBracket or TokenKind.OpenSquareBracket or TokenKind.OpenBrace or TokenKind.OpenRecord)
+                if (IsOpening(Tokens[i].Kind))
                     depth++;
-                else if (Tokens[i].Kind is TokenKind.CloseBracket or TokenKind.CloseSquareBracket or TokenKind.CloseBrace or TokenKind.CloseRecord)
+                else if (IsClosing(Tokens[i].Kind))
                 {
                     if (--depth == 0)
                         return false;
@@ -462,7 +479,7 @@ namespace Append.Parsing
             return false;
         }
 
-        private bool TryVarDef([NotNullWhen(true)] out ASTDefineVar? def)
+        private bool TryVarDef([NotNullWhen(true)] out ASTNode? def)
         {
             var position = CurrentPosition;
             var isConstant = TryKeyword("let");
@@ -472,16 +489,31 @@ namespace Append.Parsing
                 return false;
             }
 
+            if (SkipPattern(_index) != null)
+            {
+                if (!isConstant)
+                    throw new ParsingException("Use 'let' to name the values that a value contains.");
+                if (!TryPattern(out var pattern))
+                    throw new ParsingException("Pattern expected.");
+                ExpectOperator("=");
+                SkipEOL();
+                if (!TryExpression(out var value))
+                    throw new ExpressionExpectedException();
+                def = At(position, new ASTDefinePattern(pattern, value));
+                return true;
+            }
+
             if (!TryIdentifier(out var varName))
                 throw new ExpectedTokenException(TokenKind.Identifier);
             var typeName = TryToken(TokenKind.Colon) ? ParseTypeBeforeEqual() : "";
-            def = At(position, new ASTDefineVar(varName, typeName) { IsConstant = isConstant });
+            var variable = At(position, new ASTDefineVar(varName, typeName) { IsConstant = isConstant });
+            def = variable;
             if (TryToken(TokenKind.Operator, "="))
             {
                 SkipEOL();
                 if (!TryExpression(out ASTNode? expr))
                     throw new ExpressionExpectedException();
-                def.InitialValue = expr;
+                variable.InitialValue = expr;
             }
             else if (isConstant)
                 throw new ParsingException($"A constant needs a value: 'let {varName} = ...'.");
@@ -499,9 +531,9 @@ namespace Append.Parsing
                 return false;
             }
 
-            List<(string Name, string TypeName)> parameters = [];
+            List<Parameter> parameters = [];
             var withoutParameters = TryToken(TokenKind.Void);
-            if (!withoutParameters && TryVariableAndType(out var firstParam))
+            if (!withoutParameters && TryParameter(out var firstParam))
                 parameters.Add(firstParam);
 
             if (!TryToken(TokenKind.SingleQuote))
@@ -512,7 +544,7 @@ namespace Append.Parsing
             ExpectToken(TokenKind.SingleQuote);
 
             if (parameters.Count > 0)
-                parameters.AddRange(ParseVariablesAndTypes());
+                parameters.AddRange(ParseParameters());
 
             var returnTypeName = TryToken(TokenKind.SingleArrow) ? ParseReturnType() : "";
 
@@ -581,22 +613,119 @@ namespace Append.Parsing
                 return false;
         }
 
-        private bool TryVariableAndType(out (string Name, string TypeName) variable)
+        /// <summary>
+        /// Parameter of a function: "name: type", "_: type" if it is not used, or a pattern having the type of each value
+        /// </summary>
+        private bool TryParameter([NotNullWhen(true)] out Parameter? parameter)
         {
-            if (!TryIdentifier(out var varName))
+            var position = CurrentPosition;
+            if (IsToken(TokenKind.Capture))
+                throw new ParsingException($"The name of a parameter is written without '@' when it is not inside a pattern: '{Tokens[_index].ToString()[1..]}: type'.");
+            if (IsToken(TokenKind.Tag) || IsToken(TokenKind.OpenBracket) || IsToken(TokenKind.OpenRecord))
             {
-                variable = ("", "");
+                if (!TryPattern(out var pattern))
+                    throw new ParsingException("Pattern expected.");
+                var untyped = FindUntyped(pattern);
+                if (untyped != null)
+                    throw new ParsingException((untyped is ComparisonPattern ? "Expecting a name and a type" : $"The type of '{untyped}' is needed") 
+                        + ", as the parameters tell the types that a function accepts: "
+                        + $"'{(untyped is CapturePattern ? untyped : untyped is AnyPattern ? "_" : "@name")}: type'.", untyped.Position);
+                if (pattern is TypePattern)
+                    throw new ParsingException("Write a parameter without brackets: 'name: type'.", position);
+                parameter = new Parameter("", pattern.FindTypeName()!, pattern);
+                return true;
+            }
+
+            var isUnused = TryToken(TokenKind.AnyValue);
+            var name = "";
+            if (!isUnused && !TryIdentifier(out name))
+            {
+                parameter = null;
                 return false;
             }
             if (!TryToken(TokenKind.Colon))
                 throw new MissingTypeException();
-            variable = (varName, ParseChoiceType());
+            var typeName = ParseChoiceType();
+            parameter = new Parameter(name ?? "", typeName, isUnused ? new TypePattern(null, typeName) { Position = position } : null);
             return true;
         }
 
         /// <summary>
+        /// First value of a pattern without a type, or null if there is none
+        /// </summary>
+        private static Pattern? FindUntyped(Pattern pattern)
+            => pattern is CapturePattern or AnyPattern or ComparisonPattern ? pattern
+                : pattern.Items.Select(FindUntyped).FirstOrDefault(p => p != null);
+
+        /// <summary>
+        /// Position after what looks like a pattern containing other ones: "(...)", "{. ... }", "#tag (...)", "#tag @name". 
+        /// It is null if it does not start like one.
+        /// </summary>
+        private int? SkipPattern(int index)
+        {
+            var start = index;
+            while (IsToken(TokenKind.Tag, index))
+                index++;
+            if (index > start && (IsToken(TokenKind.Capture, index) || IsToken(TokenKind.AnyValue, index)))
+                return index + 1;
+            if (!IsToken(TokenKind.OpenBracket, index) && !IsToken(TokenKind.OpenRecord, index))
+                return index > start ? index : null;
+            var depth = 0;
+            for (; index < Tokens.Count; index++)
+            {
+                if (IsOpening(Tokens[index].Kind))
+                    depth++;
+                else if (IsClosing(Tokens[index].Kind) && --depth == 0)
+                    return index + 1;
+            }
+            return null;
+        }
+
+        private static bool IsOpening(TokenKind kind)
+            => kind is TokenKind.OpenBracket or TokenKind.OpenSquareBracket or TokenKind.OpenBrace or TokenKind.OpenRecord;
+        private static bool IsClosing(TokenKind kind)
+            => kind is TokenKind.CloseBracket or TokenKind.CloseSquareBracket or TokenKind.CloseBrace;
+
+        /// <summary>
+        /// Whether there is a lambda at the current position. "#tag @x => x" is a tag containing a lambda.
+        /// </summary>
+        private bool IsLambda()
+        {
+            if (IsToken(TokenKind.Capture))
+                return true;
+            if (IsToken(TokenKind.AnyValue))
+                return IsToken(TokenKind.DoubleArrow, _index + 1) || IsToken(TokenKind.Semicolon, _index + 1) || IsToken(TokenKind.Colon, _index + 1);
+            if (IsToken(TokenKind.Void))
+                return IsToken(TokenKind.DoubleArrow, _index + 1);
+            if (SkipPattern(_index) is not int end || !IsClosing(Tokens[end - 1].Kind))
+                return false;
+            if (IsToken(TokenKind.DoubleArrow, end))
+                return true;
+            if (!IsToken(TokenKind.Semicolon, end))
+                return false;
+
+            // several parameters or several arguments: "(@a, @b); @c => ..." or "(a); @c => ..."
+            var capture = Tokens.FindIndex(_index, end - _index, t => t.Kind is TokenKind.Capture or TokenKind.AnyValue);
+            if (capture < 0 || IsToken(TokenKind.DoubleArrow, capture + 1))
+                return false;
+            var start = _index;
+            try
+            {
+                return TryPattern(out _) && _index == end;
+            }
+            catch (ParsingException)
+            {
+                return false;
+            }
+            finally
+            {
+                _index = start;
+            }
+        }
+
+        /// <summary>
         /// Name of a type, "[type]" for a list, "(type, type)" for a tuple, "(type => type)" for a function 
-        /// "(type | type)" for a choice, "{. name: type .}" for a record or "#tag type". It can be followed by "^2" to have it twice in a tuple, 
+        /// "(type | type)" for a choice, "{. name: type }" for a record or "#tag type". It can be followed by "^2" to have it twice in a tuple, 
         /// by "?" if the value is optional or "!" if it can be an error.
         /// </summary>
         private bool TryTypeName([NotNullWhen(true)] out string? typeName)
@@ -609,7 +738,7 @@ namespace Append.Parsing
             }
             else if (IsToken(TokenKind.OpenRecord))
                 typeName = Types.RecordTypeDef.NameFor(ParseFields(() => TryToken(TokenKind.Colon) ? ParseDelimitedType() 
-                    : throw new ParsingException("The type of a field is written after ':', for example '{. age: int .}'.")));
+                    : throw new ParsingException("The type of a field is written after ':', for example '{. age: int }'.")));
             else if (TryToken(TokenKind.OpenBracket))
             {
                 typeName = ParseTypeInBrackets();
@@ -923,9 +1052,9 @@ namespace Append.Parsing
             var depth = 0;
             for (int i = start; i < end; i++)
             {
-                if (Tokens[i].Kind is TokenKind.OpenBracket or TokenKind.OpenSquareBracket or TokenKind.OpenBrace or TokenKind.OpenRecord)
+                if (IsOpening(Tokens[i].Kind))
                     depth++;
-                else if (Tokens[i].Kind is TokenKind.CloseBracket or TokenKind.CloseSquareBracket or TokenKind.CloseBrace or TokenKind.CloseRecord)
+                else if (IsClosing(Tokens[i].Kind))
                     depth--;
                 else if (depth == 0 && IsPipe(i))
                     return i;
@@ -1097,7 +1226,7 @@ namespace Append.Parsing
         private bool TryCall([NotNullWhen(true)] out ASTNode? expr)
         {
             var start = _index;
-            if (IsToken(TokenKind.Capture) || IsToken(TokenKind.Void) && IsToken(TokenKind.DoubleArrow, _index + 1))
+            if (IsLambda())
             {
                 expr = ParseLambda();
                 return true;
@@ -1129,19 +1258,28 @@ namespace Append.Parsing
         }
 
         /// <summary>
-        /// Function without name: "@a; @b => body". The body stops before a pipe or a case.
+        /// Function without name: "@a; @b => body" or "(@a, @b) => body". The body stops before a pipe or a case.
         /// </summary>
         private ASTLambda ParseLambda()
         {
             var position = CurrentPosition;
-            List<(string, string)> parameters = [];
+            List<Parameter> parameters = [];
             if (!TryToken(TokenKind.Void))
                 do
                 {
-                    if (!TryToken(TokenKind.Capture, out string capture))
-                        throw new ExpectedTokenException(TokenKind.Capture);
+                    Pattern? pattern = null;
+                    var parameterPosition = CurrentPosition;
+                    if (!TryToken(TokenKind.Capture, out string capture) && !TryToken(TokenKind.AnyValue))
+                    {
+                        if (SkipPattern(_index) == null || !TryPattern(out pattern))
+                            throw new ExpectedTokenException(TokenKind.Capture);
+                        parameters.Add(new Parameter("", pattern.FindTypeName() ?? "", pattern));
+                        continue;
+                    }
                     var typeName = TryToken(TokenKind.Colon) ? ParseChoiceType() : "";
-                    parameters.Add((capture[1..], typeName));
+                    if (capture == "")
+                        pattern = At(parameterPosition, typeName == "" ? new AnyPattern() : new TypePattern(null, typeName));
+                    parameters.Add(new Parameter(capture == "" ? "" : capture[1..], typeName, pattern));
                 } while (TryToken(TokenKind.Semicolon));
             ExpectToken(TokenKind.DoubleArrow);
             SkipEOL();

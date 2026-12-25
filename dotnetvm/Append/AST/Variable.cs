@@ -32,6 +32,11 @@ namespace Append.AST
         public VariableKind Kind { get; internal set; }
 
         /// <summary>
+        /// For a parameter without name, gives names to the values it contains
+        /// </summary>
+        internal Pattern? Pattern { get; init; }
+
+        /// <summary>
         /// Function or program having the variable in its frame
         /// </summary>
         public ASTVarContainer Container { get; } = container;
@@ -42,6 +47,7 @@ namespace Append.AST
         public int Index { get; } = index;
 
         public override string ToString()
-            => $"{Name}: {Types.TypeName.RemoveChoiceBrackets(TypeName)}";
+            => Pattern is null or TypePattern ? $"{(Pattern == null ? Name : "_")}: {Types.TypeName.RemoveChoiceBrackets(TypeName)}" 
+                : Pattern.ToString()!;
     }
 }

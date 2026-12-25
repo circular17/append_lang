@@ -34,6 +34,16 @@ namespace Append.AST
         }
 
         /// <summary>
+        /// Patterns of the values it contains
+        /// </summary>
+        internal virtual IEnumerable<Pattern> Items => [];
+
+        /// <summary>
+        /// Name of the type of the values, or null if the pattern does not tell it
+        /// </summary>
+        internal virtual string? FindTypeName() => null;
+
+        /// <summary>
         /// Text of the pattern inside a tag
         /// </summary>
         internal virtual string ToNestedString() => ToString()!;
@@ -74,6 +84,7 @@ namespace Append.AST
         internal TypeId[] Others { get; set; } = [];
 
         public override bool IsAny => IsAlwaysTrue;
+        internal override string FindTypeName() => TypeName;
         public override string ToString() => (Name == null ? "_" : "@" + Name) + ": " + TypeName;
         internal override string ToNestedString() => $"({this})";
     }
@@ -85,6 +96,11 @@ namespace Append.AST
     {
         public string TagName { get; } = tagName;
         public Pattern? Content { get; } = content;
+
+        internal override IEnumerable<Pattern> Items => Content == null ? [] : [Content];
+        internal override string? FindTypeName()
+            => Content == null ? TagTypeDef.NameFor(TagName, null) 
+                : Content.FindTypeName() is string type ? TagTypeDef.NameFor(TagName, type) : null;
 
         public override string ToString()
             => $"#{TagName} {Content?.ToNestedString()}".TrimEnd();
@@ -98,16 +114,28 @@ namespace Append.AST
     /// </summary>
     public class TuplePattern(Pattern[] items) : Pattern
     {
-        public Pattern[] Items { get; } = items;
+        internal override Pattern[] Items { get; } = items;
+        internal override string? FindTypeName()
+        {
+            var types = Items.Select(i => i.FindTypeName()).ToArray();
+            return types.Contains(null) ? null : TupleTypeDef.NameFor(types!);
+        }
         public override string ToString() => $"({string.Join<Pattern>(", ", Items)})";
     }
 
     /// <summary>
-    /// Record, only with the fields that matter: "{. name = pattern, name > value .}"
+    /// Record, only with the fields that matter: "{. name = pattern, name > value }"
     /// </summary>
     public class RecordPattern((string Name, Pattern Pattern)[] fields) : Pattern
     {
         public (string Name, Pattern Pattern)[] Fields { get; } = fields;
+
+        internal override IEnumerable<Pattern> Items => Fields.Select(f => f.Pattern);
+        internal override string? FindTypeName()
+        {
+            var types = Fields.Select(f => (f.Name, Type: f.Pattern.FindTypeName())).ToArray();
+            return types.Any(f => f.Type == null) ? null : RecordTypeDef.NameFor(types!);
+        }
 
         /// <summary>
         /// Pattern for a field, accepting everything if it is not mentioned
@@ -117,7 +145,7 @@ namespace Append.AST
 
         public override string ToString() 
             => "{. " + string.Join(", ", Fields.Select(f => f.Name 
-                + (f.Pattern is ComparisonPattern { OperatorName: not "=" } ? " " : " = ") + f.Pattern)) + " .}";
+                + (f.Pattern is ComparisonPattern { OperatorName: not "=" } ? " " : " = ") + f.Pattern)) + " }";
     }
 
     /// <summary>

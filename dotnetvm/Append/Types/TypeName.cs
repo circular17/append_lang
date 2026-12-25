@@ -30,10 +30,10 @@
         }
 
         /// <summary>
-        /// Splits the fields of a record: "{. name: type, name: type .}"
+        /// Splits the fields of a record: "{. name: type, name: type }"
         /// </summary>
         public static (string Name, string TypeName)[] SplitFields(string name)
-            => [.. SplitContent(name[2..^2], ',').Select(field => 
+            => [.. SplitContent(name[2..^1], ',').Select(field => 
                 (field[..field.IndexOf(':')], AddBrackets(field[(field.IndexOf(':') + 1)..].Trim())))];
 
         /// <summary>

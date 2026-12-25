@@ -38,9 +38,10 @@ namespace Append.AST
 
         public IReadOnlyList<Variable> Variables => _variables;
 
-        protected void AddParameter(string name, string typeName)
+        protected void AddParameter(Parameter parameter)
         {
-            AddLocalVariable(name, typeName, TypeId.None).Kind = VariableKind.Parameter;
+            _variables.Add(new Variable(parameter.Name, parameter.TypeName, this, _variables.Count) 
+                { Kind = VariableKind.Parameter, Pattern = parameter.Pattern });
             ParameterCount++;
         }
 

@@ -199,16 +199,16 @@ The values are obtained with [patterns](#pattern-matching). They cannot be chang
 A record contains values with a name. In a type, `:` tells the type of each field. In a value, `=` tells its value:
 
 ```
-type person = {. name: string, age: int .}
+type person = {. name: string, age: int }
 
-var ada = {. name = "Ada", age = 36 .}
+var ada = {. name = "Ada", age = 36 }
 ada.age += 1
 "{ada.name} is {ada.age}" print
 
 let config = {.
   title = "Demo"
   size = (800, 600)
-.}
+}
 ```
 
 - Fields are separated by a comma or an end of line. Their order does not matter.
@@ -225,8 +225,8 @@ The names of the fields already tell what a record is, so it does not need a tag
 type contact = #relative person | #star person
 
 func c: contact 'describe' -> string
-  | #relative {. name = @n .} -> "{n}, from the family"
-  | #star {. name = @n .} -> "{n}, the star"
+  | #relative {. name = @n } -> "{n}, from the family"
+  | #star {. name = @n } -> "{n}, the star"
 
 #star ada \ describe \ print
 ```
@@ -341,7 +341,7 @@ func s: shape 'area' -> float
 | `5`, `"a"`, `yes`, `n + 1` | a value equal to it |
 | `< 5` | also `<= > >= !=` |
 | `@name: int`, `_: int` | any value of this type, which can also be a part of a choice |
-| `{. name = @n, age > 18 .}` | a record with these values, the other fields being ignored |
+| `{. name = @n, age > 18 }` | a record with these values, the other fields being ignored |
 | `(@x, 0)` | a tuple, if its values are accepted by the patterns |
 | `#circle @r`, `#empty` | the tag, if its content is accepted by the pattern |
 | `#node (#node (_, @x, _), _, _)` | patterns can be nested |
@@ -350,6 +350,31 @@ func s: shape 'area' -> float
 - **All values must be handled**, otherwise it is an error that gives an example of a missing value. For numbers and strings, this requires a case with `_` or `@name`.
 - A case that can never be reached is an error, so `| _` comes last.
 - Each case is an instruction or a block `{ ... }`. Another match inside a case needs brackets or a block, otherwise the next `|` would be ambiguous.
+
+### Patterns without cases
+
+When a value always has the same form, a pattern can directly name what it contains. There is no `|`, as there is only one possibility.
+
+A parameter is either a name or a pattern. In a pattern, `@` is before each name and the type is after it. `_: type` is a value that is not used:
+
+```
+func #point (@ax: int, @ay: int) 'plus' #point (@bx: int, @by: int)
+  => #point (ax + bx, ay + by)
+
+func #person (_: string, @age: int) 'age' => age
+```
+
+In a lambda, a loop or after `let`, the types are already known:
+
+```
+points map (@x, @y) => x * y
+points loop (@x, @y) { "{x}, {y}" print }
+let (@quotient, @rest) = 17 divide 5
+```
+
+- All the values must be accepted, so there cannot be comparisons, nor one tag among several ones.
+- The fields of a record are all written in the header of a function: `func {. x = @x: int, y = _: int } 'x'`. Otherwise only the useful ones are: `let {. name = @n } = ada`.
+- As `#circle @r => r` is a tag containing a lambda, write `(#circle @r) => r` to have the pattern `#circle @r`.
 
 ## Missing values and errors
 
