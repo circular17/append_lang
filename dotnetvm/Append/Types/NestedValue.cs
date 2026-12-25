@@ -3,7 +3,7 @@
 namespace Append.Types
 {
     /// <summary>
-    /// Operations on values containing other values (tags, tuples and lists). They can be nested very deeply, 
+    /// Operations on values containing other values (tags, tuples, records and lists). They can be nested very deeply, 
     /// as with linked lists, so they are browsed without recursion.
     /// </summary>
     internal static class NestedValue
@@ -26,6 +26,9 @@ namespace Append.Types
                 }
                 else if (a.Object is TupleValue t && b.Object is TupleValue u)
                 {
+                    // a choice can contain different tuples and records
+                    if (t.Items.Length != u.Items.Length || (t as RecordValue)?.FieldNames != (u as RecordValue)?.FieldNames)
+                        return false;
                     for (int i = t.Items.Length - 1; i >= 0; i--)
                         remaining.Push((t.Items[i], u.Items[i]));
                 }
@@ -60,7 +63,7 @@ namespace Append.Types
         }
 
         /// <summary>
-        /// Text as in the source code: "#tag a", "(a, b)", "[a, b]"
+        /// Text as in the source code: "#tag a", "(a, b)", "[a, b]", "{. x = a .}"
         /// </summary>
         public static string ToText(Value nested)
         {
@@ -80,6 +83,11 @@ namespace Append.Types
                         remaining.Push(" ");
                     }
                 }
+                else if (value.Object is RecordValue record)
+                {
+                    result.Append("{. ");
+                    PushItems(remaining, record.Items, " .}", record.FieldNames);
+                }
                 else if (value.Object is TupleValue tuple)
                 {
                     result.Append('(');
@@ -96,12 +104,15 @@ namespace Append.Types
             return result.ToString();
         }
 
-        private static void PushItems(Stack<object> remaining, IReadOnlyList<Value> items, string end)
+        private static void PushItems(Stack<object> remaining, IReadOnlyList<Value> items, string end, 
+            string[]? names = null)
         {
             remaining.Push(end);
             for (int i = items.Count - 1; i >= 0; i--)
             {
                 remaining.Push(items[i]);
+                if (names != null)
+                    remaining.Push(names[i] + " = ");
                 if (i > 0)
                     remaining.Push(", ");
             }

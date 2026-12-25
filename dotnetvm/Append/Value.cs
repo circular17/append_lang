@@ -32,7 +32,7 @@ namespace Append
             => new(Type, new Data64(), obj);
 
         /// <summary>
-        /// Value of a variable before it is defined. There is none for a type with tags or a tuple.
+        /// Value of a variable before it is defined. There is none for a type with tags, a tuple or a record.
         /// </summary>
         public static Value DefaultFor(TypeId Type)
             => Type == TypeId.String ? FromString("") : new(Type, new Data64());
@@ -42,8 +42,8 @@ namespace Append
         /// </summary>
         internal readonly Value Share()
         {
-            if (Object is ListValue list)
-                list.IsShared = true;
+            if (Object is ContainerValue container)
+                container.IsShared = true;
             return this;
         }
 

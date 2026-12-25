@@ -30,6 +30,13 @@
         }
 
         /// <summary>
+        /// Splits the fields of a record: "{. name: type, name: type .}"
+        /// </summary>
+        public static (string Name, string TypeName)[] SplitFields(string name)
+            => [.. SplitContent(name[2..^2], ',').Select(field => 
+                (field[..field.IndexOf(':')], AddBrackets(field[(field.IndexOf(':') + 1)..].Trim())))];
+
+        /// <summary>
         /// Adds brackets around a function type or a choice that is alone between other delimiters
         /// </summary>
         public static string AddBrackets(string name)
@@ -60,9 +67,9 @@
             int depth = 0, start = 0;
             for (int i = 0; i < content.Length; i++)
             {
-                if (content[i] is '(' or '[')
+                if (content[i] is '(' or '[' or '{')
                     depth++;
-                else if (content[i] is ')' or ']')
+                else if (content[i] is ')' or ']' or '}')
                     depth--;
                 else if (depth == 0 && content[i] == separator)
                 {
@@ -75,9 +82,9 @@
         }
 
         /// <summary>
-        /// Names of the types that are used, without the tags
+        /// Names of the types that are used, without the tags and the fields
         /// </summary>
         public static IEnumerable<string> FindNames(string name)
-            => System.Text.RegularExpressions.Regex.Matches(name, @"(?<![#\w])\w+").Select(m => m.Value);
+            => System.Text.RegularExpressions.Regex.Matches(name, @"(?<![#\w])\w+\b(?!:)").Select(m => m.Value);
     }
 }

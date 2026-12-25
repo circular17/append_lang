@@ -1,0 +1,26 @@
+// A record gives a name to each value
+type person = #person {. name: string, age: int .}
+
+var ada = #person {. name = "Ada", age = 36 .}
+let before = ada
+ada.age += 1
+"{ada.name} was {before.age}, now {ada.age}" print
+
+// Only the useful fields are written in a case
+func p: person 'describe' -> string
+  | #person {. age < 18, name = @n .} -> "{n} is a minor"
+  | #person {. name = @n .} -> "{n} is an adult"
+
+let people = [ada, #person {. name = "Tom", age = 12 .}]
+people map 'describe' \ loop 'print'
+
+// Records can contain lists and other records
+var drawing = {.
+  title = "House"
+  size = {. width = 800, height = 600 .}
+  points = [(0, 0), (10, 5)]
+.}
+drawing.size.width := 1024
+drawing.points ++= [(20, 0)]
+drawing print
+"{drawing.points count} points" print

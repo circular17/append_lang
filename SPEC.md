@@ -194,6 +194,31 @@ func a: int 'divide' b: int => (a / b, a % b)
 
 The values are obtained with [patterns](#pattern-matching). They cannot be changed separately. `=`, `!=`, `string` and `print` are available. There is no default value, so a variable needs an initial value.
 
+## Records
+
+A record contains values with a name. In a type, `:` tells the type of each field. In a value, `=` tells its value:
+
+```
+type person = #person {. name: string, age: int .}
+
+var ada = #person {. name = "Ada", age = 36 .}
+ada.age += 1
+"{ada.name} is {ada.age}" print
+
+let config = {.
+  title = "Demo"
+  size = (800, 600)
+.}
+```
+
+- Fields are separated by a comma or an end of line. Their order does not matter.
+- All the fields of the type must be given, and no other one.
+- A field can be changed if the variable is defined with `var`. As with lists, this never changes another variable.
+- The dot goes through a tag, if this is the only possibility. With a choice, use cases to know what the value contains.
+- Fields and indexes can be combined: `team[0].name := "Ada"`, `line.start.x += 1`.
+- There is no default value, so a variable needs an initial value.
+- A keyword can be the name of a field: `node.next`.
+
 ## Tags
 
 A tag tells what a value is. It is followed by one value or by nothing. To have several ones, use a tuple:
@@ -304,6 +329,7 @@ func s: shape 'area' -> float
 | `5`, `"a"`, `yes`, `n + 1` | a value equal to it |
 | `< 5` | also `<= > >= !=` |
 | `@name: int`, `_: int` | any value of this type, which can also be a part of a choice |
+| `{. name = @n, age > 18 .}` | a record with these values, the other fields being ignored |
 | `(@x, 0)` | a tuple, if its values are accepted by the patterns |
 | `#circle @r`, `#empty` | the tag, if its content is accepted by the pattern |
 | `#node (#node (_, @x, _), _, _)` | patterns can be nested |
@@ -449,5 +475,5 @@ The last expression of a function or of the program gives its result, so there i
 ## Not available yet
 
 - exponentiation `^`
-- records, generic functions
+- generic functions
 - traits, effects, `async`, enumerators

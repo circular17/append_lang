@@ -29,6 +29,8 @@
                 TokenKind.CloseSquareBracket => "]",
                 TokenKind.OpenWideBracket => "{| or [|",
                 TokenKind.CloseWideBracket => "|} or |]",
+                TokenKind.OpenRecord => "{.",
+                TokenKind.CloseRecord => ".}",
                 TokenKind.Pipe => "|",
                 TokenKind.DoubleArrow => "=>",
                 TokenKind.Assignment => "assignment",

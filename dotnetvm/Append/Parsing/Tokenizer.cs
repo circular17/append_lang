@@ -235,6 +235,11 @@
                     pos++;
                     return TokenKind.OpenWideBracket;
                 }
+                else if (c == '{' && c2 == '.' && !IsDigitAt(input, pos + 1) && (pos + 1 == input.Length || input[pos + 1] != '.'))
+                {
+                    pos++;
+                    return TokenKind.OpenRecord;
+                }
                 else if (c == '{')
                     return TokenKind.OpenBrace;
                 else
@@ -312,6 +317,11 @@
                     if (pos < input.Length && input[pos] is '=' or '<') // end included "..=" or not "..<"
                         pos++;
                     return TokenKind.Operator;
+                }
+                else if (c2 == '}')
+                {
+                    pos++;
+                    return TokenKind.CloseRecord;
                 }
                 else
                     return TokenKind.Dot;

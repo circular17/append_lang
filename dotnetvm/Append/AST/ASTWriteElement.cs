@@ -1,0 +1,153 @@
+﻿using Append.Types;
+
+namespace Append.AST
+{
+    /// <summary>
+    /// Where to go inside a value: the index of an element or the name of a field
+    /// </summary>
+    internal class ElementAccess(string? FieldName, ASTNode? Index)
+    {
+        public string? FieldName { get; } = FieldName;
+        public ASTNode? Index { get; set; } = Index;
+
+        /// <summary>
+        /// Position of the field in the record
+        /// </summary>
+        public int FieldIndex { get; set; }
+
+        /// <summary>
+        /// Variable containing the index of the element, so that it is evaluated only once
+        /// </summary>
+        public Variable? IndexVariable { get; set; }
+
+        public override string ToString() => FieldName != null ? "." + FieldName : $"[{Index}]";
+    }
+
+    /// <summary>
+    /// Changes an element of a list or a field of a record: "a[index] := value", "a.name[index] += value"
+    /// </summary>
+    internal class ASTWriteElement(string VarName, ElementAccess[] Path, string Assignment, ASTNode NewValue) : ASTNode
+    {
+        private readonly ElementAccess[] _indexes = [.. Path.Where(p => p.Index != null)];
+
+        public string VarName { get; } = VarName;
+        public ElementAccess[] Path { get; } = Path;
+
+        /// <summary>
+        /// ":=" or an operation followed by "="
+        /// </summary>
+        public string Assignment { get; } = Assignment;
+        public Variable? Variable { get; set; }
+        internal int ParentHops { get; set; }
+
+        /// <summary>
+        /// Result of the operation with the current element, or null if it is only an assignment
+        /// </summary>
+        internal ASTNode? Combined { get; set; }
+
+        /// <summary>
+        /// The indexes, followed by the new value
+        /// </summary>
+        internal override int SubNodeCount => _indexes.Length + 1;
+        internal override ASTNode GetSubNode(int index)
+        {
+            return index < _indexes.Length ? _indexes[index].Index! : NewValue;
+        }
+        internal override void SetSubNode(int index, ASTNode node)
+        {
+            if (index < _indexes.Length)
+                _indexes[index].Index = node;
+            else
+                NewValue = node;
+        }
+
+        internal override (ASTSignal, ASTNode?) Step(VMThread context, ref int step)
+        {
+            if (Variable == null)
+                throw new Exceptions.UnresolvedVariableException();
+            if (step > 0 && step <= _indexes.Length)
+                context.WriteVariable(_indexes[step - 1].IndexVariable!, 0, context.Value);
+            if (step <= _indexes.Length)
+            {
+                var nextNode = step < _indexes.Length ? _indexes[step].Index : Combined ?? NewValue;
+                step++;
+                return (ASTSignal.Enter, nextNode);
+            }
+
+            var newValue = context.Value;
+            context.WriteVariable(Variable, ParentHops, 
+                Modify(context, context.ReadVariable(Variable, ParentHops), 0, newValue));
+            context.Value = Value.Void;
+            return (ASTSignal.Done, null);
+        }
+
+        /// <summary>
+        /// Changes what is inside the value, copying only what may be used somewhere else
+        /// </summary>
+        private Value Modify(VMThread context, Value value, int pathIndex, Value newValue)
+        {
+            if (pathIndex == Path.Length)
+                return newValue;
+            var access = Path[pathIndex];
+            if (access.FieldName == null)
+            {
+                var list = ListValue.Of(value).ToModifiable();
+                var index = list.CheckIndex(context.ReadVariable(access.IndexVariable!, 0).Data.Int, Position);
+                list.Items[index] = Modify(context, list.Items[index], pathIndex + 1, newValue);
+                return Value.FromObject(list, value.TypeId);
+            }
+            if (value.Object is TagValue tagged)
+            {
+                tagged = tagged.ToModifiable();
+                tagged.Content = Modify(context, tagged.Content, pathIndex, newValue);
+                return Value.FromObject(tagged, value.TypeId);
+            }
+            var record = RecordValue.Of(value).ToModifiable();
+            record.Items[access.FieldIndex] = Modify(context, record.Items[access.FieldIndex], pathIndex + 1, newValue);
+            return Value.FromObject(record, value.TypeId);
+        }
+
+        /// <summary>
+        /// Current value of what is about to be changed
+        /// </summary>
+        internal Value ReadElement(VMThread context)
+        {
+            var value = context.ReadVariable(Variable!, ParentHops);
+            foreach (var access in Path)
+                if (access.FieldName != null)
+                    value = RecordValue.Of(value).Items[access.FieldIndex];
+                else
+                {
+                    var list = ListValue.Of(value);
+                    value = list.Items[list.CheckIndex(context.ReadVariable(access.IndexVariable!, 0).Data.Int, Position)];
+                }
+            return value;
+        }
+
+        internal override string ToString(int surroundingPriority)
+            => VarName + string.Concat<ElementAccess>(Path) + $" {Assignment} {NewValue.ToString(surroundingPriority)}";
+    }
+
+    /// <summary>
+    /// Element or field that is about to be changed by <see cref="ASTWriteElement"/>
+    /// </summary>
+    internal class ASTCurrentElement : ASTNodeWithoutSubNodes
+    {
+        private readonly ASTWriteElement _change;
+
+        public ASTCurrentElement(ASTWriteElement change, TypeId type)
+        {
+            _change = change;
+            Type = type;
+            Position = change.Position;
+        }
+
+        internal override (ASTSignal, ASTNode?) Step(VMThread context, ref int step)
+        {
+            context.Value = _change.ReadElement(context).Share();
+            return (ASTSignal.Done, null);
+        }
+
+        internal override string ToString(int surroundingPriority) => "<current element>";
+    }
+}
