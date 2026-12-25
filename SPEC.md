@@ -199,9 +199,9 @@ The values are obtained with [patterns](#pattern-matching). They cannot be chang
 A record contains values with a name. In a type, `:` tells the type of each field. In a value, `=` tells its value:
 
 ```
-type person = #person {. name: string, age: int .}
+type person = {. name: string, age: int .}
 
-var ada = #person {. name = "Ada", age = 36 .}
+var ada = {. name = "Ada", age = 36 .}
 ada.age += 1
 "{ada.name} is {ada.age}" print
 
@@ -218,6 +218,18 @@ let config = {.
 - Fields and indexes can be combined: `team[0].name := "Ada"`, `line.start.x += 1`.
 - There is no default value, so a variable needs an initial value.
 - A keyword can be the name of a field: `node.next`.
+
+The names of the fields already tell what a record is, so it does not need a tag. A tag is useful when there is something to distinguish:
+
+```
+type contact = #relative person | #star person
+
+func c: contact 'describe' -> string
+  | #relative {. name = @n .} -> "{n}, from the family"
+  | #star {. name = @n .} -> "{n}, the star"
+
+#star ada \ describe \ print
+```
 
 ## Tags
 

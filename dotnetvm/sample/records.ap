@@ -1,18 +1,27 @@
 // A record gives a name to each value
-type person = #person {. name: string, age: int .}
+type person = {. name: string, age: int .}
 
-var ada = #person {. name = "Ada", age = 36 .}
+var ada = {. name = "Ada", age = 36 .}
 let before = ada
 ada.age += 1
 "{ada.name} was {before.age}, now {ada.age}" print
 
 // Only the useful fields are written in a case
 func p: person 'describe' -> string
-  | #person {. age < 18, name = @n .} -> "{n} is a minor"
-  | #person {. name = @n .} -> "{n} is an adult"
+  | {. age < 18, name = @n .} -> "{n} is a minor"
+  | {. name = @n .} -> "{n} is an adult"
 
-let people = [ada, #person {. name = "Tom", age = 12 .}]
+let people = [ada, {. name = "Tom", age = 12 .}]
 people map 'describe' \ loop 'print'
+
+// A tag is useful when there is something to distinguish
+type contact = #relative person | #star person
+func c: contact 'introduce' -> string
+  | #relative {. name = @n .} -> "{n}, from the family"
+  | #star {. name = @n .} -> "{n}, the star"
+
+#relative ada \ introduce \ print
+#star {. name = "Zoe", age = 20 .} \ introduce \ print
 
 // Records can contain lists and other records
 var drawing = {.
