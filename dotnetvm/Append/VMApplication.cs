@@ -41,7 +41,7 @@ namespace Append
         public string? FindError(Value value)
         {
             return value.Object is Types.TagValue outcome && Types.OutcomeTypeDef.GetValue(outcome) == null
-                && _types.GetTypeDef(value.TypeId) is Types.OutcomeTypeDef { CanFail: true }
+                && _main != null && _main.Type != Types.TypeId.None && _types.GetTypeDef(_main.Type) is Types.OutcomeTypeDef { CanFail: true }
                 ? outcome.Content.ToString() : null;
         }
 

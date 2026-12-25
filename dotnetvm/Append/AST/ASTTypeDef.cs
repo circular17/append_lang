@@ -1,22 +1,12 @@
-﻿using Append.Types;
-
-namespace Append.AST
+﻿namespace Append.AST
 {
     /// <summary>
-    /// Name given to a type: "type name = type" or "type name = #tag type | #tag"
+    /// Name given to a type or to a choice between several ones: "type name = type | type"
     /// </summary>
-    public class ASTTypeDef(string Name, (string? Tag, string? ContentTypeName)[] Possibilities)
-        : ASTNodeWithoutSubNodes
+    public class ASTTypeDef(string Name, string[] TypeNames) : ASTNodeWithoutSubNodes
     {
         public string Name { get; } = Name;
-
-        /// <summary>
-        /// Tags with the type of what they contain, if any. For a type that is not a tag, there is only the content.
-        /// </summary>
-        public (string? Tag, string? ContentTypeName)[] Possibilities { get; } = Possibilities;
-
-        internal string[] TypeNames => [.. Possibilities.Select(p => 
-            p.Tag == null ? p.ContentTypeName! : TagTypeDef.NameFor(p.Tag, p.ContentTypeName))];
+        public string[] TypeNames { get; } = TypeNames;
 
         internal override (ASTSignal, ASTNode?) Step(VMThread context, ref int step)
         {

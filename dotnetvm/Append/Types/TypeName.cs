@@ -12,11 +12,12 @@
             => (name.StartsWith('#') ? $"({name})" : name) + suffix;
 
         /// <summary>
-        /// Splits the content of brackets: types separated by "," or ";", and what is after "->" if there is one
+        /// Splits the content of brackets: types separated by ",", ";" or "|", and what is after "->" if there is one
         /// </summary>
-        public static (string[] Parts, string? Result) Split(string name)
+        public static (string[] Parts, char Separator, string? Result) Split(string name)
         {
             List<string> parts = [];
+            var separator = '\0';
             int depth = 0, start = 1;
             for (int i = 1; i < name.Length - 1; i++)
             {
@@ -24,16 +25,17 @@
                     depth++;
                 else if (name[i] is ')' or ']')
                     depth--;
-                else if (depth == 0 && (name[i] is ';' or ',' or '-'))
+                else if (depth == 0 && (name[i] is ';' or ',' or '|' or '-'))
                 {
                     parts.Add(name[start..i].Trim());
                     if (name[i] == '-')
-                        return (parts is [VoidTypeDef.VoidLitteral] ? [] : [.. parts], name[(i + 2)..^1].Trim());
+                        return (parts is [VoidTypeDef.VoidLitteral] ? [] : [.. parts], ';', name[(i + 2)..^1].Trim());
+                    separator = name[i];
                     start = i + 1;
                 }
             }
             parts.Add(name[start..^1].Trim());
-            return ([.. parts], null);
+            return ([.. parts], separator, null);
         }
 
         /// <summary>

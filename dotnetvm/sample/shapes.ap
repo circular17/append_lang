@@ -14,6 +14,17 @@ func s: shape 'show' => "{s} has an area of {s area}" print
 #rectangle (2.0, 3.5) \ show
 #empty \ show
 
+// A choice can include another one
+type drawing = shape | #text string
+
+func d: drawing 'describe' -> string
+  | #text @t -> "the text {t}"
+  | _ -> "a shape: {d}"
+
+let circles = [#circle 1.0, #circle 2.0]
+circles map 'describe' \ loop 'print'
+#text "hello" \ describe \ print
+
 // A tag can be used without defining a type, and be written directly as a type
 func a: #point int^2 'plus' b: #point int^2
   => (a, b) | (#point (@ax, @ay), #point (@bx, @by)) -> #point (ax + bx, ay + by)

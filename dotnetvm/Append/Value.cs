@@ -47,6 +47,13 @@ namespace Append
             return this;
         }
 
+        /// <summary>
+        /// Whether the value is suitable for this type. Inside a list or a tuple, a value with a tag 
+        /// may keep a type that is more precise than the one it is seen as.
+        /// </summary>
+        internal readonly bool Matches(TypeId type)
+            => TypeId == type || TypeManager.IsRefType(type) && Object is TagValue or TupleValue or ListValue or FunctionValue;
+
         public readonly bool IsReference => TypeManager.IsRefType(TypeId);
 
         public override readonly string ToString()

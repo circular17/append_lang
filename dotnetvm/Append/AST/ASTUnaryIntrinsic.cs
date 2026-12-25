@@ -30,7 +30,7 @@ namespace Append.AST
 #if DEBUG
             if (step != 1)
                 throw new Exceptions.InvalidStepException();
-            if (context.Value.TypeId != Operation.OperandType)
+            if (!context.Value.Matches(Operation.OperandType))
                 throw new Exceptions.InvalidValueTypeException();
 #endif
             context.Value = Operation.Apply(context.Value);

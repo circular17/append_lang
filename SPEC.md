@@ -218,7 +218,7 @@ In a type, `#a int?` is a tag containing an `int?`, and `(#a int)?` is an option
 
 ## Types
 
-`type` gives a name to a type, or to a choice between several tags:
+`type` gives a name to a type, or to a choice between several ones:
 
 ```
 type point2 = #point int^2
@@ -229,12 +229,16 @@ type shape = #circle float
            | #rectangle (float, float)
            | #empty
 
+type drawing = shape | point2 | #text string      // all the tags of shape, and more
+
 type tree = #empty | #node (tree, int, tree)
 ```
 
-A type is defined outside of functions and blocks, and is available in the whole program. It can contain itself, provided that there is a tag. The same tag cannot be several times in a choice.
+A type is defined outside of functions and blocks, and is available in the whole program. It can contain itself, provided that there is a tag.
 
-A name does not create another type: `point2` and `#point int^2` are the same. A value can be given to any type that accepts its tag, so `#empty` can be a `shape` as well as a `tree`. The other way round, a `shape` is not a `#circle float`, as it can be something else.
+A choice is made of tags, or of types made of tags. A tag can only have one content, so `point2 | point3` is refused. The order does not matter: two choices with the same tags are the same type. Without giving it a name, a choice is written in brackets: `func p: (point2 | #empty) 'f'`.
+
+A name does not create another type: `point2` and `#point int^2` are the same. A value can be given to any type that accepts all its tags: `#empty` can be a `shape` as well as a `tree`, and a `shape` can be a `drawing`. The other way round, a `drawing` is not a `shape`, as it can be something else. As lists and tuples are copied, a `[shape]` can be given where a `[drawing]` is needed. In the same way, a function for a `drawing` can be used as a function for a `shape`.
 
 ```
 var s: shape = #circle 2.5             // without the type, s would only accept #circle float
@@ -242,7 +246,7 @@ s := #empty
 #rectangle (2.0, 3.0) \ area
 ```
 
-- When a function exists for the tag itself and for a type that accepts it, the one for the tag is used. If it exists for several types that accept it, it is an error: store the value in a variable with a type to choose.
+- When a function exists for several types that accept the value, the most specific one is used: for `point2` rather than for `drawing`. If none is more specific than the others, it is an error: store the value in a variable with a type to choose.
 - `=`, `!=`, `string` and `print` are available for all types with tags. Defining a function with the same name replaces them.
 - There is no default value, so a variable needs an initial value.
 
@@ -417,6 +421,6 @@ The last expression of a function or of the program gives its result, so there i
 ## Not available yet
 
 - exponentiation `^`
-- choices between types that already have a name, like `point2 | #empty`
+- choices between types without tag, like `int | string`
 - records, generic functions
 - traits, effects, `async`, enumerators
