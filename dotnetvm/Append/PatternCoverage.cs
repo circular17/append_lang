@@ -4,7 +4,7 @@ using Append.Types;
 namespace Append
 {
     /// <summary>
-    /// Finds values that are not handled by patterns. Tags, tuples and booleans can be enumerated, 
+    /// Finds values that are not handled by patterns. Tags, tuples, booleans and the types of a choice can be enumerated, 
     /// other types are only entirely handled by patterns accepting everything.
     /// </summary>
     internal class PatternCoverage(TypeManager Types, TypeId Type)
@@ -37,12 +37,12 @@ namespace Append
             if (types.Length == 0)
                 return rows.Count == 0 ? [] : null;
 
-            var searchedName = NameOf(searched[0]);
-            if (searchedName != null || searched[0].IsAny && rows.Any(r => NameOf(r[0]) != null))
+            var searchedNames = NamesOf(searched[0]);
+            if (searchedNames != null || searched[0].IsAny && rows.Any(r => NamesOf(r[0]) != null))
             {
                 foreach (var (name, fields) in GetPossibilities(types[0]))
                 {
-                    if (searchedName != null && searchedName != name)
+                    if (searchedNames != null && !searchedNames.Contains(name))
                         continue;
                     var unhandled = FindUnhandled(
                         [.. rows.Select(r => Expand(r, name, fields.Length)).OfType<Pattern[]>()],
@@ -51,7 +51,8 @@ namespace Append
                     if (unhandled != null)
                     {
                         var values = unhandled[..fields.Length];
-                        var text = name == TupleName ? $"({string.Join(", ", values)})"
+                        var text = name.StartsWith(':') ? values[0] == "_" ? "_" + name : values[0]
+                            : name == TupleName ? $"({string.Join(", ", values)})"
                             : string.Join(" ", [name, .. values.Select(v => v.StartsWith('#') && v.Contains(' ') ? $"({v})" : v)]);
                         return [text, .. unhandled[fields.Length..]];
                     }
@@ -68,7 +69,8 @@ namespace Append
         private (string Name, TypeId[] Fields)[] GetPossibilities(TypeId type)
         {
             if (Types.GetTypeDef(type) is TagTypeDef tagType)
-                return [.. tagType.Tags.Select(t => ("#" + t.Name, t.HasContent ? new[] { t.ContentType } : []))];
+                return [.. tagType.Tags.Select(t => ("#" + t.Name, t.HasContent ? new[] { t.ContentType } : [])),
+                    .. tagType.Others.Select(t => (NameOf(t), new[] { t }))];
             else if (Types.GetTypeDef(type) is TupleTypeDef tuple)
                 return [(TupleName, tuple.ElementTypes)];
             else
@@ -76,16 +78,24 @@ namespace Append
         }
 
         /// <summary>
-        /// Name of the possibility accepted by the pattern, or null if it is not limited to a specific one
+        /// Name of the possibility for a type of a choice
         /// </summary>
-        private static string? NameOf(Pattern pattern)
+        private string NameOf(TypeId type) => ": " + Types.GetTypeDef(type).Name;
+
+        /// <summary>
+        /// Names of the possibilities accepted by the pattern, or null if it is not limited to specific ones
+        /// </summary>
+        private string[]? NamesOf(Pattern pattern)
         {
+            if (pattern.ChosenType != TypeId.None)
+                return [NameOf(pattern.ChosenType)];
             return pattern switch
             {
-                TagPattern tag => "#" + tag.TagName,
-                TuplePattern => TupleName,
+                TypePattern { IsAny: false } type => [.. type.Tags.Select(t => "#" + t.Name), .. type.Others.Select(NameOf)],
+                TagPattern tag => ["#" + tag.TagName],
+                TuplePattern => [TupleName],
                 ComparisonPattern { OperatorName: "=", Value: ASTConst { Value.TypeId: TypeId.Bool } constant }
-                    => constant.Value.ToString(),
+                    => [constant.Value.ToString()],
                 _ => null
             };
         }
@@ -94,12 +104,16 @@ namespace Append
         /// Replaces the first pattern by the patterns of the values it contains, 
         /// or returns null if it does not accept this possibility
         /// </summary>
-        private static Pattern[]? Expand(Pattern[] row, string name, int fieldCount)
+        private Pattern[]? Expand(Pattern[] row, string name, int fieldCount)
         {
             if (row[0].IsAny)
                 return [.. Enumerable.Repeat(new AnyPattern(), fieldCount), .. row[1..]];
-            if (NameOf(row[0]) != name)
+            if (NamesOf(row[0])?.Contains(name) != true)
                 return null;
+            if (row[0] is TypePattern)
+                return [.. Enumerable.Repeat(new AnyPattern(), fieldCount), .. row[1..]];
+            if (row[0].ChosenType != TypeId.None)
+                return [row[0].WithoutChoice(), .. row[1..]];
             return row[0] switch
             {
                 TagPattern { Content: Pattern content } => [content, .. row[1..]],

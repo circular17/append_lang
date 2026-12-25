@@ -21,7 +21,7 @@
     }
 
     /// <summary>
-    /// Type accepting one tag, or a choice between several ones
+    /// Type accepting one tag, or a choice between several ones and other types
     /// </summary>
     public class TagTypeDef(string name) : TypeDef(name, [])
     {
@@ -29,6 +29,13 @@
         /// Set after the creation, because the content can refer to the type itself
         /// </summary>
         public Tag[] Tags { get; internal set; } = [];
+
+        /// <summary>
+        /// Types that are accepted without tag, for a choice. A value then keeps its own type, to be recognized.
+        /// </summary>
+        public TypeId[] Others { get; internal set; } = [];
+
+        internal bool IsChoice => Tags.Length + Others.Length > 1;
 
         public Tag? FindTag(string tagName) => Tags.FirstOrDefault(t => t.Name == tagName);
 
@@ -40,6 +47,6 @@
         public override Value MakeValueFromLiteral(TypeId typeId, string text)
             => throw new NotSupportedException();
 
-        public override string ToLiteral(Value value) => value.ToString();
+        public override string ToLiteral(Value value) => NestedValue.ToText(value);
     }
 }

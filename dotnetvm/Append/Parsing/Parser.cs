@@ -324,9 +324,9 @@ namespace Append.Parsing
         {
             var position = CurrentPosition;
             if (TryToken(TokenKind.AnyValue))
-                pattern = new AnyPattern();
+                pattern = TryPatternType(out var typeName) ? new TypePattern(null, typeName) : new AnyPattern();
             else if (TryToken(TokenKind.Capture, out string capture))
-                pattern = new CapturePattern(capture[1..]);
+                pattern = TryPatternType(out var typeName) ? new TypePattern(capture[1..], typeName) : new CapturePattern(capture[1..]);
             else if (TryToken(TokenKind.Tag, out string tag))
             {
                 TryPattern(out var content);
@@ -369,6 +369,14 @@ namespace Append.Parsing
             }
             pattern!.Position = position;
             return true;
+        }
+
+        private bool TryPatternType([NotNullWhen(true)] out string? typeName)
+        {
+            typeName = null;
+            if (!TryToken(TokenKind.Colon))
+                return false;
+            return TryTypeName(out typeName) ? true : throw new MissingTypeException();
         }
 
         /// <summary>

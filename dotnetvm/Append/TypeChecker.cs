@@ -104,6 +104,8 @@ namespace Append
         {
             if (node is not (ASTMatchedValue or ASTCurrentElement))
                 node.Type = TypeId.Void;
+            if (node is ASTList or ASTTuple or ASTLambda or ASTFunctionRef)
+                expected = WithPossibilities(expected);
             switch (node)
             {
                 case ASTConst constant:
@@ -662,9 +664,9 @@ namespace Append
             var (definition, id) = incomplete;
             if (!_followed.Add(definition))
                 throw ContainsItselfWithoutTag(definition);
-            type.Tags = FindTags(definition.TypeNames, $"'{definition.Name}'", definition);
+            (type.Tags, type.Others) = FindPossibilities(definition.TypeNames, $"'{definition.Name}'", definition);
             _incomplete.Remove(type);
-            if (type.Tags.Length == 1)
+            if (!type.IsChoice)
                 _singleTagTypes.TryAdd(type.Tags[0], id);
             else
                 _choices.Add((id, type));
@@ -675,16 +677,19 @@ namespace Append
             => new($"The type '{definition.Name}' cannot contain itself without a tag.", definition.Position);
 
         /// <summary>
-        /// All the tags accepted by one of the types
+        /// Finds all what is accepted by one of the types: tags and other types
         /// </summary>
-        private Tag[] FindTags(string[] typeNames, string target, ASTNode node)
+        private (Tag[] Tags, TypeId[] Others) FindPossibilities(string[] typeNames, string target, ASTNode node)
         {
             List<Tag> tags = [];
+            List<TypeId> others = [];
             for (int i = 0; i < typeNames.Length; i++)
             {
-                if (typeNames[i].StartsWith('#') && typeNames[..i].Contains(typeNames[i]))
-                    throw new CompileException($"The tag {typeNames[i]} is several times in {target}.", node.Position);
-                foreach (var tag in FindTags(typeNames[i], node))
+                if (typeNames[..i].Contains(typeNames[i]))
+                    throw new CompileException((typeNames[i].StartsWith('#') ? "The tag " : "The type ") 
+                        + $"{typeNames[i]} is several times in {target}.", node.Position);
+                var (newTags, newOthers) = FindPossibilities(typeNames[i], node);
+                foreach (var tag in newTags)
                 {
                     var other = tags.FirstOrDefault(t => t.Name == tag.Name);
                     if (other == null)
@@ -692,18 +697,22 @@ namespace Append
                     else if (other != tag)
                         throw new CompileException($"The tag #{tag.Name} is several times in {target}, with different contents.", node.Position);
                 }
+                others.AddRange(newOthers.Except(others));
             }
-            return [.. tags];
+            return ([.. tags], [.. others]);
         }
 
-        private Tag[] FindTags(string typeName, ASTNode node)
+        private (Tag[] Tags, TypeId[] Others) FindPossibilities(string typeName, ASTNode node)
         {
             if (typeName.StartsWith('#'))
-                return [FindTag(typeName, node)];
-            var type = FindTagType(FindType(typeName, node)) 
-                ?? throw new CompileException($"A choice is only possible between tags, but '{typeName}' is not one.", node.Position);
+                return ([FindTag(typeName, node)], []);
+            var id = FindType(typeName, node);
+            if (id == TypeId.Void)
+                throw new CompileException("There is no value of type void to have in a choice.", node.Position);
+            if (FindTagType(id) is not TagTypeDef type)
+                return ([], [id]);
             Complete(type);
-            return type.Tags;
+            return (type.Tags, type.Others);
         }
 
         /// <summary>
@@ -722,14 +731,15 @@ namespace Append
         }
 
         /// <summary>
-        /// Type accepting these tags, created the first time. The order does not matter.
+        /// Type accepting these tags and other types, created the first time. The order does not matter.
         /// </summary>
         /// <param name="name">Name if it is created</param>
-        private TypeId FindChoiceType(Tag[] tags, string? name)
+        private TypeId FindChoiceType((Tag[] Tags, TypeId[] Others) possibilities, string? name)
         {
-            if (tags.Length == 1)
-                return FindSingleTagType(tags[0]);
-            if (tags.Length == 2 && tags.FirstOrDefault(t => t.Name == OutcomeTypeDef.OkTag) is Tag ok)
+            var (tags, others) = possibilities;
+            if (tags.Length + others.Length == 1)
+                return tags.Length == 1 ? FindSingleTagType(tags[0]) : others[0];
+            if (tags.Length == 2 && others.Length == 0 && tags.FirstOrDefault(t => t.Name == OutcomeTypeDef.OkTag) is Tag ok)
             {
                 var missing = tags.First(t => t != ok);
                 var canFail = missing == Types.FindTag(OutcomeTypeDef.ErrorTag, TypeId.String);
@@ -737,9 +747,11 @@ namespace Append
                     return FindOutcomeType(ok.HasContent ? ok.ContentType : TypeId.Void, canFail);
             }
             foreach (var (existing, definition) in _choices)
-                if (definition.Tags.Length == tags.Length && tags.All(definition.Tags.Contains))
+                if (definition.Tags.Length == tags.Length && tags.All(definition.Tags.Contains)
+                    && definition.Others.Length == others.Length && others.All(definition.Others.Contains))
                     return existing;
-            var type = new TagTypeDef(name ?? TagTypeDef.NameForChoice(tags.Select(NameOf))) { Tags = tags };
+            var type = new TagTypeDef(name ?? TagTypeDef.NameForChoice([.. others.Select(NameOf), .. tags.Select(NameOf)]))
+                { Tags = tags, Others = others };
             var id = Types.AddRefType(type);
             _choices.Add((id, type));
             NativeTypes.AddCommonFunctions(Types, GlobalScope, id);
@@ -795,13 +807,47 @@ namespace Append
                 return false;
             return (Types.GetTypeDef(from), Types.GetTypeDef(to)) switch
             {
-                (TagTypeDef a, TagTypeDef b) => a.Tags.All(b.Tags.Contains),
-                (ListTypeDef a, ListTypeDef b) => IsConvertible(a.ElementType, b.ElementType),
-                (TupleTypeDef a, TupleTypeDef b) => AreAccepted(a.ElementTypes, b.ElementTypes),
-                (FunctionTypeDef a, FunctionTypeDef b) => AreAccepted(b.Parameters, a.Parameters) && AreAccepted([a.ReturnType], [b.ReturnType]),
+                (TagTypeDef a, TagTypeDef b) => a.Tags.All(b.Tags.Contains) && a.Others.All(t => FindChosenType(t, b) != TypeId.None),
+                (_, TagTypeDef b) => FindChosenType(from, b) != TypeId.None,
+                (ListTypeDef a, ListTypeDef b) => AreContentsAccepted([a.ElementType], [b.ElementType]),
+                (TupleTypeDef a, TupleTypeDef b) => AreContentsAccepted(a.ElementTypes, b.ElementTypes),
+                (FunctionTypeDef a, FunctionTypeDef b) => AreContentsAccepted(b.Parameters, a.Parameters) && AreContentsAccepted([a.ReturnType], [b.ReturnType]),
                 _ => false
             };
         }
+
+        /// <summary>
+        /// Type among the ones without tag of a choice that a value of the given type will have, or None
+        /// </summary>
+        private TypeId FindChosenType(TypeId type, TagTypeDef choice)
+            => choice.Others.Contains(type) ? type : choice.Others.FirstOrDefault(other => IsConvertible(type, other));
+
+        /// <summary>
+        /// Whether each type is accepted, without having to change the values. This is the case of what is
+        /// inside a list or a tuple, which must thus already have the exact type to be recognized in a choice.
+        /// </summary>
+        private bool AreContentsAccepted(IReadOnlyList<TypeId> from, IReadOnlyList<TypeId> to)
+            => AreAccepted(from, to) && Enumerable.Range(0, from.Count).All(i => from[i] == to[i]
+                || FindTagType(to[i]) is not TagTypeDef choice
+                || (FindTagType(from[i]) is TagTypeDef other ? other.Others.All(choice.Others.Contains) 
+                    : choice.Others.Contains(from[i]) && IsPrecise(from[i])));
+
+        /// <summary>
+        /// Whether no other type can be converted to this one, so that the values always have exactly this type
+        /// </summary>
+        private bool IsPrecise(TypeId type)
+            => Types.GetTypeDef(type) switch
+            {
+                TagTypeDef => false,
+                FunctionTypeDef function => function.Parameters.Append(function.ReturnType).All(IsPrecise),
+                TypeDef other => other.Parameters.All(IsPrecise)
+            };
+
+        /// <summary>
+        /// Adds the types that are possible in a choice
+        /// </summary>
+        private TypeId[]? WithPossibilities(IReadOnlyCollection<TypeId>? expected)
+            => expected == null ? null : [.. expected.Concat(expected.SelectMany(t => FindTagType(t)?.Others ?? [])).Distinct()];
 
         /// <summary>
         /// Whether each type is the wanted one or can be converted to it
@@ -815,7 +861,18 @@ namespace Append
         /// Makes the node of the wanted type, if it can be converted to it
         /// </summary>
         private ASTNode Convert(ASTNode node, TypeId type)
-            => IsConvertible(node.Type, type) ? new ASTConvert(node, type) : node;
+        {
+            if (!IsConvertible(node.Type, type))
+                return node;
+            Dictionary<TypeId, TypeId> changes = [];
+            if (FindTagType(type) is not TagTypeDef choice)
+                return new ASTConvert(node, type, type, changes);
+            if (FindTagType(node.Type) is not TagTypeDef original)
+                return new ASTConvert(node, type, FindChosenType(node.Type, choice), changes);
+            foreach (var other in original.Others)
+                changes.Add(other, FindChosenType(other, choice));
+            return new ASTConvert(node, type, type, changes);
+        }
 
         /// <summary>
         /// Checks the tuple, each value having its own type
@@ -854,7 +911,7 @@ namespace Append
         /// </summary>
         private string DescribeTagDifference(TypeId expected, TypeId actual)
         {
-            if (FindTagType(actual) is not { Tags: [Tag tag] } || FindTagType(expected)?.FindTag(tag.Name) is not Tag other)
+            if (FindTagType(actual) is not { Tags: [Tag tag], IsChoice: false } || FindTagType(expected)?.FindTag(tag.Name) is not Tag other)
                 return "";
             return $" It accepts #{tag.Name} " + (other.HasContent ? $"with a value of type {NameOf(other.ContentType)}." : "without value.");
         }
@@ -928,17 +985,45 @@ namespace Append
         private ASTNode? CheckPattern(Pattern pattern, Variable variable, int[] path, TypeId type,
             Scope scope, Scope caseScope, Context context, List<ASTNode> captures)
         {
+            // the pattern can apply to one of the types of a choice
+            if (FindTagType(type) is { Others.Length: > 0 } choice)
+            {
+                pattern.ChosenType = pattern switch
+                {
+                    TuplePattern tuple => choice.Others.FirstOrDefault(t => 
+                        Types.GetTypeDef(t) is TupleTypeDef other && other.ElementTypes.Length == tuple.Items.Length),
+                    ComparisonPattern { OperatorName: not "!=", Value: ASTConst constant } 
+                        when choice.Others.Contains(constant.Value.TypeId) => constant.Value.TypeId,
+                    _ => TypeId.None
+                };
+                if (pattern.ChosenType != TypeId.None)
+                {
+                    var typeTest = new ASTTypeTest(variable, path, [], [pattern.ChosenType]);
+                    var chosenCondition = CheckPattern(pattern.WithoutChoice(), variable, path, pattern.ChosenType, 
+                        scope, caseScope, context, captures);
+                    return chosenCondition == null ? typeTest : Combine(typeTest, chosenCondition, isAnd: true);
+                }
+            }
+
             switch (pattern)
             {
                 case AnyPattern:
                     return null;
 
+                case TypePattern typePattern:
+                    var wanted = FindType(typePattern.TypeName, new ASTConst(Value.Void) { Position = pattern.Position });
+                    typePattern.IsAlwaysTrue = wanted == type;
+                    (typePattern.Tags, typePattern.Others) = FindTagType(wanted) is TagTypeDef wantedTags
+                        ? (wantedTags.Tags, wantedTags.Others) : ([], [wanted]);
+                    if (wanted != type && (FindTagType(type) is not TagTypeDef possible 
+                        || !typePattern.Tags.All(possible.Tags.Contains) || !typePattern.Others.All(possible.Others.Contains)))
+                        throw new CompileException($"The value is of type {NameOf(type)}, so it cannot be of type {NameOf(wanted)}.", pattern.Position);
+                    if (typePattern.Name != null)
+                        AddCapture(typePattern.Name, wanted);
+                    return typePattern.IsAlwaysTrue ? null : new ASTTypeTest(variable, path, typePattern.Tags, typePattern.Others);
+
                 case CapturePattern capture:
-                    var captured = context.Container.AddLocalVariable(capture.Name, "", type);
-                    captured.Kind = VariableKind.Capture;
-                    if (!caseScope.TryAddVariable(captured))
-                        throw new CompileException($"There are several captures named '@{capture.Name}'.", capture.Position);
-                    captures.Add(new ASTWriteVar(capture.Name, new ASTMatchedValue(variable, path, type)) { Variable = captured });
+                    AddCapture(capture.Name, type);
                     return null;
 
                 case TagPattern tagPattern:
@@ -978,6 +1063,15 @@ namespace Append
 
                 default:
                     throw new NotSupportedException(pattern.GetType().Name);
+            }
+
+            void AddCapture(string name, TypeId capturedType)
+            {
+                var captured = context.Container.AddLocalVariable(name, "", capturedType);
+                captured.Kind = VariableKind.Capture;
+                if (!caseScope.TryAddVariable(captured))
+                    throw new CompileException($"There are several captures named '@{name}'.", pattern.Position);
+                captures.Add(new ASTWriteVar(name, new ASTMatchedValue(variable, path, capturedType)) { Variable = captured });
             }
         }
 
@@ -1307,6 +1401,12 @@ namespace Append
         /// </summary>
         private ASTFunction? ChooseFunction(ASTFunction[] candidates, TypeId[] types, ASTCall call)
         {
+            // for precise types, a native function is not replaced by the one of a choice.
+            // Comparing values of two different types is not a comparison of choices.
+            candidates = [.. candidates.Where(f => f.Intrinsic == null || types.Length < 2 
+                || types.Where((t, i) => f.Variables[i].TypeId == t).Any())];
+            if (types.All(IsPrecise) && candidates.FirstOrDefault(f => f.SameParameterTypes(types)) is ASTFunction precise)
+                return precise;
             foreach (var isNative in new[] { false, true })
             {
                 var functions = candidates.Where(f => f.Intrinsic != null == isNative).ToArray();
@@ -1347,7 +1447,7 @@ namespace Append
             {
                 if (!_followed.Add(definition))
                     throw ContainsItselfWithoutTag(definition);
-                var type = IsChoice(definition) ? FindChoiceType(FindTags(definition.TypeNames, $"'{name}'", definition), name)
+                var type = IsChoice(definition) ? FindChoiceType(FindPossibilities(definition.TypeNames, $"'{name}'", definition), name)
                     : FindType(definition.TypeNames[0], definition);
                 GlobalScope.AddType(type, name);
                 return type;
@@ -1365,7 +1465,7 @@ namespace Append
             {
                 var (parameterNames, separator, returnTypeName) = TypeName.Split(name);
                 if (separator == '|')
-                    return FindChoiceType(FindTags(parameterNames, name, node), null);
+                    return FindChoiceType(FindPossibilities(parameterNames, name, node), null);
                 var parameterTypes = parameterNames.Select(n => FindType(n, node)).ToArray();
                 if (returnTypeName == null && parameterTypes.Length == 1)
                     return parameterTypes[0];
