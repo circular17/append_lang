@@ -82,9 +82,40 @@
         }
 
         /// <summary>
+        /// Splits "type-type-name" for a generic type
+        /// </summary>
+        public static string[] SplitGeneric(string name) => name.StartsWith('#') ? [name] : SplitContent(name, '-');
+
+        /// <summary>
+        /// Name to write before the dash of a generic type, or in place of a free type
+        /// </summary>
+        public static string ToArgument(string name) => name.StartsWith('#') ? $"({name})" : name;
+
+        /// <summary>
+        /// Replaces the names of the free types
+        /// </summary>
+        public static string Replace(string name, IReadOnlyDictionary<string, string> choice)
+            => System.Text.RegularExpressions.Regex.Replace(name, UsedName, m => choice.GetValueOrDefault(m.Value, m.Value));
+
+        /// <summary>
+        /// Free types that are mentioned in the name of a type, inside a generic definition
+        /// </summary>
+        public static string[] FindFreeNames(string name)
+            => [.. System.Text.RegularExpressions.Regex.Matches(name, FreeTypeName).Select(m => m.Groups[1].Value).Distinct()];
+
+        /// <summary>
+        /// Replaces the free types that are mentioned in the name of a type
+        /// </summary>
+        public static string ReplaceFree(string name, Func<string, string> choose)
+            => System.Text.RegularExpressions.Regex.Replace(name, FreeTypeName, m => choose(m.Groups[1].Value));
+
+        private const string FreeTypeName = @"(?<!#)\bany (\w+)";
+        private const string UsedName = @"(?<![#\w])\w+\b(?!:)";
+
+        /// <summary>
         /// Names of the types that are used, without the tags and the fields
         /// </summary>
         public static IEnumerable<string> FindNames(string name)
-            => System.Text.RegularExpressions.Regex.Matches(name, @"(?<![#\w])\w+\b(?!:)").Select(m => m.Value);
+            => System.Text.RegularExpressions.Regex.Matches(name, UsedName).Select(m => m.Value);
     }
 }

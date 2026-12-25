@@ -18,7 +18,19 @@ namespace Append
 
         private readonly Dictionary<string, List<AST.ASTFunction>> _functions = [];
 
-        private readonly Dictionary<string, AST.Variable> _variables = [];
+        private readonly Dictionary<string, List<AST.ASTFunction>> _genericFunctions = [];
+
+        private Dictionary<string, AST.Variable> _variables = [];
+
+        /// <summary>
+        /// Same scope, except that the variables defined afterwards will not be visible
+        /// </summary>
+        internal Scope WithCurrentVariables()
+        {
+            var copy = (Scope)MemberwiseClone();
+            copy._variables = new(_variables);
+            return copy;
+        }
 
         public void AddType(Types.TypeId typeId, Types.TypeDef typeDef) => AddType(typeId, typeDef.Name);
 
@@ -48,10 +60,11 @@ namespace Append
 
         public void AddFunction(AST.ASTFunction function)
         {
-            if (!_functions.TryGetValue(function.Name, out var list))
+            var functions = function.Generic == null ? _functions : _genericFunctions;
+            if (!functions.TryGetValue(function.Name, out var list))
             {
                 list = [];
-                _functions.Add(function.Name, list);
+                functions.Add(function.Name, list);
             }
             if (list.Any(f => f.SameParameterTypes(function.Parameters.Select(p => p.TypeId))))
                 throw new DuplicateSignatureException();
@@ -71,6 +84,17 @@ namespace Append
         {
             for (var scope = this; scope != null; scope = scope.Parent)
                 if (scope._functions.TryGetValue(name, out var list))
+                    foreach (var function in list)
+                        yield return function;
+        }
+
+        /// <summary>
+        /// All visible generic functions with this name, from the innermost scope
+        /// </summary>
+        internal IEnumerable<AST.ASTFunction> FindGenericFunctions(string name)
+        {
+            for (var scope = this; scope != null; scope = scope.Parent)
+                if (scope._genericFunctions.TryGetValue(name, out var list))
                     foreach (var function in list)
                         yield return function;
         }
@@ -106,6 +130,7 @@ namespace Append
         internal void Clear()
         {
             _functions.Clear();
+            _genericFunctions.Clear();
             _types.Clear();
             _variables.Clear();
         }

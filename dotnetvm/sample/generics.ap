@@ -1,0 +1,46 @@
+// A generic function works with several types
+any T func list: [T] 'second' -> T? => list at 1
+any T, U func (@a: T, @b: U) 'swap' => (b, a)
+
+[1, 2, 3] second \ print
+["Ada", "Alan"] second \ print
+(1, "a") swap \ print
+
+// With "like", it can do what is possible with an int, and works with similar types
+any T like int func list: [T] 'max' -> T? {
+  list count = 0 ? return #none
+  var m = list[0]
+  list loop @x { x > m ? m := x }
+  #ok m
+}
+[3, 9, 2] max \ print
+["b", "z", "c"] max \ print
+
+// It can receive a function
+any T, U func list: [T] 'convert' f: (T => U) -> [U] {
+  var result: [U] = []
+  list loop @x { result ++= [x f] }
+  result
+}
+[1, 2, 3] convert @x => "number {x}" \ print
+
+// A generic type is defined the way it is used
+type T-tree = #empty | #node (T-tree, T, T-tree)
+
+any T like int func t: T-tree 'insert' x: T -> T-tree
+  | #empty -> #node (#empty, x, #empty)
+  | #node (@left, @value, @right) -> x < value ?
+    #node (left insert x, value, right)
+    else #node (left, value, right insert x)
+
+any T func _: T-tree 'to_list' -> [T]
+  | #empty -> []
+  | #node (@left, @value, @right) -> left to_list ++ [value] ++ (right to_list)
+
+var numbers: int-tree = #empty
+[5, 3, 8] loop @n { numbers := numbers insert n }
+numbers to_list \ print
+
+var names: string-tree = #empty
+["Grace", "Ada", "Alan"] loop @n { names := names insert n }
+names to_list \ print

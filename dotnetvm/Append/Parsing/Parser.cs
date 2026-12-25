@@ -33,6 +33,11 @@ namespace Append.Parsing
 
         private int _blockDepth;
 
+        /// <summary>
+        /// Names of the types that replace the free ones, when making a function from a generic one
+        /// </summary>
+        private Dictionary<string, string> _typeChoice = [];
+
         public ASTMain Parse() => ParseFrom(0, ParseProgram);
 
         private T ParseFrom<T>(int start, Func<T> parse)
@@ -255,6 +260,13 @@ namespace Append.Parsing
                 throw new ParsingException("A type must be defined outside of blocks.", position);
             if (!TryIdentifier(out var typeName))
                 throw new ExpectedTokenException(TokenKind.Identifier);
+            List<string> freeNames = [];
+            while (TryToken(TokenKind.Operator, "-"))
+            {
+                freeNames.Add(typeName);
+                if (!TryIdentifier(out typeName))
+                    throw new ExpectedTokenException(TokenKind.Identifier);
+            }
             if (!TryToken(TokenKind.Operator, "="))
                 throw new ParsingException("Expecting '=' and a type.");
             SkipEOL();
@@ -269,7 +281,7 @@ namespace Append.Parsing
                 possibilities.Add(ParseSingleType());
             } while (TryNextCase());
             CheckNoFunctionType();
-            type = At(position, new ASTTypeDef(typeName, [.. possibilities]));
+            type = At(position, new ASTTypeDef(typeName, [.. possibilities]) { FreeNames = [.. freeNames] });
             return true;
         }
 
@@ -524,6 +536,12 @@ namespace Append.Parsing
 
         private bool TryFunction([NotNullWhen(true)] out ASTFunction? function)
         {
+            if (IsToken(TokenKind.Identifier) && Tokens[_index].ToString() == "any" && IsToken(TokenKind.Identifier, _index + 1))
+            {
+                function = ParseGenericFunction();
+                return true;
+            }
+
             var position = CurrentPosition;
             if (!TryKeyword("func"))
             {
@@ -569,6 +587,43 @@ namespace Append.Parsing
                 function.Body = body;
             }
             return true;
+        }
+
+        /// <summary>
+        /// Generic function: "any T, U like type func ..."
+        /// </summary>
+        private ASTFunction ParseGenericFunction()
+        {
+            _index++;
+            List<FreeType> freeTypes = [];
+            do
+            {
+                SkipEOL();
+                var position = CurrentPosition;
+                if (!TryIdentifier(out var name))
+                    throw new ParsingException("Expecting the name of a type that can be anything, for example 'any T'.");
+                if (freeTypes.Any(t => t.Name == name))
+                    throw new ParsingException($"The type '{name}' is several times after 'any'.", position);
+                freeTypes.Add(new FreeType(name, TryToken(TokenKind.Identifier, "like") ? ParseSingleType() : null));
+            } while (TryToken(TokenKind.Comma));
+            SkipEOL();
+            if (!IsKeyword("func"))
+                throw new ParsingException($"Expecting 'func' after 'any {string.Join(", ", freeTypes)}'.");
+
+            var start = _index;
+            var outerChoice = _typeChoice;
+            // they hide the ones of an outer function
+            _typeChoice = outerChoice.Where(c => !freeTypes.Any(t => t.Name == c.Key)).ToDictionary();
+            var choiceHere = _typeChoice;
+            TryFunction(out var function);
+            _typeChoice = outerChoice;
+            function!.Generic = new GenericHeader([.. freeTypes], choice =>
+            {
+                var parser = new Parser(Text) { Tokens = Tokens, _index = start, _typeChoice = choiceHere.Concat(choice).ToDictionary() };
+                parser.TryFunction(out var instance);
+                return instance!;
+            });
+            return function;
         }
 
         private bool TryBlock([NotNullWhen(true)] out ASTBlock? block)
@@ -724,11 +779,41 @@ namespace Append.Parsing
         }
 
         /// <summary>
-        /// Name of a type, "[type]" for a list, "(type, type)" for a tuple, "(type => type)" for a function 
+        /// Name of a type, "type-name" for a generic type, "[type]" for a list, "(type, type)" for a tuple, "(type => type)" for a function 
         /// "(type | type)" for a choice, "{. name: type }" for a record or "#tag type". It can be followed by "^2" to have it twice in a tuple, 
         /// by "?" if the value is optional or "!" if it can be an error.
         /// </summary>
         private bool TryTypeName([NotNullWhen(true)] out string? typeName)
+        {
+            if (!TryTypeAlone(out typeName))
+                return false;
+            while (true)
+            {
+                if (TryToken(TokenKind.Operator, Operations.Exponentiation))
+                {
+                    var position = CurrentPosition;
+                    if (!TryToken(TokenKind.Number, out string number) || !int.TryParse(number, out var count) || count is < 2 or > 100)
+                        throw new ParsingException("Expecting the number of values after '^', from 2 to 100.", position);
+                    typeName = Types.TupleTypeDef.NameFor(Enumerable.Repeat(typeName, count));
+                }
+                else if (TryOperator(out var suffix, _typeSuffixes))
+                {
+                    typeName = Types.TypeName.WithSuffix(typeName, suffix);
+                    if (IsToken(TokenKind.Operator) && _typeSuffixes.Contains(Tokens[_index].ToString()))
+                        throw new ParsingException("A type can only have one '?' or '!'.");
+                }
+                else if (TryToken(TokenKind.Operator, "-"))
+                {
+                    if (!TryTypeAlone(out var next))
+                        throw new MissingTypeException();
+                    typeName = Types.TypeName.ToArgument(typeName) + "-" + Types.TypeName.ToArgument(next);
+                }
+                else
+                    return true;
+            }
+        }
+
+        private bool TryTypeAlone([NotNullWhen(true)] out string? typeName)
         {
             if (TryToken(TokenKind.OpenSquareBracket))
             {
@@ -746,22 +831,10 @@ namespace Append.Parsing
             }
             else if (TryToken(TokenKind.Tag, out string tag))
                 typeName = Types.TagTypeDef.NameFor(tag[1..], ParseTagContentType());
-            else if (!TryIdentifier(out typeName))
+            else if (TryIdentifier(out typeName))
+                typeName = _typeChoice.GetValueOrDefault(typeName, typeName);
+            else
                 return false;
-
-            while (TryToken(TokenKind.Operator, Operations.Exponentiation))
-            {
-                var position = CurrentPosition;
-                if (!TryToken(TokenKind.Number, out string number) || !int.TryParse(number, out var count) || count is < 2 or > 100)
-                    throw new ParsingException("Expecting the number of values after '^', from 2 to 100.", position);
-                typeName = Types.TupleTypeDef.NameFor(Enumerable.Repeat(typeName, count));
-            }
-            if (TryOperator(out var suffix, _typeSuffixes))
-            {
-                typeName = Types.TypeName.WithSuffix(typeName, suffix);
-                if (IsToken(TokenKind.Operator) && _typeSuffixes.Contains(Tokens[_index].ToString()))
-                    throw new ParsingException("A type can only have one '?' or '!'.");
-            }
             return true;
         }
 
@@ -1542,7 +1615,7 @@ namespace Append.Parsing
         private ASTNode ParseStringValue(int start, int end)
         {
             // keep the beginning of the program so that positions are the same
-            var parser = new Parser(Text[..end]);
+            var parser = new Parser(Text[..end]) { _typeChoice = _typeChoice };
             return parser.ParseFrom(start, () =>
             {
                 parser.SkipEOL();

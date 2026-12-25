@@ -314,6 +314,50 @@ j sum
 
 The value must be recognized with a pattern before using it as an `int`, so `j + 1` is an error. `=` and `!=` can compare a choice with one of its possibilities: `j = 5`.
 
+## Generics
+
+A generic function works with several types. `any` gives a name to a type that can be anything. It is deduced from the values when calling the function:
+
+```
+any T func list: [T] 'second' -> T? => list at 1
+any T, U func (@a: T, @b: U) 'swap' => (b, a)
+
+[1, 2, 3] second          // #ok 2
+(1, "a") swap             // ("a", 1)
+```
+
+As a value of such a type can be anything, it can be given, stored, compared with `=` or written, but there is no `+` for example. With `like`, the function can do what is possible with the given type:
+
+```
+any T like int
+func {. x = @ax: T, y = @ay: T } 'plus' {. x = @bx: T, y = @by: T }
+  => {. x = ax + bx, y = ay + by }
+
+{. x = 1.5, y = 2.0 } plus {. x = 3.0, y = 4.0 }
+```
+
+- The definition is checked with `int` here, even if the function is not used. It is then checked for each other type it is used with, so `float` is accepted because it has `+` as well. Otherwise the error is where the function is called.
+- `any` applies only to the function that follows, on the same line or on the next one.
+- The same name is the same type everywhere in the function.
+- Each type after `any` must be in the parameters.
+- If there is also a function for the precise type, like `[int]`, it is preferred.
+
+A generic type is defined the way it is used, with the types to choose before a dash:
+
+```
+type T-tree = #empty | #node (T-tree, T, T-tree)
+type K-V-table = [(K, V)]
+
+any T func _: T-tree 'size' -> int
+  | #empty -> 0
+  | #node (@left, _, @right) -> left size + 1 + right size
+
+var t: int-tree = #empty
+var ages: string-int-table = [("Ada", 36)]
+```
+
+Each type takes what it needs just before it: `int-tree-list` is a list of `int-tree`, and `string-int-tree-table` a table from `string` to `int-tree`. Brackets can make it clearer: `string-(int-tree)-table`.
+
 ## Pattern matching
 
 After a value, each case has a pattern and what to do. The first one accepting the value is used:
@@ -512,5 +556,4 @@ The last expression of a function or of the program gives its result, so there i
 ## Not available yet
 
 - exponentiation `^`
-- generic functions
 - traits, effects, `async`, enumerators

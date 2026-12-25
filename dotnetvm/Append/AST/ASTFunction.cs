@@ -28,6 +28,11 @@ namespace Append.AST
         /// </summary>
         internal ASTNode? Entry { get; set; }
 
+        /// <summary>
+        /// Free types if the function is generic, otherwise null
+        /// </summary>
+        internal GenericHeader? Generic { get; set; }
+
         public ASTFunction(string name, 
             (string Name, string TypeName)[]? parameters = null,
             ASTNode? body = null, string returnTypeName = "")
@@ -69,6 +74,15 @@ namespace Append.AST
             => Parameters.Select(p => p.TypeId).SequenceEqual(parameterTypeIds);
 
         internal override string ToString(int surroundingPriority)
+        {
+            var function = ToStringWithoutFreeTypes();
+            if (Generic == null)
+                return function;
+            var free = "any " + string.Join<FreeType>(", ", Generic.FreeTypes);
+            return free + (free.Length + 1 + function.Split(Environment.NewLine)[0].Length > 79 ? Environment.NewLine : " ") + function;
+        }
+
+        private string ToStringWithoutFreeTypes()
         {
             var parameters = Parameters.ToArray();
             string header;

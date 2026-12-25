@@ -8,6 +8,11 @@
         public string Name { get; } = Name;
         public string[] TypeNames { get; } = TypeNames;
 
+        /// <summary>
+        /// Names of the types to choose, for a generic type: "type T-name = ..."
+        /// </summary>
+        public string[] FreeNames { get; init; } = [];
+
         internal override (ASTSignal, ASTNode?) Step(VMThread context, ref int step)
         {
             context.Value = Value.Void;
@@ -15,6 +20,6 @@
         }
 
         internal override string ToString(int surroundingPriority)
-            => $"type {Name} = " + string.Join(" | ", TypeNames);
+            => $"type {string.Concat(FreeNames.Select(n => n + "-"))}{Name} = " + string.Join(" | ", TypeNames);
     }
 }
