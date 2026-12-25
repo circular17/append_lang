@@ -39,6 +39,7 @@ namespace Append.Test
             TestTypesInChoices();
             TestRecords();
             TestPatternsOutsideOfCases();
+            TestGenerics();
             TestMatch();
             TestTagErrors();
             TestLogic();
@@ -1026,6 +1027,59 @@ namespace Append.Test
             Fails("let f = (@x, @y) => x", "line 1, column 9: The type of '(@x, @y)' is not known here, write the type of each value: '@name: type'.");
             Fails("yes loop (@a, @b) { }", "line 1, column 1: There is no value to use, as the loop repeats while a condition is true.");
             Fails("5 = _", null);
+        }
+
+        private void TestGenerics()
+        {
+            Gives("any T func list: [T] 'second' -> T? => list at 1\n([1, 2, 3] second, [\"a\"] second)", "(#ok 2, #none)");
+            Gives("any T, U\nfunc (@a: T, @b: U) 'swap' => (b, a)\n((1, \"a\") swap) swap", "(1, \"a\")");
+            Gives("any T like int func {. x = @ax: T, y = @ay: T } 'plus' {. x = @bx: T, y = @by: T } => {. x = ax + bx, y = ay + by }\n({. x = 1, y = 2 } plus {. y = 3, x = 4 }, {. x = 1.5, y = 2.0 } plus {. x = 3.0, y = 4.0 })", "({. x = 5, y = 5 }, {. x = 4.5, y = 6.0 })");
+            Gives("any T func a: T 'same' b: T => a = b\n[1 same 1, \"a\" same \"b\", [#a] same [#a]]", "[yes, no, yes]");
+            Gives("any T, U func l: [T] 'convert' f: (T => U) -> [U] {\n var r: [U] = []\n l loop @x { r ++= [x f] }\n r\n}\nfunc n: int 'half' => n float / 2.0\n([1, 2] convert @x => \"n{x}\", [1, 2] convert 'half', [[1, 2], [3]] convert 'count')", "([\"n1\", \"n2\"], [0.5, 1.0], [2, 1])");
+            Gives("any T func a: T 'both' f: (T => bool); g: (T => bool) => a f & a g\n5 both @x => x > 1; @x => x < 9", "yes");
+            Gives("any T like int func l: [T] 'max' -> T? {\n l count = 0 ? return #none\n var m = l[0]\n l loop @x { x > m ? m := x }\n #ok m\n}\n([3, 9, 2] max, [\"b\", \"z\"] max, [1.5, 0.5] max)", "(#ok 9, #ok \"z\", #ok 1.5)");
+            Gives("any T func o: T? 'either' d: T -> T => o | #ok @x -> x | #none -> d\n[#ok 5 \\ either 3, #none \\ either 3]", "[5, 3]");
+            Gives("any T func x: T 'rec' n: int -> T => n = 0 ? x else x rec (n - 1)\n\"a\" rec 100000", "\"a\"");
+            Gives("any T func a: T 'f' => (a, a) g\nany U func a: U 'g' -> U => a\n1 f", "(1, 1)");
+            Gives("any T func #p (@x: T, _: T) 'x' => x\n#p (1, 2) \\ x", "1");
+            Gives("any T func l: [T] 'f' => \"list\"\nfunc l: [int] 'f' => \"int\"\nany T func x: T 'f' => \"any\"\n([1] f, [\"a\"] f, 5 f)", "(\"int\", \"list\", \"any\")");
+            Gives("var k = 10\nfunc () 'outer' {\n any T func x: T 'in' => (x, k)\n var k = \"hidden\"\n k print\n [\"a\" in, \"b\" in]\n}\n() outer", "[(\"a\", 10), (\"b\", 10)]");
+            Gives("func a: int 'g' {\n any T func x: T 'h' => (x, a)\n let f: (string => (string, int)) = 'h'\n [\"x\" f, \"y\" h]\n}\n5 g", "[(\"x\", 5), (\"y\", 5)]");
+            Gives("any T func l: [T] 'add' x: T -> [T] => l ++ [x]\nlet e: [string] = []\n(e add \"a\" \\ add \"b\", [[1]] add [])", "([\"a\", \"b\"], [[1], []])");
+            Gives("type shape = #c int | #r (int, int)\nany T func l: [T] 'add' x: T -> [T] => l ++ [x]\nlet e: [shape] = [#c 1]\ne add #r (1, 2)", "[#c 1, #r (1, 2)]");
+            Gives("any T like int func a: T 'f' { \"{a + a}\" }\n[1 f, 1.5 f]", "[\"2\", \"3.0\"]");
+            Gives("type T-tree = #empty | #node (T-tree, T, T-tree)\nany T func _: T-tree 'size' -> int\n | #empty -> 0\n | #node (@l, _, @r) -> l size + 1 + r size\nany T like int func t: T-tree 'insert' x: T -> T-tree\n | #empty -> #node (#empty, x, #empty)\n | #node (@l, @v, @r) -> x < v ? #node (l insert x, v, r) else #node (l, v, r insert x)\nvar t: int-tree = #empty\nt := t insert 5 \\ insert 3 \\ insert 8\n(t, t size)", "(#node (#node (#empty, 3, #empty), 5, #node (#empty, 8, #empty)), 3)");
+            Gives("type T-tree = #empty | #node (T-tree, T, T-tree)\nany T func _: T-tree 'size' -> int\n | #empty -> 0\n | #node (@l, _, @r) -> l size + 1 + r size\nany T like int func t: T-tree 'insert' x: T -> T-tree\n | #empty -> #node (#empty, x, #empty)\n | #node (@l, @v, @r) -> x < v ? #node (l insert x, v, r) else #node (l, v, r insert x)\n[#node (#empty, \"a\", #empty) \\ size, #node (#empty, 1, #node (#empty, 2, #empty)) \\ size]", "[1, 2]");
+            Gives("type K-V-table = [(K, V)]\nany K, V func t: K-V-table 'find' key: K -> V? {\n t loop (@k, @v) { k = key ? return #ok v }\n #none\n}\nlet t: string-int-table = [(\"a\", 1), (\"b\", 2)]\n[t find \"b\", t find \"z\"]", "[#ok 2, #none]");
+            Gives("type T-chain = #nil | #cons (T, T-chain)\ntype rose = #rose (int, rose-chain)\nlet r: rose = #rose (1, #cons (#rose (2, #nil), #nil))\nr", "#rose (1, #cons (#rose (2, #nil), #nil))");
+            Gives("type T-chain = #nil | #cons (T, T-chain)\nlet a: int-chain? = #none\nlet b: int?-chain = #cons (#ok 1, #nil)\nlet c: int-chain-chain = #nil\nlet d: (int, string)-chain = #cons ((1, \"a\"), #nil)\nlet e: int-chain^2 = (#nil, #nil)\n(a, b, c, d, e)", "(#none, #cons (#ok 1, #nil), #nil, #cons ((1, \"a\"), #nil), (#nil, #nil))");
+            Gives("type T-chain = #nil | #cons (T, T-chain)\ntype K-V-table = [(K, V)]\nlet a: string-int-chain-table = [(\"a\", #cons (1, #nil))]\nlet b: string-chain-int-table = [(#nil, 1)]\nlet c: string-(int-chain)-table = a\nc = a", "yes");
+            Gives("type T-box = #box T\nany T func #box @x: T 'open' => x\nlet b: (int => int)-box = #box (@x => x + 1)\nlet f = b open\n(4 f, #box \"a\" \\ open)", "(5, \"a\")");
+            Gives("type T-t = #a T-opt | #b T\ntype T-opt = T-t | #no\nlet x: int-t = #a (#a #no)\nx", "#a (#a #no)");
+            Gives("var like = 5\nlike + 1", "6");
+            IsFormatted("type K-V-table = [(K, V)]\nany T func list: [T] 'second' -> T? => list at 1\nany T like int, U\nfunc {. x = @ax: T, y = @ay: U } 'plus' {. x = @bx: T, y = @by: U }\n  => {. x = ax + bx, y = ay }\nany T func t: T-int-table 'f' {\n  1\n}");
+            Fails("any T like int func a: T 'add' b: T => a + b\nyes add no", "line 2, column 5: 'add' cannot be used with T = bool: There is no function '+' for (bool, bool). It exists for (int, int) or (float, float).");
+            Fails("any T func a: T 'add' b: T => a + b", "line 1, column 33: There is no function '+' for (any T, any T). As T can be anything, write for example 'any T like int' to use what an int can do.");
+            Fails("any T like int func a: T 'add' b: T => a ++ b", null);
+            Fails("any T func a: T 'same' b: T => a = b\n1 same \"a\"", "line 2, column 3: There is no function 'same' for (int, string). It exists for (any T, any T).");
+            Fails("any T\nvar x = 5", "line 2, column 1: Expecting 'func' after 'any T'.");
+            Fails("any T func () 'f' -> [T] => []", "line 1, column 7: The type 'T' must be in the parameters of 'f', as it is deduced from the values that are given.");
+            Fails("any int func x: int 'f' => x", "line 1, column 9: 'int' is already the name of a type. Choose another name for the one that can be anything.");
+            Fails("any T, T func x: T 'f' => x", "line 1, column 8: The type 'T' is several times after 'any'.");
+            Fails("any T func x: T 'f' => x\nany T func y: T 'f' => y", "line 2, column 7: The function 'f' is already defined for (any T).");
+            Fails("any T func x: T 'f' => x\nlet g = 'f'", "line 2, column 9: The function 'f' applies to several types: store it in a variable with a type to choose.");
+            Fails("any T func x: T 'f' n: int -> int => n = 0 ? 0 else [x] f (n - 1)\n1 f 3", "line 1, column 57: The function 'f' always needs to call itself with other types.");
+            Fails("type T-tree = #empty | #node (T-tree, T, T-tree)\nany T func _: T-tree 'size' -> int\n | #empty -> 0\n | #node (@l, _, @r) -> l size + 1 + r size\nany T like int func t: T-tree 'insert' x: T -> T-tree\n | #empty -> #node (#empty, x, #empty)\n | #node (@l, @v, @r) -> x < v ? #node (l insert x, v, r) else #node (l, v, r insert x)\n#empty \\ size", "line 8, column 10: The type 'T' of the function 'size' cannot be deduced here. Store the value in a variable with a type.");
+            Fails("any T func x: T 'f' => x\nlet y: T = 5", "line 2, column 1: Unknown type 'T'.");
+            Fails("let y: int-chain = 5", "line 1, column 1: Unknown type 'chain'.");
+            Fails("type T-chain = #nil | #cons (T, T-chain)\nlet x: chain = #nil", "line 2, column 1: The type 'chain' needs a type before it: 'T-chain'.");
+            Fails("type T-chain = #nil | #cons (T, T-chain)\nlet x: int-string-chain = #nil", "line 2, column 1: There are too many types in 'int-string-chain'.");
+            Fails("type K-V-map = [(K, V)]\nlet x: int-map = []", "line 2, column 1: The type 'map' needs 2 types before it: 'K-V-map'.");
+            Fails("type person = #p\nlet x: int-person = #p", "line 2, column 1: The type 'person' does not apply to other types.");
+            Fails("type T-t = #a | #b T-t-t", "line 1, column 1: The type 't' always needs itself with other types.");
+            Fails("type int-t = #a int", "line 1, column 1: 'int' is already the name of a type. Choose another name for the one that can be anything.");
+            Fails("type t = #a\ntype T-t = #b T", "line 2, column 1: The type 't' is already defined.");
+            Warns("any T func x: T 'f' {\n 5\n x\n}\n(1 f, \"a\" f)", "(1, \"a\")", "line 2, column 2: This has no effect, as its value is not used.");
         }
 
         private void TestMatch()

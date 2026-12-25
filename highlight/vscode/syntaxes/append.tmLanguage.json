@@ -36,7 +36,7 @@
 		"keywords": {
 			"patterns": [{
 				"name": "keyword.control.append",
-				"match": "\\b(let|var|func|fun|loop|sub|mut|do|end|return|yield|state|new|const|init|base|prop|me|with|type|any|enum|set|dict|yes|no|trait|alias|wise|else|while|repeat|each|next|break|require|when|resume|in|by|or|xor|not|export|use|async|defer)\\b"
+				"match": "\\b(let|var|func|fun|loop|sub|mut|do|end|return|yield|state|new|const|init|base|prop|me|with|type|any|like|enum|set|dict|yes|no|trait|alias|wise|else|while|repeat|each|next|break|require|when|resume|in|by|or|xor|not|export|use|async|defer)\\b"
 			}]
 		},
 		"strings": {

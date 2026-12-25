@@ -10,7 +10,7 @@ namespace Append
     /// - a function is visible in its whole block if its return type is declared,
     ///   otherwise only after its definition, once its return type has been inferred
     /// </summary>
-    internal class TypeChecker(Scope GlobalScope, TypeManager Types)
+    internal partial class TypeChecker(Scope GlobalScope, TypeManager Types)
     {
         /// <summary>
         /// Function (or main program) being checked
@@ -202,6 +202,10 @@ namespace Append
 
                 case ASTDefinePattern definition:
                     CheckDefinition(definition, scope, context);
+                    break;
+
+                case ASTFunction { Generic: GenericHeader } function:
+                    CheckGenericFunction(function, scope);
                     break;
 
                 case ASTFunction function:
@@ -552,16 +556,9 @@ namespace Append
         {
             function.Depth = context.Container.Depth + 1;
             function.Parent = context.Container;
-            foreach (var parameter in function.Parameters)
-            {
-                parameter.TypeId = FindType(parameter.TypeName, function);
-                if (parameter.TypeId == TypeId.Void)
-                    throw new CompileException(
-                        parameter.Pattern != null ? "A parameter cannot be void." 
-                            : $"The parameter '{parameter.Name}' cannot be void.", function.Position);
-            }
-            if (function.ReturnTypeName != "")
-                function.ReturnType = FindType(function.ReturnTypeName, function);
+            if (function.Generic != null)
+                CheckFreeTypes(function);
+            FindSignature(function);
             try
             {
                 scope.AddFunction(function);
@@ -571,6 +568,25 @@ namespace Append
                 throw new CompileException(
                     $"The function '{function.Name}' is already defined for {Signature(function)}.", function.Position);
             }
+        }
+
+        /// <summary>
+        /// Finds the types that are written in the header of a function
+        /// </summary>
+        private void FindSignature(ASTFunction function)
+        {
+            // the free types of a generic function are opaque
+            var free = function.Generic?.FreeTypes.ToDictionary(t => t.Name, t => OpaqueTypeDef.NameFor(t.Name)) ?? [];
+            foreach (var parameter in function.Parameters)
+            {
+                parameter.TypeId = FindType(TypeName.Replace(parameter.TypeName, free), function);
+                if (parameter.TypeId == TypeId.Void)
+                    throw new CompileException(
+                        parameter.Pattern != null ? "A parameter cannot be void." 
+                            : $"The parameter '{parameter.Name}' cannot be void.", function.Position);
+            }
+            if (function.ReturnTypeName != "")
+                function.ReturnType = FindType(TypeName.Replace(function.ReturnTypeName, free), function);
         }
 
         private void CheckFunction(ASTFunction function, Scope parentScope)
@@ -694,23 +710,50 @@ namespace Append
         private void DefineTypes(ASTTypeDef[] definitions)
         {
             foreach (var definition in definitions)
-                if (GlobalScope.TryFindType(definition.Name, out _) || !_definitions.TryAdd(definition.Name, definition))
+                if (GlobalScope.TryFindType(definition.Name, out _) || _definitions.ContainsKey(definition.Name) 
+                    || !(definition.FreeNames.Length == 0 ? _definitions : _genericDefinitions).TryAdd(definition.Name, definition)
+                    || definition.FreeNames.Length == 0 && _genericDefinitions.ContainsKey(definition.Name))
                     throw new CompileException($"The type '{definition.Name}' is already defined.", definition.Position);
+            var genericDefinitions = definitions.Where(d => d.FreeNames.Length > 0).ToArray();
+            definitions = [.. definitions.Where(d => d.FreeNames.Length == 0)];
+            foreach (var definition in genericDefinitions)
+                CheckFreeNames(definition.FreeNames, definition);
 
             // The ones that can contain themselves are created first, without their content.
             // The other ones are just names, given to a type when it is known.
-            var created = definitions.Where(d => (IsChoice(d) || d.TypeNames[0].StartsWith('#')) && ContainsItself(d)).ToArray();
-            foreach (var definition in created)
-            {
-                var type = new TagTypeDef(definition.Name);
-                var id = Types.AddRefType(type);
-                GlobalScope.AddType(id, type);
-                _incomplete.Add(type, (definition, id));
-            }
-            foreach (var type in _incomplete.Keys.ToArray())
-                Complete(type);
+            foreach (var definition in definitions.Where(IsCreatedFirst).ToArray())
+                CreateIncomplete(definition);
+            CompleteAll();
             foreach (var definition in definitions)
                 _definedTags.UnionWith(FindTagType(FindType(definition.Name, definition))?.Tags ?? []);
+            foreach (var definition in genericDefinitions)
+                FindType(string.Join("-", [.. definition.FreeNames.Select(OpaqueTypeDef.NameFor), definition.Name]), definition);
+        }
+
+        private bool IsCreatedFirst(ASTTypeDef definition)
+            => (IsChoice(definition) || definition.TypeNames[0].StartsWith('#')) && ContainsItself(definition);
+
+        private void CreateIncomplete(ASTTypeDef definition)
+        {
+            var type = new TagTypeDef(definition.Name);
+            var id = Types.AddRefType(type);
+            GlobalScope.AddType(id, type);
+            _incomplete.Add(type, (definition, id));
+        }
+
+        private bool _isCompleting;
+
+        /// <summary>
+        /// Completes the types that are created. It can create other ones, that are then completed at the end.
+        /// </summary>
+        private void CompleteAll()
+        {
+            if (_isCompleting)
+                return;
+            _isCompleting = true;
+            while (_incomplete.Count > 0)
+                Complete(_incomplete.Keys.First());
+            _isCompleting = false;
         }
 
         private static bool IsChoice(ASTTypeDef definition) => definition.TypeNames.Length > 1;
@@ -727,7 +770,7 @@ namespace Append
                 foreach (var name in current.TypeNames.SelectMany(TypeName.FindNames))
                     if (name == definition.Name)
                         return true;
-                    else if (_definitions.TryGetValue(name, out var used) && (IsChoice(definition) || !IsChoice(used)) && known.Add(name))
+                    else if ((_definitions.TryGetValue(name, out var used) || _genericDefinitions.TryGetValue(name, out used)) && (IsChoice(definition) || !IsChoice(used)) && known.Add(name))
                         remaining.Push(used);
             return false;
         }
@@ -1357,7 +1400,8 @@ namespace Append
             (TypeId[] Parameters, TypeId ReturnType)[]? expected)
         {
             var functions = scope.FindFunctions(reference.FunctionName).ToArray();
-            if (functions.Length == 0)
+            var generic = scope.FindGenericFunctions(reference.FunctionName).ToArray();
+            if (functions.Length == 0 && generic.Length == 0)
                 throw new CompileException($"There is no function '{reference.FunctionName}'.", reference.Position);
             var suitable = expected == null || expected.Length == 0 ? functions 
                 : [.. functions.Where(f => expected.Any(e => f.SameParameterTypes(e.Parameters)
@@ -1370,6 +1414,24 @@ namespace Append
                 var accepted = FindMostSpecific([.. accepting.Where(f => f.Intrinsic == null)], parameters) 
                     ?? FindMostSpecific(accepting, parameters);
                 suitable = accepted == null ? [] : [accepted];
+            }
+            if (suitable.Length == 0 && generic.Length > 0)
+            {
+                if (expected == null || expected.Length == 0)
+                    throw new CompileException($"The function '{reference.FunctionName}' applies to several types: "
+                        + "store it in a variable with a type to choose.", reference.Position);
+                foreach (var (wanted, wantedResult) in expected)
+                {
+                    var calls = generic.Where(g => g.ParameterCount == wanted.Length).Select(g => new GenericCall(g)).ToList();
+                    for (int i = 0; i < wanted.Length; i++)
+                        calls.RemoveAll(c => !Unify(c.Function.Variables[i].TypeId, wanted[i], c.Choice));
+                    if (ChooseGeneric(calls, wanted, reference.FunctionName, reference.Position) is ASTFunction made 
+                        && (wantedResult == TypeId.None || made.ReturnType == TypeId.None || AreAccepted([made.ReturnType], [wantedResult])))
+                    {
+                        suitable = [made];
+                        break;
+                    }
+                }
             }
             if (suitable.Length == 0)
                 throw new CompileException($"There is no function '{reference.FunctionName}' of type "
@@ -1511,15 +1573,26 @@ namespace Append
                     && Enumerable.Range(0, knownTypes).All(i => f.Variables[i].TypeId == types[i]
                         || IsConvertible(types[i], f.Variables[i].TypeId)))];
 
+            var generic = scope.FindGenericFunctions(call.FunctionName).Where(f => f.ParameterCount == types.Length)
+                .Select(f => new GenericCall(f)).ToList();
+
             for (int i = 0; i < types.Length; i++)
             {
-                types[i] = CheckSubNode(call, i, scope, context, used: true, tail: false,
-                    [.. FindCandidates(i).Select(f => f.Variables[i].TypeId).Distinct()]);
+                TypeId[] suitable = [.. FindCandidates(i).Select(f => f.Variables[i].TypeId)
+                    .Concat(generic.Select(c => FindExpectedType(c, i, call, scope))).Distinct()];
+                // the value can be of another type than the ones that are known
+                suitable = suitable.Contains(TypeId.None) && call.Parameters[i] is not (ASTLambda or ASTFunctionRef) 
+                    ? [] : [.. suitable.Where(t => t != TypeId.None)];
+                if (suitable.Length > 0 || !TryCheckFunctionForGeneric(call, i, generic, scope, context))
+                    CheckSubNode(call, i, scope, context, used: true, tail: false, suitable);
+                types[i] = call.Parameters[i].Type;
                 if (types[i] == TypeId.None)
                     throw new CompileException(
                         $"There is no value to give to '{call.FunctionName}'.", call.Position);
+                generic.RemoveAll(c => !Unify(c.Function.Variables[i].TypeId, types[i], c.Choice));
 
-                if (i == 0 && ASTListOperation.ParameterCountOf(call.FunctionName) == types.Length && FindCandidates(1).Length == 0)
+                if (i == 0 && ASTListOperation.ParameterCountOf(call.FunctionName) == types.Length && FindCandidates(1).Length == 0
+                    && generic.Count == 0)
                 {
                     if (types[0] != TypeId.Range && FindList(types[0]) == null)
                         throw new CompileException($"'{call.FunctionName}' applies to a list or a range "
@@ -1528,12 +1601,17 @@ namespace Append
                 }
             }
 
-            var function = ChooseFunction(FindCandidates(types.Length), types, call);
+            var function = ChooseFunction(FindCandidates(types.Length), types, call)
+                ?? ChooseGeneric(generic, types, call.FunctionName, call.Position);
             if (function == null)
             {
-                var functions = scope.FindFunctions(call.FunctionName).ToArray();
+                var functions = scope.FindFunctions(call.FunctionName)
+                    .Where(f => !f.Parameters.Any(p => TypeName.FindFreeNames(NameOf(p.TypeId)).Length > 0))
+                    .Concat(scope.FindGenericFunctions(call.FunctionName)).ToArray();
                 var message = $"There is no function '{call.FunctionName}' for ({string.Join(", ", types.Select(NameOf))}).";
-                if (call.FunctionName == "fill" && types.Length > 0 && FindOutcome(types[0]) is { CanFail: true })
+                if (types.SelectMany(t => TypeName.FindFreeNames(NameOf(t))).FirstOrDefault() is string freeName)
+                    message += $" As {freeName} can be anything, write for example 'any {freeName} like int' to use what an int can do.";
+                else if (call.FunctionName == "fill" && types.Length > 0 && FindOutcome(types[0]) is { CanFail: true })
                     message += " Use 'recover' to replace an error.";
                 else if (call.FunctionName == "recover" && types.Length > 0 && FindOutcome(types[0]) is { CanFail: false })
                     message += " Use 'fill' to replace a missing value.";
@@ -1634,6 +1712,8 @@ namespace Append
             }
             else if (isTag)
                 return FindSingleTagType(FindTag(name, node));
+            else if (_genericDefinitions.ContainsKey(name) || TypeName.SplitGeneric(name).Length > 1)
+                return FindGenericType(TypeName.SplitGeneric(name), node);
             else if (canFail || name.EndsWith(OutcomeTypeDef.OptionalSuffix))
             {
                 var valueType = FindType(name[..^1], node);

@@ -1,0 +1,343 @@
+﻿using Append.AST;
+using Append.Types;
+
+namespace Append
+{
+    /// <summary>
+    /// Generic functions and types. There is a new function for each choice of types, and the same for types.
+    /// </summary>
+    internal partial class TypeChecker
+    {
+        /// <summary>
+        /// Generic function that may be suitable for a call, with the types that are chosen so far
+        /// </summary>
+        private record GenericCall(ASTFunction Function)
+        {
+            public Dictionary<string, TypeId> Choice { get; } = [];
+        }
+
+        /// <summary>
+        /// Generic types defined in the program
+        /// </summary>
+        private readonly Dictionary<string, ASTTypeDef> _genericDefinitions = [];
+
+        /// <summary>
+        /// How many generic functions or types are being made for the needs of another one
+        /// </summary>
+        private int _genericDepth;
+        private const int MaxGenericDepth = 40;
+
+        /// <summary>
+        /// Checks that the names of free types are not the ones of other types, and creates opaque types for them
+        /// </summary>
+        private void CheckFreeNames(IEnumerable<string> names, ASTNode node)
+        {
+            foreach (var name in names)
+            {
+                if (GlobalScope.TryFindType(name, out _) || _definitions.ContainsKey(name) || _genericDefinitions.ContainsKey(name))
+                    throw new CompileException($"'{name}' is already the name of a type. Choose another name for the one that can be anything.", 
+                        node.Position);
+                if (names.Count(n => n == name) > 1)
+                    throw new CompileException($"The type '{name}' is several times before the dash.", node.Position);
+                if (GlobalScope.TryFindType(OpaqueTypeDef.NameFor(name), out _))
+                    continue;
+                var type = new OpaqueTypeDef(name);
+                var id = Types.AddRefType(type);
+                GlobalScope.AddType(id, type);
+                NativeTypes.AddCommonFunctions(Types, GlobalScope, id);
+            }
+        }
+
+        private void CheckFreeTypes(ASTFunction function)
+        {
+            var freeTypes = function.Generic!.FreeTypes;
+            CheckFreeNames(freeTypes.Select(t => t.Name), function);
+            foreach (var type in freeTypes)
+                if (!function.Parameters.Any(p => TypeName.FindNames(p.TypeName).Contains(type.Name)))
+                    throw new CompileException($"The type '{type.Name}' must be in the parameters of '{function.Name}', "
+                        + "as it is deduced from the values that are given.", function.Position);
+        }
+
+        /// <summary>
+        /// Checks a generic function when reaching its definition, for the types that it must accept
+        /// </summary>
+        private void CheckGenericFunction(ASTFunction function, Scope scope)
+        {
+            var generic = function.Generic!;
+            var choice = generic.FreeTypes.ToDictionary(t => t.Name, 
+                t => FindType(t.Like ?? OpaqueTypeDef.NameFor(t.Name), function));
+            if (choice.ContainsValue(TypeId.Void))
+                throw new CompileException("There is no value of type void.", function.Position);
+            var model = MakeFunction(function, choice, function.Position);
+            generic.Scope = scope.WithCurrentVariables();
+            CheckFunction(model, generic.Scope);
+            foreach (var (pending, pendingChoice, position) in generic.Pending)
+                if (pending != model)
+                    CheckMadeFunction(function, pending, pendingChoice, position);
+            generic.Pending.Clear();
+        }
+
+        /// <summary>
+        /// Function for a choice of types, made the first time
+        /// </summary>
+        /// <param name="position">Position of the call</param>
+        private ASTFunction MakeFunction(ASTFunction function, Dictionary<string, TypeId> choice, int position)
+        {
+            var generic = function.Generic!;
+            var key = string.Join(",", generic.FreeTypes.Select(t => choice[t.Name]));
+            if (generic.Instances.TryGetValue(key, out var made))
+                return made;
+            made = generic.Instantiate(choice.ToDictionary(c => c.Key, c => TypeName.ToArgument(NameOf(c.Value))));
+            made.Depth = function.Depth;
+            made.Parent = function.Parent;
+            generic.Instances.Add(key, made);
+            FindSignature(made);
+            if (generic.Scope == null)
+                generic.Pending.Add((made, choice, position));
+            else
+                CheckMadeFunction(function, made, choice, position);
+            return made;
+        }
+
+        private void CheckMadeFunction(ASTFunction function, ASTFunction made, Dictionary<string, TypeId> choice, int position)
+        {
+            if (_genericDepth == MaxGenericDepth)
+                throw new CompileException($"The function '{function.Name}' always needs to call itself with other types.", position);
+            _genericDepth++;
+            var warningCount = Warnings.Count; // they are already given for the definition
+            try
+            {
+                CheckFunction(made, function.Generic!.Scope!);
+            }
+            catch (CompileException e) when (_genericDepth < MaxGenericDepth)
+            {
+                throw new CompileException($"'{function.Name}' cannot be used with "
+                    + string.Join(", ", choice.Select(c => $"{c.Key} = {NameOf(c.Value)}")) + $": {e.Message}", position);
+            }
+            Warnings.RemoveRange(warningCount, Warnings.Count - warningCount);
+            _genericDepth--;
+        }
+
+        /// <summary>
+        /// Chooses between generic functions, the most specific one being preferred
+        /// </summary>
+        /// <returns>The function made for these types, or null if there is none</returns>
+        private ASTFunction? ChooseGeneric(List<GenericCall> calls, TypeId[] types, string name, int position)
+        {
+            if (calls.Count == 0)
+                return null;
+            var chosen = calls.FirstOrDefault(c => calls.All(other => other == c || IsMoreSpecific(c.Function, other.Function)))
+                ?? throw new CompileException($"There are several functions '{name}' for ({string.Join(", ", types.Select(NameOf))}): "
+                    + string.Join(" or ", calls.Select(c => Signature(c.Function))) + ".", position);
+            var unknown = chosen.Function.Generic!.FreeTypes.FirstOrDefault(t => !chosen.Choice.ContainsKey(t.Name));
+            if (unknown != null)
+                throw new CompileException($"The type '{unknown.Name}' of the function '{name}' cannot be deduced here. "
+                    + "Store the value in a variable with a type.", position);
+            var made = MakeFunction(chosen.Function, chosen.Choice, position);
+            return AreAccepted(types, ParameterTypes(made)) ? made : null;
+        }
+
+        private bool IsMoreSpecific(ASTFunction function, ASTFunction other)
+        {
+            Dictionary<string, TypeId> choice = [];
+            return ParameterTypes(other).Zip(ParameterTypes(function)).All(p => Unify(p.First, p.Second, choice));
+        }
+
+        /// <summary>
+        /// Type that a parameter of the call should have, or None if it is not known
+        /// </summary>
+        private TypeId FindExpectedType(GenericCall generic, int index, ASTCall call, Scope scope)
+        {
+            var parameter = generic.Function.Variables[index].TypeId;
+            var type = ApplyChoice(parameter, generic.Choice, call.Position);
+            if (type != TypeId.None)
+                return type;
+            var choice = generic.Choice.ToDictionary();
+            Guess(parameter, call.Parameters[index], choice, scope);
+            return ApplyChoice(parameter, choice, call.Position);
+        }
+
+        /// <summary>
+        /// Looks for the free types in what is written, before checking it. For example "#node (#empty, 5, #empty)" 
+        /// tells that T is int, and so what #empty is.
+        /// </summary>
+        private void Guess(TypeId parameter, ASTNode node, Dictionary<string, TypeId> choice, Scope scope)
+        {
+            switch (node, Types.GetTypeDef(parameter))
+            {
+                case (ASTConst constant, _):
+                    Unify(parameter, constant.Value.TypeId, choice);
+                    break;
+                case (ASTInterpolation, _):
+                    Unify(parameter, TypeId.String, choice);
+                    break;
+                case (ASTReadVar read, _):
+                    if (scope.TryFindVariable(read.VarName, out var variable))
+                        Unify(parameter, variable.TypeId, choice);
+                    break;
+                case (ASTTag { SubNodeCount: > 0 } tag, TagTypeDef type):
+                    if (type.FindTag(tag.TagName) is Tag { HasContent: true } found)
+                        Guess(found.ContentType, tag.GetSubNode(0), choice, scope);
+                    break;
+                case (ASTTuple tuple, TupleTypeDef type) when tuple.SubNodeCount == type.ElementTypes.Length:
+                    for (int i = 0; i < tuple.SubNodeCount; i++)
+                        Guess(type.ElementTypes[i], tuple.GetSubNode(i), choice, scope);
+                    break;
+                case (ASTList list, ListTypeDef type):
+                    for (int i = 0; i < list.SubNodeCount; i++)
+                        Guess(type.ElementType, list.GetSubNode(i), choice, scope);
+                    break;
+                case (ASTRecord record, RecordTypeDef type):
+                    for (int i = 0; i < record.SubNodeCount; i++)
+                        if (Array.IndexOf(type.FieldNames, record.FieldNames[i]) is >= 0 and int index)
+                            Guess(type.FieldTypes[index], record.GetSubNode(i), choice, scope);
+                    break;
+            }
+        }
+
+        /// <summary>
+        /// Checks a lambda or a function between quotes when only its parameters are known: with "(T => U)", 
+        /// the function gives the type U
+        /// </summary>
+        private bool TryCheckFunctionForGeneric(ASTCall call, int index, List<GenericCall> generic, Scope scope, Context context)
+        {
+            if (call.Parameters[index] is not (ASTLambda or ASTFunctionRef))
+                return false;
+            foreach (var (function, choice) in generic.Select(c => (c.Function, c.Choice)))
+            {
+                if (Types.GetTypeDef(function.Variables[index].TypeId) is not FunctionTypeDef type)
+                    continue;
+                TypeId[] parameters = [.. type.Parameters.Select(p => ApplyChoice(p, choice, call.Position))];
+                if (parameters.Contains(TypeId.None))
+                    continue;
+                CheckFunctionValue(call, index, scope, context, parameters, TypeId.None);
+                return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// Replaces the free types by the chosen ones
+        /// </summary>
+        /// <returns>None if one of them is not chosen yet</returns>
+        private TypeId ApplyChoice(TypeId type, Dictionary<string, TypeId> choice, int position)
+        {
+            var name = NameOf(type);
+            var free = TypeName.FindFreeNames(name);
+            if (free.Length == 0)
+                return type;
+            if (!free.All(choice.ContainsKey))
+                return TypeId.None;
+            return FindType(TypeName.ReplaceFree(name, n => TypeName.ToArgument(NameOf(choice[n]))), 
+                new ASTConst(Value.Void) { Position = position });
+        }
+
+        /// <summary>
+        /// Chooses the free types of the parameter so that it accepts the given type
+        /// </summary>
+        /// <returns>False if it is not possible</returns>
+        private bool Unify(TypeId parameter, TypeId given, Dictionary<string, TypeId> choice, 
+            HashSet<(TypeId, TypeId)>? known = null)
+        {
+            if (given is TypeId.None or TypeId.Void)
+                return parameter == given;
+            if (TypeName.FindFreeNames(NameOf(parameter)).Length == 0)
+                return parameter == given || IsConvertible(given, parameter);
+            known ??= [];
+            if (!known.Add((parameter, given)))
+                return true; // recursive type
+
+            switch (Types.GetTypeDef(parameter), Types.GetTypeDef(given))
+            {
+                case (OpaqueTypeDef free, _):
+                    if (!choice.TryGetValue(free.FreeName, out var chosen) || IsConvertible(chosen, given))
+                        choice[free.FreeName] = given;
+                    else if (chosen != given && !IsConvertible(given, chosen))
+                        return false;
+                    return true;
+
+                case (ListTypeDef a, ListTypeDef b):
+                    return Unify(a.ElementType, b.ElementType, choice, known);
+
+                case (TupleTypeDef a, TupleTypeDef b):
+                    return UnifyAll(a.ElementTypes, b.ElementTypes);
+
+                case (RecordTypeDef a, RecordTypeDef b):
+                    return a.FieldNames.SequenceEqual(b.FieldNames) && UnifyAll(a.FieldTypes, b.FieldTypes);
+
+                case (FunctionTypeDef a, FunctionTypeDef b):
+                    return UnifyAll(a.Parameters, b.Parameters) && Unify(a.ReturnType, b.ReturnType, choice, known);
+
+                case (TagTypeDef a, var b):
+                    var (tags, others) = b is TagTypeDef given_ ? (given_.Tags, given_.Others) : ([], [given]);
+                    foreach (var tag in tags)
+                        if (a.FindTag(tag.Name) is not Tag same || same.HasContent != tag.HasContent
+                            || same.HasContent && !Unify(same.ContentType, tag.ContentType, choice, known))
+                            return false;
+                    return others.Except(a.Others).All(other => a.Others.Any(o => Unify(o, other, choice, known)));
+
+                default:
+                    return false;
+            }
+
+            bool UnifyAll(TypeId[] parameters, TypeId[] types)
+                => parameters.Length == types.Length && parameters.Zip(types).All(p => Unify(p.First, p.Second, choice, known));
+        }
+
+        /// <summary>
+        /// Finds the type "type-type-name". Each generic type takes the types that it needs just before it.
+        /// </summary>
+        private TypeId FindGenericType(string[] parts, ASTNode node)
+        {
+            var known = new Stack<TypeId>();
+            foreach (var part in parts)
+            {
+                var name = part.TrimEnd('?', '!');
+                if (!_genericDefinitions.TryGetValue(name, out var definition))
+                {
+                    known.Push(FindType(part, node));
+                    continue;
+                }
+                var count = definition.FreeNames.Length;
+                if (known.Count < count)
+                    throw new CompileException($"The type '{name}' needs {(count == 1 ? "a type" : $"{count} types")} before it: '"
+                        + string.Concat(definition.FreeNames.Select(n => n + "-")) + $"{name}'.", node.Position);
+                var type = MakeType(definition, [.. Enumerable.Range(0, count).Select(_ => known.Pop()).Reverse()], node);
+                if (part != name)
+                    type = FindOutcomeType(type, canFail: part.EndsWith(OutcomeTypeDef.FailableSuffix));
+                known.Push(type);
+            }
+            if (known.Count > 1)
+                throw new CompileException(_genericDefinitions.ContainsKey(parts[^1].TrimEnd('?', '!')) 
+                    ? $"There are too many types in '{string.Join("-", parts)}'."
+                    : $"The type '{parts[^1]}' does not apply to other types.", node.Position);
+            return known.Pop();
+        }
+
+        private TypeId MakeType(ASTTypeDef generic, TypeId[] types, ASTNode node)
+        {
+            if (types.Contains(TypeId.Void))
+                throw new CompileException("There is no value of type void.", node.Position);
+            var arguments = types.Select(t => TypeName.ToArgument(NameOf(t))).ToArray();
+            var name = string.Join("-", [.. arguments, generic.Name]);
+            if (GlobalScope.TryFindType(name, out _) || _definitions.ContainsKey(name))
+                return FindType(name, node);
+
+            // the names become longer and longer when a type needs itself with other types
+            if (_genericDepth == MaxGenericDepth || name.Split('-').Count(n => n == generic.Name) > MaxGenericDepth)
+                throw new CompileException($"The type '{generic.Name}' always needs itself with other types.", generic.Position);
+            var choice = generic.FreeNames.Zip(arguments).ToDictionary(p => p.First, p => p.Second);
+            var definition = new ASTTypeDef(name, [.. generic.TypeNames.Select(t => TypeName.Replace(t, choice))]) { Position = generic.Position };
+            _definitions.Add(name, definition);
+            _genericDepth++;
+            if (IsCreatedFirst(generic))
+            {
+                CreateIncomplete(definition);
+                CompleteAll();
+            }
+            var type = FindType(name, node);
+            _genericDepth--;
+            return type;
+        }
+    }
+}
