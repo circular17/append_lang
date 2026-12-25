@@ -4,46 +4,50 @@ using Append.Types;
 namespace Append.AST
 {
     /// <summary>
-    /// Creates a value with a tag: "#tag a; b"
+    /// Creates a value with a tag: "#tag" or "#tag content"
     /// </summary>
-    public class ASTTag(string TagName, ASTNode[] Values) : ASTNode
+    public class ASTTag(string TagName, ASTNode? Content) : ASTNodeWithOptionalSubNode(Content)
     {
         public string TagName { get; } = TagName;
         internal Tag? Tag { get; set; }
 
-        internal override int SubNodeCount => Values.Length;
-        internal override ASTNode GetSubNode(int index)
-        {
-            return Values[index];
-        }
-        internal override void SetSubNode(int index, ASTNode node)
-        {
-            Values[index] = node;
-        }
-
         internal override (ASTSignal, ASTNode?) Step(VMThread context, ref int step)
         {
-            if (step > 0)
-                context.PushValue(); // push previous value
-
-            if (step < Values.Length)
+            if (step == 0 && SubNode != null)
             {
-                var nextNode = Values[step];
                 step++;
-                return (ASTSignal.Enter, nextNode);
+                return (ASTSignal.Enter, SubNode);
             }
-
-            var values = new Value[Values.Length];
-            for (int i = values.Length - 1; i >= 0; i--)
-            {
-                context.PopValue();
-                values[i] = context.Value;
-            }
-            context.Value = Value.FromObject(new TagValue(Tag!, values), Type);
+            context.Value = Value.FromObject(new TagValue(Tag!, SubNode == null ? Value.Void : context.Value), Type);
             return (ASTSignal.Done, null);
         }
 
         internal override string ToString(int surroundingPriority)
-            => Operations.TagToString(TagName, Values, surroundingPriority);
+            => Operations.TagToString(TagName, SubNode, surroundingPriority);
+    }
+
+    /// <summary>
+    /// Value of a type seen as another type that also accepts its tag
+    /// </summary>
+    internal class ASTConvert : ASTNodeWithOptionalSubNode
+    {
+        public ASTConvert(ASTNode converted, TypeId type) : base(converted)
+        {
+            Type = type;
+            Position = converted.Position;
+        }
+
+        internal override (ASTSignal, ASTNode?) Step(VMThread context, ref int step)
+        {
+            if (step == 0)
+            {
+                step++;
+                return (ASTSignal.Enter, SubNode);
+            }
+            context.Value = Value.FromObject(context.Value.Object!, Type);
+            return (ASTSignal.Done, null);
+        }
+
+        internal override string ToString(int surroundingPriority) => SubNode!.ToString(surroundingPriority);
     }
 }

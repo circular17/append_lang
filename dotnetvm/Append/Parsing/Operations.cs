@@ -133,13 +133,13 @@
         }
 
         /// <summary>
-        /// Formats a value with a tag: "#tag" or "#tag a; b"
+        /// Formats a value with a tag: "#tag" or "#tag a"
         /// </summary>
-        internal static string TagToString(string tagName, AST.ASTNode[] values, int surroundingPriority)
+        internal static string TagToString(string tagName, AST.ASTNode? content, int surroundingPriority)
         {
-            var arguments = string.Join("; ", values.Select(v => ArgumentToString(v, _functionCallPriority)));
-            // even without values, "#tag f" would be taken as a tag with a value
-            return Brackets($"#{tagName} {arguments}".TrimEnd(), _functionCallPriority, surroundingPriority);
+            var text = content == null ? "" : ArgumentToString(content, _functionCallPriority);
+            // even without content, "#tag f" would be taken as a tag containing something
+            return Brackets($"#{tagName} {text}".TrimEnd(), _functionCallPriority, surroundingPriority);
         }
 
         private static string ArgumentToString(AST.ASTNode argument, int priority)

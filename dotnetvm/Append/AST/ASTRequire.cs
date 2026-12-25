@@ -46,7 +46,7 @@ namespace Append.AST
                 return (ASTSignal.Enter, Outcome);
             }
 
-            Value[] missingValues;
+            Value missing;
             if (step == 1)
             {
                 var outcome = (TagValue)context.Value.Object!;
@@ -60,15 +60,15 @@ namespace Append.AST
                     step++;
                     return (ASTSignal.Enter, Message);
                 }
-                missingValues = outcome.Values;
+                missing = outcome.Content;
             }
             else
-                missingValues = [context.Value];
+                missing = context.Value;
 
             if (Exit is not (TypeId type, Tag tag))
-                throw new RunException(missingValues.Length > 0 ? missingValues[0].ToString()
+                throw new RunException(missing.TypeId == TypeId.String ? missing.ToString()
                     : "The required value is missing.") { Position = Position };
-            context.Value = Value.FromObject(new TagValue(tag, missingValues), type);
+            context.Value = Value.FromObject(new TagValue(tag, missing), type);
             return (ASTSignal.Return, null);
         }
 

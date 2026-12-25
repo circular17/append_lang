@@ -1,18 +1,24 @@
-// A type can be a choice between tags, each one having its own values
-type shape = #circle radius: float
-           | #rectangle width: float; height: float
+// A type can be a choice between tags, each one having its own content
+type shape = #circle float              // radius
+           | #rectangle (float, float)  // width and height
            | #empty
 
 func s: shape 'area' -> float
   | #circle @r -> 3.14 * r * r
-  | #rectangle @w; @h -> w * h
+  | #rectangle (@w, @h) -> w * h
   | #empty -> 0.0
 
 func s: shape 'show' => "{s} has an area of {s area}" print
 
 #circle 2.0 \ show
-#rectangle 2.0; 3.5 \ show
+#rectangle (2.0, 3.5) \ show
 #empty \ show
+
+// A tag can be used without defining a type, and be written directly as a type
+func a: #point int^2 'plus' b: #point int^2
+  => (a, b) | (#point (@ax, @ay), #point (@bx, @by)) -> #point (ax + bx, ay + by)
+
+#point (1, 2) \ plus #point (10, 20) \ print
 
 // Numbers and strings can be matched as well
 func n: int 'describe' -> string

@@ -43,18 +43,27 @@ namespace Append.AST
     }
 
     /// <summary>
-    /// Value with a tag: "#tag pattern; pattern"
+    /// Value with a tag: "#tag" or "#tag pattern"
     /// </summary>
-    public class TagPattern(string tagName, Pattern[] values) : Pattern
+    public class TagPattern(string tagName, Pattern? content) : Pattern
     {
         public string TagName { get; } = tagName;
-        public Pattern[] Values { get; } = values;
+        public Pattern? Content { get; } = content;
 
         public override string ToString()
-            => $"#{TagName} {string.Join("; ", Values.Select(v => v.ToNestedString()))}".TrimEnd();
+            => $"#{TagName} {Content?.ToNestedString()}".TrimEnd();
 
         internal override string ToNestedString()
-            => Values.Length > 0 ? $"({this})" : ToString();
+            => Content != null ? $"({this})" : ToString();
+    }
+
+    /// <summary>
+    /// Tuple: "(pattern, pattern)"
+    /// </summary>
+    public class TuplePattern(Pattern[] items) : Pattern
+    {
+        public Pattern[] Items { get; } = items;
+        public override string ToString() => $"({string.Join<Pattern>(", ", Items)})";
     }
 
     /// <summary>

@@ -32,7 +32,7 @@ namespace Append
             => new(Type, new Data64(), obj);
 
         /// <summary>
-        /// Value of a variable before it is defined. There is none for a type with tags.
+        /// Value of a variable before it is defined. There is none for a type with tags or a tuple.
         /// </summary>
         public static Value DefaultFor(TypeId Type)
             => Type == TypeId.String ? FromString("") : new(Type, new Data64());
@@ -60,7 +60,7 @@ namespace Append
                 TypeId.String => (string)Object!,
                 TypeId.Range => Object!.ToString()!,
                 _ when Object is FunctionValue => "<function>",
-                _ when Object is TagValue or ListValue => NestedValue.ToText(this),
+                _ when Object is TagValue or TupleValue or ListValue => NestedValue.ToText(this),
                 _ => IsReference ? "<ref>" : "<const>",
             };
         }

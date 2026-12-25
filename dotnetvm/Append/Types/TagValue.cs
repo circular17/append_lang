@@ -1,11 +1,11 @@
 ﻿namespace Append.Types
 {
     /// <summary>
-    /// Value of a type with tags
+    /// Tag with the value after it, which is void if there is none
     /// </summary>
-    public class TagValue(Tag tag, Value[] values)
+    public class TagValue(Tag tag, Value content)
     {
         public Tag Tag { get; } = tag;
-        public Value[] Values { get; } = values;
+        public Value Content { get; } = content;
     }
 }

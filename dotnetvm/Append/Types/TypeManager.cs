@@ -4,6 +4,17 @@
     {
         private readonly List<TypeDef> _valueTypes = [];
         private readonly List<TypeDef> _refTypes = [];
+        private readonly Dictionary<(string Name, TypeId ContentType), Tag> _tags = [];
+
+        /// <summary>
+        /// Gets the tag with this content, or None if there is nothing after it
+        /// </summary>
+        internal Tag FindTag(string name, TypeId contentType)
+        {
+            if (!_tags.TryGetValue((name, contentType), out var tag))
+                _tags.Add((name, contentType), tag = new Tag(name, contentType));
+            return tag;
+        }
 
         public void AddValueType(TypeId typeId, TypeDef typeDef)
         {
@@ -61,6 +72,7 @@
         {
             _refTypes.Clear();
             _valueTypes.Clear();
+            _tags.Clear();
         }
     }
 }

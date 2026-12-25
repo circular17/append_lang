@@ -1,5 +1,4 @@
-﻿
-using Append.AST;
+﻿using Append.AST;
 
 namespace Append.Types
 {
@@ -62,8 +61,8 @@ namespace Append.Types
             {
                 var items = ListValue.Of(list).Items;
                 return Value.FromObject(index >= 0 && index < items.Count
-                    ? new TagValue(optionalDefinition.Ok, [items[(int)index].Share()])
-                    : new TagValue(optionalDefinition.Missing, []), optional);
+                    ? new TagValue(optionalDefinition.Ok, items[(int)index].Share())
+                    : new TagValue(optionalDefinition.Missing, Value.Void), optional);
             }
 
             AddCommonFunctions(typeManager, scope, type);

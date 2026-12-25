@@ -40,8 +40,7 @@ namespace Append.AST
                 step++;
                 return (ASTSignal.Enter, Returned);
             }
-            Value[] values = _tag.Fields.Length == 0 ? [] : [context.Value];
-            context.Value = Value.FromObject(new TagValue(_tag, values), Type);
+            context.Value = Value.FromObject(new TagValue(_tag, context.Value), Type);
             return (ASTSignal.Done, null);
         }
 

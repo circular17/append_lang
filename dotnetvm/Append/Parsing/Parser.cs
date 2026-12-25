@@ -241,20 +241,38 @@ namespace Append.Parsing
             if (!TryIdentifier(out var typeName))
                 throw new ExpectedTokenException(TokenKind.Identifier);
             if (!TryToken(TokenKind.Operator, "="))
-                throw new ParsingException("Expecting '=' and the tags of the type.");
+                throw new ParsingException("Expecting '=' and a type.");
             SkipEOL();
             TryToken(TokenKind.Pipe); // optional before the first tag
 
-            List<(string, (string, string)[])> tags = [];
+            List<(string?, string?)> possibilities = [];
             do
             {
                 SkipEOL();
-                if (!TryToken(TokenKind.Tag, out string tag))
-                    throw new ExpectedTokenException(TokenKind.Tag);
-                tags.Add((tag[1..], [.. ParseVariablesAndTypes()]));
+                if (TryToken(TokenKind.Tag, out string tag))
+                    possibilities.Add((tag[1..], ParseTagContentType()));
+                else if (possibilities.Count == 0 && TryTypeName(out var otherType))
+                {
+                    if (TryNextCase())
+                        throw new ParsingException("When there are several possibilities, each one must be a tag.", position);
+                    possibilities.Add((null, otherType));
+                    break;
+                }
+                else
+                    throw possibilities.Count == 0 ? new MissingTypeException() : new ExpectedTokenException(TokenKind.Tag);
             } while (TryNextCase());
-            type = At(position, new ASTTypeDef(typeName, [.. tags]));
+            type = At(position, new ASTTypeDef(typeName, [.. possibilities]));
             return true;
+        }
+
+        /// <summary>
+        /// Type of what is after a tag, if there is something
+        /// </summary>
+        private string? ParseTagContentType()
+        {
+            if (IsToken(TokenKind.Identifier) && IsToken(TokenKind.Colon, _index + 1))
+                throw new ParsingException("What a tag contains has no name, write only the type: '#tag int' or '#tag (int, int)'.");
+            return TryTypeName(out var content) ? content : null;
         }
 
         /// <summary>
@@ -319,18 +337,23 @@ namespace Append.Parsing
                 pattern = new CapturePattern(capture[1..]);
             else if (TryToken(TokenKind.Tag, out string tag))
             {
-                List<Pattern> values = [];
-                if (TryPattern(out var value))
+                TryPattern(out var content);
+                pattern = new TagPattern(tag[1..], content);
+            }
+            else if (IsToken(TokenKind.OpenBracket) && HasCommaInBrackets())
+            {
+                _index++;
+                List<Pattern> items = [];
+                do
                 {
-                    values.Add(value);
-                    while (TryToken(TokenKind.Semicolon))
-                    {
-                        if (!TryPattern(out value))
-                            throw new ParsingException("Pattern expected.");
-                        values.Add(value);
-                    }
-                }
-                pattern = new TagPattern(tag[1..], [.. values]);
+                    SkipEOL();
+                    if (!TryPattern(out var item))
+                        throw new ParsingException("Pattern expected.");
+                    items.Add(item);
+                    SkipEOL();
+                } while (TryToken(TokenKind.Comma));
+                ExpectToken(TokenKind.CloseBracket);
+                pattern = new TuplePattern([.. items]);
             }
             else if (IsToken(TokenKind.OpenBracket) && _index + 1 < Tokens.Count
                 && Tokens[_index + 1].Kind is TokenKind.Tag or TokenKind.Capture or TokenKind.AnyValue)
@@ -354,6 +377,27 @@ namespace Append.Parsing
             }
             pattern!.Position = position;
             return true;
+        }
+
+        /// <summary>
+        /// Whether the bracket at the current position contains several values
+        /// </summary>
+        private bool HasCommaInBrackets()
+        {
+            var depth = 0;
+            for (int i = _index; i < Tokens.Count; i++)
+            {
+                if (Tokens[i].Kind is TokenKind.OpenBracket or TokenKind.OpenSquareBracket or TokenKind.OpenBrace)
+                    depth++;
+                else if (Tokens[i].Kind is TokenKind.CloseBracket or TokenKind.CloseSquareBracket or TokenKind.CloseBrace)
+                {
+                    if (--depth == 0)
+                        return false;
+                }
+                else if (depth == 1 && Tokens[i].Kind == TokenKind.Comma)
+                    return true;
+            }
+            return false;
         }
 
         private bool TryVarDef([NotNullWhen(true)] out ASTDefineVar? def)
@@ -493,7 +537,9 @@ namespace Append.Parsing
         }
 
         /// <summary>
-        /// Name of a type, "[type]" for a list or "(type -> type)" for a function, followed by "?" if the value is optional or "!" if it can be an error
+        /// Name of a type, "[type]" for a list, "(type, type)" for a tuple, "(type -> type)" for a function 
+        /// or "#tag type". It can be followed by "^2" to have it twice in a tuple, 
+        /// by "?" if the value is optional or "!" if it can be an error.
         /// </summary>
         private bool TryTypeName([NotNullWhen(true)] out string? typeName)
         {
@@ -506,29 +552,54 @@ namespace Append.Parsing
             }
             else if (TryToken(TokenKind.OpenBracket))
             {
-                List<string> parameterTypes = [];
-                if (!TryToken(TokenKind.Void))
-                    do
-                    {
-                        if (!TryTypeName(out var parameterType))
-                            throw new MissingTypeException();
-                        parameterTypes.Add(parameterType);
-                    } while (TryToken(TokenKind.Semicolon));
-                ExpectToken(TokenKind.SingleArrow);
-                if (!TryTypeName(out var returnType))
-                    throw new MissingTypeException();
+                typeName = ParseTypeInBrackets();
                 ExpectToken(TokenKind.CloseBracket);
-                typeName = Types.FunctionTypeDef.NameFor(parameterTypes, returnType);
             }
+            else if (TryToken(TokenKind.Tag, out string tag))
+                typeName = Types.TagTypeDef.NameFor(tag[1..], ParseTagContentType());
             else if (!TryIdentifier(out typeName))
                 return false;
+
+            while (TryToken(TokenKind.Operator, Operations.Exponentiation))
+            {
+                var position = CurrentPosition;
+                if (!TryToken(TokenKind.Number, out string number) || !int.TryParse(number, out var count) || count is < 2 or > 100)
+                    throw new ParsingException("Expecting the number of values after '^', from 2 to 100.", position);
+                typeName = Types.TupleTypeDef.NameFor(Enumerable.Repeat(typeName, count));
+            }
             if (TryOperator(out var suffix, _typeSuffixes))
             {
-                typeName += suffix;
+                typeName = Types.TypeName.WithSuffix(typeName, suffix);
                 if (IsToken(TokenKind.Operator) && _typeSuffixes.Contains(Tokens[_index].ToString()))
                     throw new ParsingException("A type can only have one '?' or '!'.");
             }
             return true;
+        }
+
+        /// <summary>
+        /// Parses "type; type -> type" for a function, "type, type" for a tuple, or just a type
+        /// </summary>
+        private string ParseTypeInBrackets()
+        {
+            string ParseTypeName() => TryTypeName(out var name) ? name : throw new MissingTypeException();
+
+            List<string> types = [];
+            if (!TryToken(TokenKind.Void))
+            {
+                types.Add(ParseTypeName());
+                if (IsToken(TokenKind.CloseBracket))
+                    return types[0];
+                if (IsToken(TokenKind.Comma))
+                {
+                    while (TryToken(TokenKind.Comma))
+                        types.Add(ParseTypeName());
+                    return Types.TupleTypeDef.NameFor(types);
+                }
+                while (TryToken(TokenKind.Semicolon))
+                    types.Add(ParseTypeName());
+            }
+            ExpectToken(TokenKind.SingleArrow);
+            return Types.FunctionTypeDef.NameFor(types, ParseTypeName());
         }
 
         private static readonly string[] _typeSuffixes = 
@@ -918,7 +989,7 @@ namespace Append.Parsing
             var position = CurrentPosition;
             if (TryToken(TokenKind.Tag, out string tag))
             {
-                expr = At(position, new ASTTag(tag[1..], ParseArguments()));
+                expr = At(position, new ASTTag(tag[1..], TryArgument(out var content) ? content : null));
                 return true;
             }
 
@@ -994,9 +1065,7 @@ namespace Append.Parsing
 
         private ASTNode[] ParseArguments()
         {
-            // "a f - b" is a subtraction, a negative argument needs brackets
-            if (IsToken(TokenKind.Operator) && Tokens[_index].ToString() != Operations.BitNegationStrong
-                || !TryCall(out var argument))
+            if (!TryArgument(out var argument))
                 return [];
             List<ASTNode> arguments = [argument];
             while (TryToken(TokenKind.Semicolon))
@@ -1006,6 +1075,16 @@ namespace Append.Parsing
                 arguments.Add(argument);
             }
             return [.. arguments];
+        }
+
+        /// <summary>
+        /// Value after a function or a tag. "a f - b" is a subtraction, a negative argument needs brackets.
+        /// </summary>
+        private bool TryArgument([NotNullWhen(true)] out ASTNode? argument)
+        {
+            argument = null;
+            return (!IsToken(TokenKind.Operator) || Tokens[_index].ToString() == Operations.BitNegationStrong)
+                && TryCall(out argument);
         }
 
         private bool TryUnary([NotNullWhen(true)] out ASTNode? expr)
@@ -1098,6 +1177,19 @@ namespace Append.Parsing
                 if (!TryExpression(out expr))
                     throw new ExpressionExpectedException();
                 SkipEOL();
+                if (IsToken(TokenKind.Comma))
+                {
+                    List<ASTNode> items = [expr];
+                    while (TryToken(TokenKind.Comma))
+                    {
+                        SkipEOL();
+                        if (!TryExpression(out var item))
+                            throw new ExpressionExpectedException();
+                        items.Add(item);
+                        SkipEOL();
+                    }
+                    expr = At(position, new ASTTuple([.. items]));
+                }
                 ExpectToken(TokenKind.CloseBracket);
                 (_casesAllowed, _pipeAllowed, _isElse) = allowed;
                 return true;

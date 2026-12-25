@@ -1,25 +1,39 @@
 ﻿namespace Append.Types
 {
     /// <summary>
-    /// One of the possibilities of a type, with the values it contains
+    /// Tag with what it contains. There is only one instance for a name and a type of content,
+    /// so the same value can belong to several types: see <see cref="TypeManager.FindTag"/>
     /// </summary>
-    public class Tag(string name, (string Name, TypeId TypeId)[] fields)
+    public class Tag
     {
-        public string Name { get; } = name;
-        public (string Name, TypeId TypeId)[] Fields { get; } = fields;
+        public string Name { get; }
+        /// <summary>
+        /// Type of the value after the tag, or None
+        /// </summary>
+        public TypeId ContentType { get; }
+        public bool HasContent => ContentType != TypeId.None;
+
+        internal Tag(string name, TypeId contentType)
+        {
+            Name = name;
+            ContentType = contentType;
+        }
     }
 
     /// <summary>
-    /// Type defined by the program as a choice between tags
+    /// Type accepting one tag, or a choice between several ones
     /// </summary>
     public class TagTypeDef(string name) : TypeDef(name, [])
     {
         /// <summary>
-        /// Set after the creation, because the fields can refer to the type itself
+        /// Set after the creation, because the content can refer to the type itself
         /// </summary>
         public Tag[] Tags { get; internal set; } = [];
 
         public Tag? FindTag(string tagName) => Tags.FirstOrDefault(t => t.Name == tagName);
+
+        public static string NameFor(string tagName, string? contentTypeName)
+            => "#" + tagName + (contentTypeName == null ? "" : " " + contentTypeName);
 
         public override Value MakeValueFromLiteral(TypeId typeId, string text)
             => throw new NotSupportedException();
