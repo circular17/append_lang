@@ -20,12 +20,17 @@ namespace Append
 
         private readonly Dictionary<string, AST.Variable> _variables = [];
 
-        public void AddType(Types.TypeId typeId, Types.TypeDef typeDef)
+        public void AddType(Types.TypeId typeId, Types.TypeDef typeDef) => AddType(typeId, typeDef.Name);
+
+        /// <summary>
+        /// Gives a name to a type, which can have several ones
+        /// </summary>
+        public void AddType(Types.TypeId typeId, string name)
         {
-            if (!_types.TryGetValue(typeDef.Name, out var dualType))
+            if (!_types.TryGetValue(name, out var dualType))
             {
                 dualType = new DualType();
-                _types.Add(typeDef.Name, dualType);
+                _types.Add(name, dualType);
             }
             if (Types.TypeManager.IsRefType(typeId))
             {

@@ -42,7 +42,7 @@ namespace Append
         {
             return value.Object is Types.TagValue outcome && Types.OutcomeTypeDef.GetValue(outcome) == null
                 && _types.GetTypeDef(value.TypeId) is Types.OutcomeTypeDef { CanFail: true }
-                ? outcome.Values[0].ToString() : null;
+                ? outcome.Content.ToString() : null;
         }
 
         protected VMThread InitThread()

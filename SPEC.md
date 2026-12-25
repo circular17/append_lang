@@ -96,7 +96,7 @@ From the strongest to the weakest:
 
 1. literals, variables, brackets, `a[i]`
 2. `-a !a`
-3. function calls: `a f b; c`, `a !f b`, and tags: `#tag a; b`
+3. function calls: `a f b; c`, `a !f b`, and tags: `#tag a`
 4. `* / %`
 5. `+ -`
 6. `..= ..<`
@@ -177,29 +177,72 @@ func l: [int] 'count_if' test: (int -> bool) -> int {
 - `return` and `require` leave the lambda, not the function around it.
 - Functions cannot be compared.
 
-## Types with tags
+## Tuples
 
-A type can be a choice between several tags, each one containing its own values. They are written like the parameters of a function:
+A tuple contains several values in a certain order, possibly of different types. The type is written like the value:
 
 ```
-type shape = #circle radius: float
-           | #rectangle width: float; height: float
+var p = (2, 3)                         // (int, int)
+var item: (string, int) = ("a", 5)
+var v: int^3 = (1, 2, 3)               // the same as (int, int, int)
+
+func a: int 'divide' b: int => (a / b, a % b)
+17 divide 5 | (@quotient, @rest) -> "{quotient}, rest {rest}" print
+```
+
+The values are obtained with [patterns](#pattern-matching). They cannot be changed separately. `=`, `!=`, `string` and `print` are available. There is no default value, so a variable needs an initial value.
+
+## Tags
+
+A tag tells what a value is. It is followed by one value or by nothing. To have several ones, use a tuple:
+
+```
+#circle 2.5
+#point (2, 3)
+#empty
+```
+
+A tag does not have to be defined. It is written in the same way in a type:
+
+```
+var p = #point (2, 3)                  // its type is #point int^2
+p := #point (4, 5)
+
+func p: #point int^2 'x'
+  | #point (@x, _) -> x
+```
+
+The value after a tag follows the same rules as an argument, so `#circle 5.0 double` is `#circle (5.0 double)`. Use a pipe to apply a function to the whole: `#circle 5.0 \ area`.
+
+In a type, `#a int?` is a tag containing an `int?`, and `(#a int)?` is an optional tag.
+
+## Types
+
+`type` gives a name to a type, or to a choice between several tags:
+
+```
+type point2 = #point int^2
+type point3 = #point int^3
+type pair = (int, int)
+
+type shape = #circle float
+           | #rectangle (float, float)
            | #empty
 
-type tree = #empty | #node left: tree; value: int; right: tree
+type tree = #empty | #node (tree, int, tree)
 ```
 
-A type is defined outside of functions and blocks, and is available in the whole program. It can contain itself.
+A type is defined outside of functions and blocks, and is available in the whole program. It can contain itself, provided that there is a tag. The same tag cannot be several times in a choice.
+
+A name does not create another type: `point2` and `#point int^2` are the same. A value can be given to any type that accepts its tag, so `#empty` can be a `shape` as well as a `tree`. The other way round, a `shape` is not a `#circle float`, as it can be something else.
 
 ```
-var s: shape = #circle 2.5
-#rectangle 2.0; 3.0 \ area        // the pipe applies to the whole
-#node #empty; 5; (#node #empty; 8; #empty)
+var s: shape = #circle 2.5             // without the type, s would only accept #circle float
+s := #empty
+#rectangle (2.0, 3.0) \ area
 ```
 
-The values follow the same rules as arguments, so `#circle 5.0 double` is `#circle (5.0 double)`. Brackets are needed around `#node ...; ...` inside another tag, but not around a tag without values.
-
-- When a tag exists in several types, the expected type tells which one it is: type of the variable, of the parameter, of the returned value...
+- When a function exists for the tag itself and for a type that accepts it, the one for the tag is used. If it exists for several types that accept it, it is an error: store the value in a variable with a type to choose.
 - `=`, `!=`, `string` and `print` are available for all types with tags. Defining a function with the same name replaces them.
 - There is no default value, so a variable needs an initial value.
 
@@ -219,7 +262,7 @@ A function can directly have cases, which apply to its first parameter:
 ```
 func s: shape 'area' -> float
   | #circle @r -> 3.14 * r * r
-  | #rectangle @w; @h -> w * h
+  | #rectangle (@w, @h) -> w * h
   | #empty -> 0.0
 ```
 
@@ -229,8 +272,9 @@ func s: shape 'area' -> float
 | `@name` | any value, available in the case as `name` |
 | `5`, `"a"`, `yes`, `n + 1` | a value equal to it |
 | `< 5` | also `<= > >= !=` |
-| `#circle @r` | the tag, if its values are accepted by the patterns |
-| `#node (#node _; @x; _); _; _` | patterns can be nested, with brackets |
+| `(@x, 0)` | a tuple, if its values are accepted by the patterns |
+| `#circle @r`, `#empty` | the tag, if its content is accepted by the pattern |
+| `#node (#node (_, @x, _), _, _)` | patterns can be nested |
 | `0, 1` | one of the patterns, without captures |
 
 - **All values must be handled**, otherwise it is an error that gives an example of a missing value. For numbers and strings, this requires a case with `_` or `@name`.
@@ -373,6 +417,6 @@ The last expression of a function or of the program gives its result, so there i
 ## Not available yet
 
 - exponentiation `^`
-- tags that are not declared in a type
+- choices between types that already have a name, like `point2 | #empty`
 - records, generic functions
 - traits, effects, `async`, enumerators

@@ -12,28 +12,6 @@ namespace Append.Types
         public static string NameFor(IReadOnlyCollection<string> parameterNames, string returnTypeName)
             => $"({(parameterNames.Count == 0 ? VoidTypeDef.VoidLitteral : string.Join("; ", parameterNames))} -> {returnTypeName})";
 
-        /// <summary>
-        /// Gets the names of the types from a name given by <see cref="NameFor"/>
-        /// </summary>
-        internal static (string[] ParameterNames, string ReturnTypeName) Split(string name)
-        {
-            List<string> names = [];
-            int depth = 0, start = 1;
-            for (int i = 1; i < name.Length - 1; i++)
-            {
-                if (name[i] is '(' or '[')
-                    depth++;
-                else if (name[i] is ')' or ']')
-                    depth--;
-                else if (depth == 0 && (name[i] == ';' || name[i] == '-'))
-                {
-                    names.Add(name[start..i].Trim());
-                    start = i + (name[i] == ';' ? 1 : 2);
-                }
-            }
-            return (names is [VoidTypeDef.VoidLitteral] ? [] : [.. names], name[start..^1].Trim());
-        }
-
         public override Value MakeValueFromLiteral(TypeId typeId, string text)
             => throw new NotSupportedException();
 

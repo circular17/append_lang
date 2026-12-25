@@ -3,7 +3,7 @@
 namespace Append.Types
 {
     /// <summary>
-    /// Operations on values containing other values (tags and lists). They can be nested very deeply, 
+    /// Operations on values containing other values (tags, tuples and lists). They can be nested very deeply, 
     /// as with linked lists, so they are browsed without recursion.
     /// </summary>
     internal static class NestedValue
@@ -21,8 +21,13 @@ namespace Append.Types
                 {
                     if (x.Tag != y.Tag)
                         return false;
-                    for (int i = x.Values.Length - 1; i >= 0; i--)
-                        remaining.Push((x.Values[i], y.Values[i]));
+                    if (x.Tag.HasContent)
+                        remaining.Push((x.Content, y.Content));
+                }
+                else if (a.Object is TupleValue t && b.Object is TupleValue u)
+                {
+                    for (int i = t.Items.Length - 1; i >= 0; i--)
+                        remaining.Push((t.Items[i], u.Items[i]));
                 }
                 else if (a.Object is ListValue v && b.Object is ListValue w)
                 {
@@ -52,7 +57,7 @@ namespace Append.Types
         }
 
         /// <summary>
-        /// Text as in the source code: "#tag a; (#tag b)", "[a, b]"
+        /// Text as in the source code: "#tag a", "(a, b)", "[a, b]"
         /// </summary>
         public static string ToText(Value nested)
         {
@@ -66,22 +71,21 @@ namespace Append.Types
                 else if (value.Object is TagValue tag)
                 {
                     result.Append('#').Append(tag.Tag.Name);
-                    for (int i = tag.Values.Length - 1; i >= 0; i--)
+                    if (tag.Tag.HasContent)
                     {
-                        PushTagField(remaining, tag.Values[i]);
-                        remaining.Push(i == 0 ? " " : "; ");
+                        PushTagContent(remaining, tag.Content);
+                        remaining.Push(" ");
                     }
+                }
+                else if (value.Object is TupleValue tuple)
+                {
+                    result.Append('(');
+                    PushItems(remaining, tuple.Items, ")");
                 }
                 else if (value.Object is ListValue list)
                 {
                     result.Append('[');
-                    remaining.Push("]");
-                    for (int i = list.Items.Count - 1; i >= 0; i--)
-                    {
-                        remaining.Push(list.Items[i]);
-                        if (i > 0)
-                            remaining.Push(", ");
-                    }
+                    PushItems(remaining, list.Items, "]");
                 }
                 else
                     result.Append(SimpleValueToText(value));
@@ -89,9 +93,20 @@ namespace Append.Types
             return result.ToString();
         }
 
-        private static void PushTagField(Stack<object> remaining, Value value)
+        private static void PushItems(Stack<object> remaining, IReadOnlyList<Value> items, string end)
         {
-            var brackets = value.Object is TagValue { Values.Length: > 0 } or RangeValue
+            remaining.Push(end);
+            for (int i = items.Count - 1; i >= 0; i--)
+            {
+                remaining.Push(items[i]);
+                if (i > 0)
+                    remaining.Push(", ");
+            }
+        }
+
+        private static void PushTagContent(Stack<object> remaining, Value value)
+        {
+            var brackets = value.Object is TagValue { Tag.HasContent: true } or RangeValue
                 || value.TypeId is TypeId.Int or TypeId.Float && value.ToString().StartsWith('-');
             if (brackets)
                 remaining.Push(")");

@@ -11,7 +11,6 @@
         public const string ErrorTag = "err";
         public const string OptionalSuffix = "?";
         public const string FailableSuffix = "!";
-        public static readonly string[] TagNames = [OkTag, NoneTag, ErrorTag];
 
         /// <summary>
         /// Type of the value when there is one. It can be void for an action that can fail.
@@ -30,14 +29,14 @@
         /// </summary>
         public Tag Missing => Tags[1];
 
-        public OutcomeTypeDef(string valueTypeName, TypeId valueType, bool canFail)
-            : base(valueTypeName + (canFail ? FailableSuffix : OptionalSuffix))
+        internal OutcomeTypeDef(TypeManager types, string valueTypeName, TypeId valueType, bool canFail)
+            : base(TypeName.WithSuffix(valueTypeName, canFail ? FailableSuffix : OptionalSuffix))
         {
             ValueType = valueType;
             CanFail = canFail;
             Tags = [
-                new Tag(OkTag, valueType == TypeId.Void ? [] : [("value", valueType)]),
-                canFail ? new Tag(ErrorTag, [("message", TypeId.String)]) : new Tag(NoneTag, [])
+                types.FindTag(OkTag, valueType == TypeId.Void ? TypeId.None : valueType),
+                canFail ? types.FindTag(ErrorTag, TypeId.String) : types.FindTag(NoneTag, TypeId.None)
             ];
         }
 
@@ -45,10 +44,6 @@
         /// Value when there is one
         /// </summary>
         internal static Value? GetValue(TagValue outcome)
-        {
-            if (outcome.Tag.Name != OkTag)
-                return null;
-            return outcome.Values.Length == 0 ? Value.Void : outcome.Values[0].Share();
-        }
+            => outcome.Tag.Name == OkTag ? outcome.Content.Share() : null;
     }
 }

@@ -3,7 +3,8 @@
 namespace Append.AST
 {
     /// <summary>
-    /// Value being matched, or a value inside of it. The path has the index of the value to take at each level.
+    /// Value being matched, or a value inside of it. The path has the index of the value to take at each level,
+    /// a tag containing only one value.
     /// </summary>
     internal class ASTMatchedValue : ASTNodeWithoutSubNodes
     {
@@ -21,7 +22,7 @@ namespace Append.AST
         {
             var value = context.ReadVariable(variable, 0);
             foreach (var index in path)
-                value = ((TagValue)value.Object!).Values[index];
+                value = value.Object is TupleValue tuple ? tuple.Items[index] : ((TagValue)value.Object!).Content;
             return value;
         }
 

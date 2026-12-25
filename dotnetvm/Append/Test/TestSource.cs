@@ -33,6 +33,8 @@ namespace Append.Test
             TestOutcomes();
             TestOutcomeErrors();
             TestTags();
+            TestTuples();
+            TestTagsAsTypes();
             TestMatch();
             TestTagErrors();
             TestLogic();
@@ -128,7 +130,7 @@ namespace Append.Test
             Gives("var f = @x: int => @y: int => x * y\nvar g = 3 f\n4 g", "12");
             Gives("func n: int 'f' g: (int -> int?) => n g \\ fill 0\n5 f @x => x > 3 ? #none else x", "0");
             Gives("func n: int 'f' -> int! => n < 0 ? #err \"no\" else n\nvar g: (int -> int!) = @x => (x f \\ require) + 1\n\"{1 g} {(-1) g}\"", "\"#ok 2 #err \"\"no\"\"\"");
-            Gives("type t = #a f: (int -> int)\n#a (@x => x + 1) | #a @f -> 2 f", "3");
+            Gives("type t = #a (int -> int)\n#a (@x => x + 1) | #a @f -> 2 f", "3");
             Gives("var l: [(int -> int)] = [@x => x + 1, 'double']\nfunc x: int 'double' -> int => x * 2\nvar s = 0\nl loop @f { s += 5 f }\ns", "16");
             // a lambda stops before a pipe or a case
             Gives("[1, 2] map @x => x + 1 \\ count", "2");
@@ -419,8 +421,8 @@ namespace Append.Test
             Gives("func n: int 'f' -> [int]? => n = 0 ? #none else [n]\n3 f", "#ok [3]");
             Gives("var a: [int?] = [#ok 1, #none]\na[1]", "#none");
             Gives("var a: [int?] = [#ok 1, #none]\na first", "#ok (#ok 1)");
-            Gives("type t = #node name: string; items: [t]\n#node \"a\"; [#node \"b\"; [], #node \"c\"; []]", 
-                "#node \"a\"; [#node \"b\"; [], #node \"c\"; []]");
+            Gives("type t = #node (string, [t])\n#node (\"a\", [#node (\"b\", []), #node (\"c\", [])])", 
+                "#node (\"a\", [#node (\"b\", []), #node (\"c\", [])])");
         }
 
         /// <summary>
@@ -442,7 +444,7 @@ namespace Append.Test
             Gives("var a = [1, 2]\nfunc () 'f' {\n a[0] := 9\n 0\n}\na at (() f)", "#ok 1");
             Gives("var a = [1, 2]\nfunc () 'f' {\n a ++= [3]\n a\n}\na = (() f)", "no");
             // through tags, optional values and cases
-            Gives("type t = #a l: [int]\nvar x = [1]\nvar y = #a x\nx[0] := 2\ny | #a @l -> {\n var c = l\n c[0] := 3\n}\n\"{x} {y}\"", "\"[2] #a [1]\"");
+            Gives("type t = #a [int]\nvar x = [1]\nvar y = #a x\nx[0] := 2\ny | #a @l -> {\n var c = l\n c[0] := 3\n}\n\"{x} {y}\"", "\"[2] #a [1]\"");
             Gives("var x: [int]? = #ok [1]\nvar y = x \\ fill []\ny[0] := 2\n\"{x} {y}\"", "\"#ok [1] [2]\"");
             Gives("var x: [int]? = #none\nvar d = [1]\nvar y = x \\ fill d\ny[0] := 2\n\"{d} {y}\"", "\"[1] [2]\"");
             Gives("var x: [int]? = #ok [1]\nvar y = x \\ require\ny[0] := 2\n\"{x} {y}\"", "\"#ok [1] [2]\"");
@@ -566,15 +568,14 @@ namespace Append.Test
             Fails(_divide + "1 divide 0 \\ require", "line 2, column 14: The required value is missing.");
             Fails(_divide + "1 divide 0 \\ require \"zero\"", "line 2, column 14: zero");
             // with types and tags of the program
-            Gives("type t = #a n: t? | #none\n#a (#ok (#a #none))", "#a (#ok (#a #none))");
-            Gives("type t = #a n: int | #none\nfunc () 'f' -> int? => #none\nfunc () 'g' -> t => #none\n(() f) = #none & (() g) = #none", "yes");
+            Gives("type t = #a t? | #none\n#a (#ok (#a #none))", "#a (#ok (#a #none))");
+            Gives("type t = #a int | #none\nfunc () 'f' -> int? => #none\nfunc () 'g' -> t => #none\n(() f) = #none & (() g) = #none", "yes");
             IsFormatted("func n: int? 'f' b: string! -> int! {\n  var x: int? = #none\n  n require \"a\"\n}");
             IsFormatted("func () 'g' -> void! { }");
         }
 
         private void TestOutcomeErrors()
         {
-            Fails("var x = #ok 5", "line 1, column 9: The type of #ok is not known here: store it in a variable with a type, or declare the return type.");
             Fails("func n: int 'f' => n = 0 ? #none else #ok n", null);
             Fails("var x: int? = 5", "line 1, column 15: The variable 'x' is of type int? but the value is of type int. Write #ok before the value.");
             Fails("var x: int?", "line 1, column 1: The variable 'x' needs an initial value, as there is no default value for int?.");
@@ -610,37 +611,140 @@ namespace Append.Test
 
         private void TestTags()
         {
-            const string shape = "type shape = #circle radius: float | #rectangle width: float; height: float | #empty\n";
-            const string tree = "type tree = #empty | #node left: tree; value: int; right: tree\n";
+            const string shape = "type shape = #circle float | #rectangle (float, float) | #empty\n";
+            const string tree = "type tree = #empty | #node (tree, int, tree)\n";
             const string area = shape + "func s: shape 'area' -> float\n  | #circle @r -> 3.0 * r * r\n"
-                + "  | #rectangle @w; @h -> w * h\n  | #empty -> 0.0\n";
+                + "  | #rectangle (@w, @h) -> w * h\n  | #empty -> 0.0\n";
 
             Gives(shape + "#circle 2.5", "#circle 2.5");
             Gives(shape + "#empty", "#empty");
-            Gives("type t = #a n: int; s: string; tail: t | #end\n#a (-1); \"x\"; (#a 2; \"y\"; #end)", 
-                "#a (-1); \"x\"; (#a 2; \"y\"; #end)");
-            Gives("type t =\n  | #a\n  | #b x: int\n#b 1", "#b 1");
-            Gives("var r = #b 1 = #b 1\ntype t = #a | #b x: int\nr", "yes");
+            Gives("type t = #a (int, string, t) | #end\n#a (-1, \"x\", #a (2, \"y\", #end))", 
+                "#a (-1, \"x\", #a (2, \"y\", #end))");
+            Gives("type t =\n  | #a\n  | #b int\n#b 1", "#b 1");
+            Gives("var r = #b 1 = #b 1\ntype t = #a | #b int\nr", "yes");
             Gives(area + "#circle 2.0 \\ area", "12.0");
-            Gives(area + "(#rectangle 2.0; 3.0) area", "6.0");
+            Gives(area + "#rectangle (2.0, 3.0) \\ area", "6.0");
             Gives(area + "#empty \\ area", "0.0");
             Gives(area + "var s: shape = #circle 1.0\ns := #empty\n\"{s}: {s area}\"", "\"#empty: 0.0\"");
             Gives("func n: float 'double' => n * 2.0\n" + shape + "#circle 2.0 double", "#circle 4.0");
             Prints(shape + "#circle 2.5 \\ print", "#circle 2.5\n");
             // equality
-            Gives(shape + "#circle 1.0 = #circle 1.0 & #circle 1.0 != #circle 2.0 & #empty != #circle 1.0", "yes");
+            Gives(shape + "#circle 1.0 = #circle 1.0 & #circle 1.0 != #circle 2.0 & #circle 1.0 = #circle 1.0", "yes");
             // the same tag in several types is chosen according to what is expected
             Gives(shape + tree + "var s: shape = #empty\nvar t: tree = #empty\nt = #empty & s = #empty", "yes");
             Gives(shape + tree + "func s: shape 'f' => 1\nfunc n: int 'f' => 2\n#empty \\ f", "1");
-            Gives(shape + tree + "func n: int 'f' -> tree => n = 0 ? #empty else #node #empty; n; #empty\n0 f", "#empty");
-            Gives(shape + tree + "func n: int 'f' -> tree {\n n = 0 ? return #empty\n #node #empty; n; #empty\n}\n0 f", "#empty");
+            Gives(shape + tree + "func n: int 'f' -> tree => n = 0 ? #empty else #node (#empty, n, #empty)\n0 f", "#empty");
+            Gives(shape + tree + "func n: int 'f' -> tree {\n n = 0 ? return #empty\n #node (#empty, n, #empty)\n}\n0 f", "#empty");
             // user functions can replace the ones provided for all types
             Gives(shape + "func s: shape 'string' => \"shape\"\n#empty \\ string", "\"shape\"");
         }
 
+        private void TestTuples()
+        {
+            Gives("(2, 3)", "(2, 3)");
+            Gives("(-1, \"a\", [1, 2], (yes, 2.0))", "(-1, \"a\", [1, 2], (yes, 2.0))");
+            Gives("(\n  1 + 1,\n  2\n)", "(2, 2)");
+            Prints("(1, \"a\") print\n(1, 2) \\ print", "(1, \"a\")\n(1, 2)\n");
+            Gives("(1, 2) = (1, 2) & (1, 2) != (2, 1)", "yes");
+            Gives("var a: (int, string) = (1, \"a\")\na := (2, \"b\")\n\"{a}\"", "\"(2, \"\"b\"\")\"");
+            Gives("var a: int^3 = (1, 2, 3)\na", "(1, 2, 3)");
+            Gives("var a: [int^2] = []\na ++= [(1, 2)]\na ++= [(3, 4)]\na[1]", "(3, 4)");
+            Gives("var a: int^2? = #ok (1, 2)\na", "#ok (1, 2)");
+            Gives("var a: (int?, int^2) = (#none, (1, 2))\na", "(#none, (1, 2))");
+            Gives("var a: ([int], int) = ([], 1)\na", "([], 1)");
+            Gives("func p: (int, int) 'sum' => p | (@a, @b) -> a + b\n(1, 2) sum", "3");
+            Gives("func p: int^2 'swap' -> int^2\n | (@a, @b) -> (b, a)\n(1, 2) \\ swap", "(2, 1)");
+            Gives("func n: int 'divide' d: int => (n / d, n % d)\n17 divide 5", "(3, 2)");
+            Gives("[1, 2] map @x => (x, x * x)", "[(1, 1), (2, 4)]");
+            Gives("[(2, \"b\"), (1, \"a\")] sort @p; @q => p string < (q string)", "[(1, \"a\"), (2, \"b\")]");
+            Gives("var f: (int^2 -> int) = @p => (p | (@a, @b) -> a * b)\n(3, 4) f", "12");
+            Prints("[(1, \"a\"), (2, \"b\")] loop\n| (1, @s) -> s print\n| (@n, _) -> n print", "a\n2\n");
+            // patterns
+            const string axis = "func p: int^2 'f' -> string\n | (0, 0) -> \"origin\"\n | (0, _), (_, 0) -> \"axis\"\n | (< 0, @y) -> \"left {y}\"\n | _ -> \"other\"\n";
+            Gives(axis + "\"{(0, 0) f} {(0, 3) f} {(3, 0) f} {(-1, 5) f} {(1, 5) f}\"", "\"origin axis axis left 5 other\"");
+            Gives("(yes, no) | (yes, _) -> 1 | (no, yes) -> 2 | (no, no) -> 3", "1");
+            Gives("((1, 2), 3) | ((@a, _), @b) -> a + b", "4");
+            Gives("var n = 2\n5 | (n + 3) -> 1 | _ -> 2", "1");
+            // a tuple is a copy
+            Gives("var l = [1]\nvar t = (l, l)\nl[0] := 2\nt | (@a, _) -> {\n var c = a\n c[0] := 3\n}\n\"{l} {t}\"", "\"[2] ([1], [1])\"");
+            IsFormatted("var a: (int, [string]) = (1, [\"a\"])\n(1 + 2, (3, 4)) = (3, (3, 4))\na\n| (1, _) -> 1\n| (_, @b) -> 2");
+
+            Fails("var a: (int, int)", "line 1, column 1: The variable 'a' needs an initial value, as there is no default value for (int, int).");
+            Fails("var a: (int, int) = (1, 2.0)", "line 1, column 21: The variable 'a' is of type (int, int) but the value is of type (int, float).");
+            Fails("(1, )", "line 1, column 5: Expression expected.");
+            Fails("(1, ())", "line 1, column 5: There is no value to put in the tuple.");
+            Fails("(1, 2) | (1, _) -> 1", "line 1, column 1: The value (_, _) is not handled.");
+            Fails("(1, 2) | (@a, @b, @c) -> 1", "line 1, column 10: The value is of type (int, int) but the pattern is a tuple of 3 values.");
+            Fails("5 | (@a, @b) -> 1", "line 1, column 5: The value is of type int but the pattern is a tuple of 2 values.");
+            Fails("(1, 2) | (@a, _) -> 1 | _ -> 2", "line 1, column 25: This case is never reached, previous ones already handle it.");
+            Fails("var a: int^1 = 5", "line 1, column 12: Expecting the number of values after '^', from 2 to 100.");
+            Fails("var a: (int, void) = 5", "line 1, column 1: The type '(int, void)' does not exist, as there is no value.");
+            Fails("var a = 1\n(a, 2) := (3, 4)", null);
+        }
+
+        private void TestTagsAsTypes()
+        {
+            // a tag does not need to be defined
+            Gives("var p = #point (2, 3)\np := #point (4, 5)\np", "#point (4, 5)");
+            Gives("#empty", "#empty");
+            Gives("#point (2, 3) = #point (2, 3)", "yes");
+            Gives("#a (#b 1)", "#a (#b 1)");
+            Gives("#a #b 1", "#a (#b 1)");
+            Gives("[1, 2] map @x => #square x", "[#square 1, #square 2]");
+            Gives("#point (2, 3) | #point (@x, @y) -> x + y", "5");
+            Gives("func n: int 'f' => #a n\n1 f", "#a 1");
+            // only one value after a tag
+            Gives("func n: int 'g' p: #point int^2; m: int => m\n1 g #point (1, 2); 3", "3");
+            // the tag is a type
+            Gives("func p: #point int^2 'x'\n | #point (@x, _) -> x\n#point (2, 3) \\ x", "2");
+            Gives("func p: #point int^2 'f' => 2\nfunc p: #point int^3 'f' => 3\n(#point (1, 2) \\ f) + (#point (1, 2, 3) \\ f) * 10", "32");
+            Gives("func () 'f' -> #none => #none\n() f", "#none");
+            Gives("func n: int 'f' -> (#a int)? => n = 0 ? #none else #a n\n\"{0 f} {1 f}\"", "\"#none #ok (#a 1)\"");
+            Gives("var a: #a int? = #a (#ok 1)\na", "#a (#ok 1)");
+            Gives("var l: [#a int] = [#a 1, #a 2]\nl count", "2");
+            // names given to types
+            const string points = "type point2 = #point int^2\ntype point3 = #point int^3\n";
+            Gives(points + "func p: point2 'f' => 2\nfunc p: point3 'f' => 3\n\"{#point (1, 2) \\ f} {#point (1, 2, 3) \\ f}\"", "\"2 3\"");
+            Gives(points + "var p = #point (1, 2)\nvar q: point2 = p\nvar r: #point (int, int) = q\nr", "#point (1, 2)");
+            Gives("type pair = (int, int)\ntype ids = [id]\ntype id = int\nvar a: pair = (1, 2)\nvar b: ids = [5]\nvar c: id\n\"{a} {b} {c}\"", "\"(1, 2) [5] 0\"");
+            Gives("type test = (int -> bool)\nfunc n: int 'f' t: test => n t\n5 f @x => x > 3", "yes");
+            Gives("type a = #x b\ntype b = [a]\nvar v: a = #x [#x []]\nv", "#x [#x []]");
+            Gives("type b = [a]\ntype a = #x b\nvar v: b = [#x []]\nv", "[#x []]");
+            // a value can be given to any type that accepts its tag
+            const string shape = "type shape = #circle float | #empty\ntype other = #empty | #line int\n";
+            Gives(shape + "var c = #circle 1.0\nvar s: shape = c\ns := #empty\n\"{c} {s}\"", "\"#circle 1.0 #empty\"");
+            Gives(shape + "func s: shape 'f' => 1\nvar c = #circle 1.0\nc f", "1");
+            Gives(shape + "func s: shape 'f' => 1\nfunc c: #circle float 'f' => 2\nvar s: shape = #circle 1.0\n\"{#circle 1.0 \\ f} {s f}\"", "\"2 1\"");
+            Gives(shape + "func s: shape 'string' => \"shape\"\nvar e = #empty\ne string", "\"shape\"");
+            Gives(shape + "var e = #empty\nvar s: shape = #empty\nvar o: other = e\ns = e & e = s & o = #empty", "yes");
+            Gives(shape + "var e = #empty\nvar s: shape = #circle 1.0\nvar r = yes ? e else s\nr := s\nr", "#circle 1.0");
+            Gives(shape + "var e = #empty\nvar s: shape = #circle 1.0\nvar r = 1 | 1 -> e | _ -> s\nr := s\nr", "#circle 1.0");
+            Gives(shape + "func n: int 'f' -> shape {\n var e = #empty\n n = 0 ? return e\n n = 1 ? #circle 1.0 else (n - 1) f\n}\n\"{0 f} {5 f}\"", "\"#empty #circle 1.0\"");
+            Gives(shape + "func n: int 'f' -> shape? {\n var e = #empty\n e\n}\n0 f", "#ok #empty");
+            Gives(shape + "var c = #circle 1.0\nvar l: [shape] = [c, #empty]\nl", "[#circle 1.0, #empty]");
+            Gives(shape + "var c = #circle 1.0\nvar t: (shape, int) = (c, 1)\nt", "(#circle 1.0, 1)");
+            Gives("var x = #ok 5\nvar y: int? = x\nvar z: int! = x\ny fill 0 + (z recover 0)", "10");
+            IsFormatted("type point = #point (int, int)\ntype pair = (int, int)\ntype o = #a | #b [int]\nfunc p: point 'f' q: #a int -> #none => #none\n#point (1, 2) = #point (3, 4)\nvar v: (#a int)? = #none");
+
+            Fails("var p = #point (2, 3)\np := #empty", "line 2, column 6: The variable 'p' is of type #point (int, int) but the value is of type #empty.");
+            Fails(shape + "var s = #circle 1.0\ns := #empty", null);
+            Fails(shape + "var l = [#circle 1.0, #empty]", null);
+            Fails(shape + "var a = yes ? #circle 1.0 else #empty", "line 3, column 9: The value is of type #circle float or #empty depending on the condition.");
+            Fails(shape + "func s: shape 'f' => 1\nfunc o: other 'f' => 2\n#empty \\ f", 
+                "line 5, column 10: There are several functions 'f' for (#empty): (shape) or (other). Store the value in a variable with a type to choose.");
+            Fails(points + "func p: point2 'f' => 1\nfunc p: #point int^2 'f' => 2", "line 4, column 1: The function 'f' is already defined for (#point (int, int)).");
+            Fails("type a = #x radius: float", "line 1, column 13: What a tag contains has no name, write only the type: '#tag int' or '#tag (int, int)'.");
+            Fails("type a = [a]", "line 1, column 1: The type 'a' cannot contain itself without a tag.");
+            Fails("type a = b\ntype b = a", null);
+            Fails("type a = int | #x", null);
+            Fails("var x = #a ()", null);
+            Fails("var p: #point int^2 = #point (1, 2)\np | #point -> 1", "line 2, column 5: The tag #point contains a value of type (int, int), write for example '#point _'.");
+            Fails("#empty | #empty _ -> 1", "line 1, column 10: The tag #empty contains no value.");
+        }
+
         private void TestMatch()
         {
-            const string opt = "type opt = #some n: int | #none\n";
+            const string opt = "type opt = #some int | #none\n";
             const string describe = "func n: int 'f' -> string\n | 0, 1 -> \"small\"\n | < 0 -> \"negative\"\n | _ -> \"big\"\n";
             Gives(describe + "0 f ++ 1 f ++ -3 f ++ 7 f", "\"smallsmallnegativebig\"");
             Gives("5\n| 1 -> \"a\"\n| _ -> \"b\"", "\"b\"");
@@ -661,25 +765,25 @@ namespace Append.Test
             Gives("1\n| 1 -> {\n  2\n  | 1 -> \"a\"\n  | _ -> \"b\"\n}\n| _ -> \"c\"", "\"b\"");
             Gives("\"{1 | 1 -> \"a\" | _ -> \"b\"}\"", "\"a\"");
             // nested patterns
-            const string pair = opt + "type pair = #pair a: opt; b: opt\nfunc p: pair 'f' -> int\n"
-                + " | #pair (#some @a); (#some @b) -> a * 10 + b\n | #pair (#some 7); #none -> 700\n"
-                + " | #pair (#some @a); _ -> a\n | #pair #none; (#some > 5) -> 6\n | #pair #none; _ -> 0\n";
-            Gives(pair + "#pair (#some 1); (#some 2) \\ f", "12");
-            Gives(pair + "#pair (#some 7); #none \\ f", "700");
-            Gives(pair + "#pair (#some 8); #none \\ f", "8");
-            Gives(pair + "#pair #none; (#some 9) \\ f", "6");
-            Gives(pair + "#pair #none; (#some 5) \\ f", "0");
+            const string pair = opt + "type pair = #pair (opt, opt)\nfunc p: pair 'f' -> int\n"
+                + " | #pair (#some @a, #some @b) -> a * 10 + b\n | #pair (#some 7, #none) -> 700\n"
+                + " | #pair (#some @a, _) -> a\n | #pair (#none, #some > 5) -> 6\n | #pair (#none, _) -> 0\n";
+            Gives(pair + "#pair (#some 1, #some 2) \\ f", "12");
+            Gives(pair + "#pair (#some 7, #none) \\ f", "700");
+            Gives(pair + "#pair (#some 8, #none) \\ f", "8");
+            Gives(pair + "#pair (#none, #some 9) \\ f", "6");
+            Gives(pair + "#pair (#none, #some 5) \\ f", "0");
             // control flow and captures in nested functions
             Gives(opt + "func o: opt 'f' {\n o\n | #none -> return -1\n | #some @n -> {\n  func () 'g' => n + 1\n  () g * 2\n }\n}\n#some 4 \\ f", "10");
             Gives(opt + "var i = 0\nloop {\n i += 1\n i | 3 -> break | _ -> next\n}\ni", "3");
             // the subject is evaluated only once
             Prints("func n: int 'say' {\n n print\n n\n}\n5 say | 1 -> \"a\" print | 5 -> \"b\" print | _ -> \"c\" print", "5\nb\n");
             // tail calls and long lists
-            const string list = "type list = #nil | #cons head: int; tail: list\n"
-                + "func n: int 'build' l: list -> list\n | 0 -> l\n | _ -> (n - 1) build (#cons n; l)\n"
-                + "func l: list 'sum' acc: int -> int\n | #nil -> acc\n | #cons @h; @t -> t sum (acc + h)\n";
+            const string list = "type list = #nil | #cons (int, list)\n"
+                + "func n: int 'build' l: list -> list\n | 0 -> l\n | _ -> (n - 1) build #cons (n, l)\n"
+                + "func l: list 'sum' acc: int -> int\n | #nil -> acc\n | #cons (@h, @t) -> t sum (acc + h)\n";
             Gives(list + "(3 build #nil) sum 0", "6");
-            Gives(list + "3 build #nil", "#cons 1; (#cons 2; (#cons 3; #nil))");
+            Gives(list + "3 build #nil", "#cons (1, #cons (2, #cons (3, #nil)))");
             Gives(list + "(200000 build #nil) sum 0", "20000100000");
             Gives(list + "200000 build #nil = 200000 build #nil", "yes");
             Gives(list + "(200000 build #nil) string != \"\"", "yes");
@@ -687,11 +791,10 @@ namespace Append.Test
 
         private void TestTagErrors()
         {
-            const string shape = "type shape = #circle radius: float | #rectangle width: float; height: float | #empty\n";
-            Fails("#a", "line 1, column 1: There is no tag #a.");
-            Fails(shape + "#circle", "line 2, column 1: The tag #circle contains (radius: float) but the number of values here is 0.");
-            Fails(shape + "#circle 1", "line 2, column 9: The value 'radius' of #circle is of type float but the value is of type int.");
-            Fails(shape + "type other = #empty\n#empty", "line 3, column 1: The tag #empty exists in shape and other: store it in a variable with a type to choose.");
+            const string shape = "type shape = #circle float | #rectangle (float, float) | #empty\n";
+            Fails("var x: foo = #a", "line 1, column 1: Unknown type 'foo'.");
+            Fails(shape + "var s: shape = #circle", "line 2, column 16: The variable 's' is of type shape but the value is of type #circle. It accepts #circle with a value of type float.");
+            Fails(shape + "var s: shape = #circle 1", "line 2, column 16: The variable 's' is of type shape but the value is of type #circle int. It accepts #circle with a value of type float.");
             Fails(shape + "var s: shape", "line 2, column 1: The variable 's' needs an initial value, as there is no default value for shape.");
             Fails(shape + "() f\nvar s: shape = #empty\nfunc () 'f' -> shape => s", null);
             Fails(shape + "func () 'g' {\n func () 'f' -> shape => s\n () f\n}\nvar s: shape = #empty\n", null);
@@ -699,22 +802,22 @@ namespace Append.Test
             Fails("type a = #x\ntype a = #y", "line 2, column 1: The type 'a' is already defined.");
             Fails("type int = #x", "line 1, column 1: The type 'int' is already defined.");
             Fails("type a = #x | #x", "line 1, column 1: The tag #x is several times in 'a'.");
-            Fails("type a = #x n: foo", "line 1, column 1: Unknown type 'foo'.");
+            Fails("type a = #x foo", "line 1, column 1: Unknown type 'foo'.");
             Fails("func () 'f' {\n type a = #x\n}", "line 2, column 2: A type must be defined outside of blocks.");
             Fails("var _ = 1", null);
             // cases that are missing or useless
-            Fails(shape + "func s: shape 'f'\n | #circle _ -> 1\n | #empty -> 2", "line 2, column 1: The value #rectangle _; _ is not handled.");
-            Fails(shape + "func s: shape 'f'\n | #circle 0.0 -> 1\n | #rectangle _; _ -> 3\n | #empty -> 2", "line 2, column 1: The value #circle _ is not handled.");
+            Fails(shape + "func s: shape 'f'\n | #circle _ -> 1\n | #empty -> 2", "line 2, column 1: The value #rectangle _ is not handled.");
+            Fails(shape + "func s: shape 'f'\n | #circle 0.0 -> 1\n | #rectangle _ -> 3\n | #empty -> 2", "line 2, column 1: The value #circle _ is not handled.");
             Fails("5 | 1 -> 2", "line 1, column 1: Some values are not handled, add a case '| _ -> ...'.");
             Fails("yes | yes -> 2", "line 1, column 1: The value no is not handled.");
-            Fails("type o = #s n: bool | #n\ntype p = #p a: o; b: o\nvar x = #p #n; #n\nx | #p #n; _ -> 1 | #p _; #n -> 2 | #p (#s yes); _ -> 3", 
-                "line 4, column 1: The value #p (#s no); (#s _) is not handled.");
+            Fails("type o = #s bool | #n\ntype p = #p (o, o)\nvar x: p = #p (#n, #n)\nx | #p (#n, _) -> 1 | #p (_, #n) -> 2 | #p (#s yes, _) -> 3", 
+                "line 4, column 1: The value #p (#s no, #s _) is not handled.");
             Fails("5 | _ -> 1 | 2 -> 3", "line 1, column 14: This case is never reached, previous ones already handle it.");
             Fails(shape + "func s: shape 'f'\n | #empty -> 1\n | #empty -> 2\n | _ -> 3", "line 4, column 4: This case is never reached, previous ones already handle it.");
             Fails(shape + "func s: shape 'f'\n | #empty, #circle @r -> 1\n | _ -> 3", "line 3, column 12: There cannot be a capture when there are several patterns.");
-            Fails(shape + "func s: shape 'f'\n | #rectangle @a; @a -> 1\n | _ -> 3", "line 3, column 19: There are several captures named '@a'.");
+            Fails(shape + "func s: shape 'f'\n | #rectangle (@a, @a) -> 1\n | _ -> 3", "line 3, column 20: There are several captures named '@a'.");
             Fails(shape + "func s: shape 'f'\n | #square -> 1", "line 3, column 4: There is no tag #square in the type shape.");
-            Fails(shape + "func s: shape 'f'\n | #circle -> 1", "line 3, column 4: The tag #circle contains (radius: float) but the number of values here is 0.");
+            Fails(shape + "func s: shape 'f'\n | #circle -> 1", "line 3, column 4: The tag #circle contains a value of type float, write for example '#circle _'.");
             Fails("5 | \"a\" -> 1 | _ -> 2", null);
             Fails("5 | 1 -> 1 | _ -> 2.5", "line 1, column 19: The value is of type int or float depending on the condition.");
             Fails("5 | -> 1", "line 1, column 5: Pattern expected.");
@@ -858,8 +961,8 @@ namespace Append.Test
             IsFormatted("var n = 1\n\"a {n + 1} {{b}} \"\"{\"c\"}\" ++ \"d\"");
             IsFormatted("var a = yes\na & !a or (a xor no)\nnot a & no\n(not a) & no\n!(a & no)");
             IsFormatted("func n: int 'even' => n % 2 = 0\n5 !even\n!(1 = 2)\n5 !even = no\n() !done\nfunc () 'done' -> bool => yes");
-            IsFormatted("type t = #a | #b n: int; tail: t\nfunc x: t 'f' y: int -> int\n  | #a -> y\n  | #b 0; _ -> 0\n"
-                + "  | #b < 0; (#b @n; _) -> n\n  | #b _; @tail -> tail f y\n#b (-1); (#b 5; #a) = #a\n(#a) f 3");
+            IsFormatted("type t = #a | #b (int, t)\nfunc x: t 'f' y: int -> int\n  | #a -> y\n  | #b (0, _) -> 0\n"
+                + "  | #b (< 0, #b (@n, _)) -> n\n  | #b (_, @tail) -> tail f y\n#b (-1, #b (5, #a)) = #a\n(#a) f 3");
             IsFormatted("var r = 1 + 2\n| 1, 2 -> (5\n| 5 -> 1\n| _ -> 2)\n| _ -> 3 > 4 ? 5 else 6");
             IsFormatted("func () 'f' {\n  return\n}\n() f");
         }

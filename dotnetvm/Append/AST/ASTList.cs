@@ -4,10 +4,15 @@ using Append.Types;
 namespace Append.AST
 {
     /// <summary>
-    /// Creates a list: "[a, b]"
+    /// Creates a value containing several ones
     /// </summary>
-    public class ASTList(ASTNode[] Items) : ASTNode
+    public abstract class ASTItems(ASTNode[] Items) : ASTNode
     {
+        protected abstract object MakeContent(Value[] items);
+
+        protected string ItemsToString()
+            => string.Join(", ", Items.Select(i => i.ToString(Operations.Priorty(Operations.Case))));
+
         internal override int SubNodeCount => Items.Length;
         internal override ASTNode GetSubNode(int index)
         {
@@ -36,12 +41,28 @@ namespace Append.AST
                 context.PopValue();
                 items[i] = context.Value;
             }
-            context.Value = Value.FromObject(new ListValue([.. items]), Type);
+            context.Value = Value.FromObject(MakeContent(items), Type);
             return (ASTSignal.Done, null);
         }
 
-        internal override string ToString(int surroundingPriority)
-            => $"[{string.Join(", ", Items.Select(i => i.ToString(Operations.Priorty(Operations.Case))))}]";
+    }
+
+    /// <summary>
+    /// Creates a list: "[a, b]"
+    /// </summary>
+    public class ASTList(ASTNode[] Items) : ASTItems(Items)
+    {
+        protected override object MakeContent(Value[] items) => new ListValue([.. items]);
+        internal override string ToString(int surroundingPriority) => $"[{ItemsToString()}]";
+    }
+
+    /// <summary>
+    /// Creates a tuple: "(a, b)"
+    /// </summary>
+    public class ASTTuple(ASTNode[] Items) : ASTItems(Items)
+    {
+        protected override object MakeContent(Value[] items) => new TupleValue(items);
+        internal override string ToString(int surroundingPriority) => $"({ItemsToString()})";
     }
 
     /// <summary>

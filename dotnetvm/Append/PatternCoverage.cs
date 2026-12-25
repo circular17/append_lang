@@ -4,7 +4,7 @@ using Append.Types;
 namespace Append
 {
     /// <summary>
-    /// Finds values that are not handled by patterns. Tags and booleans can be enumerated, 
+    /// Finds values that are not handled by patterns. Tags, tuples and booleans can be enumerated, 
     /// other types are only entirely handled by patterns accepting everything.
     /// </summary>
     internal class PatternCoverage(TypeManager Types, TypeId Type)
@@ -50,8 +50,10 @@ namespace Append
                         [.. fields, .. types[1..]]);
                     if (unhandled != null)
                     {
-                        var values = unhandled[..fields.Length].Select(v => v.Contains(' ') ? $"({v})" : v);
-                        return [$"{name} {string.Join("; ", values)}".TrimEnd(), .. unhandled[fields.Length..]];
+                        var values = unhandled[..fields.Length];
+                        var text = name == TupleName ? $"({string.Join(", ", values)})"
+                            : string.Join(" ", [name, .. values.Select(v => v.StartsWith('#') && v.Contains(' ') ? $"({v})" : v)]);
+                        return [text, .. unhandled[fields.Length..]];
                     }
                 }
                 return null;
@@ -61,10 +63,14 @@ namespace Append
             return others == null ? null : ["_", .. others];
         }
 
+        private const string TupleName = "()";
+
         private (string Name, TypeId[] Fields)[] GetPossibilities(TypeId type)
         {
             if (Types.GetTypeDef(type) is TagTypeDef tagType)
-                return [.. tagType.Tags.Select(t => ("#" + t.Name, t.Fields.Select(f => f.TypeId).ToArray()))];
+                return [.. tagType.Tags.Select(t => ("#" + t.Name, t.HasContent ? new[] { t.ContentType } : []))];
+            else if (Types.GetTypeDef(type) is TupleTypeDef tuple)
+                return [(TupleName, tuple.ElementTypes)];
             else
                 return [.. BoolTypeDef.BoolLitterals.Select(b => (b, Array.Empty<TypeId>()))];
         }
@@ -77,6 +83,7 @@ namespace Append
             return pattern switch
             {
                 TagPattern tag => "#" + tag.TagName,
+                TuplePattern => TupleName,
                 ComparisonPattern { OperatorName: "=", Value: ASTConst { Value.TypeId: TypeId.Bool } constant }
                     => constant.Value.ToString(),
                 _ => null
@@ -93,7 +100,12 @@ namespace Append
                 return [.. Enumerable.Repeat(new AnyPattern(), fieldCount), .. row[1..]];
             if (NameOf(row[0]) != name)
                 return null;
-            return row[0] is TagPattern tag ? [.. tag.Values, .. row[1..]] : row[1..];
+            return row[0] switch
+            {
+                TagPattern { Content: Pattern content } => [content, .. row[1..]],
+                TuplePattern tuple => [.. tuple.Items, .. row[1..]],
+                _ => row[1..]
+            };
         }
     }
 }

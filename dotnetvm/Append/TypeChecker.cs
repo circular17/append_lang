@@ -31,9 +31,24 @@ namespace Append
         }
 
         /// <summary>
-        /// Types with tags defined in the program
+        /// Types defined in the program
         /// </summary>
-        private readonly List<(TypeId Id, TagTypeDef Definition)> _tagTypes = [];
+        private readonly Dictionary<string, ASTTypeDef> _definitions = [];
+
+        /// <summary>
+        /// Definitions that are being followed, to find the real type
+        /// </summary>
+        private readonly HashSet<ASTTypeDef> _followed = [];
+
+        /// <summary>
+        /// Types that accept only one tag
+        /// </summary>
+        private readonly Dictionary<Tag, TypeId> _singleTagTypes = [];
+
+        /// <summary>
+        /// Tags of the types defined in the program
+        /// </summary>
+        private readonly HashSet<Tag> _definedTags = [];
 
         private readonly List<ASTMakeFunction> _functionValues = [];
 
@@ -68,9 +83,10 @@ namespace Append
             if (!used && node.Type is not (TypeId.None or TypeId.Void) && HasNoEffect(node))
                 Warnings.Add(new CompileWarning(DescribeNoEffect(node), node.Position));
             if (tail && context.Container is ASTFunction function
-                && FindOutcome(function.ReturnType) is OutcomeTypeDef outcome && node.Type == outcome.ValueType)
-                return new ASTImplicitOk(node, function.ReturnType, outcome.Ok);
-            return node;
+                && FindOutcome(function.ReturnType) is OutcomeTypeDef outcome 
+                && Convert(node, outcome.ValueType) is ASTNode returned && returned.Type == outcome.ValueType)
+                return new ASTImplicitOk(returned, function.ReturnType, outcome.Ok);
+            return used && expected is { Count: 1 } ? Convert(node, expected.First()) : node;
         }
 
         private ASTNode CheckNode(ASTNode node, Scope scope, Context context, bool used, bool tail,
@@ -102,6 +118,10 @@ namespace Append
 
                 case ASTList list:
                     CheckList(list, scope, context, expected);
+                    break;
+
+                case ASTTuple tuple:
+                    CheckTuple(tuple, scope, context, expected);
                     break;
 
                 case ASTIndex:
@@ -243,7 +263,7 @@ namespace Append
                 throw new CompileException(
                     $"The {target} is of type {NameOf(expected)} but the value is of type {NameOf(type)}."
                         + (FindOutcome(expected)?.ValueType == type && type != TypeId.Void 
-                            ? $" Write #{OutcomeTypeDef.OkTag} before the value." : ""),
+                            ? $" Write #{OutcomeTypeDef.OkTag} before the value." : DescribeTagDifference(expected, type)),
                     PositionOf(parent.GetSubNode(index), parent));
         }
 
@@ -284,7 +304,7 @@ namespace Append
             if (type is TypeId.None or TypeId.Void)
                 throw new CompileException($"The variable '{definition.Name}' has no value.", definition.Position);
             definition.IsList = FindList(type) != null;
-            if (definition.InitialValue == null && Types.GetTypeDef(type) is TagTypeDef or FunctionTypeDef)
+            if (definition.InitialValue == null && Types.GetTypeDef(type) is TagTypeDef or TupleTypeDef or FunctionTypeDef)
                 throw new CompileException($"The variable '{definition.Name}' needs an initial value, "
                     + $"as there is no default value for {NameOf(type)}.", definition.Position);
 
@@ -411,7 +431,7 @@ namespace Append
             => node is ASTConst or ASTReadVar or ASTMatchedValue or ASTCurrentElement or ASTMakeFunction
                 || node is ASTCallValue or ASTListOperation // functions used as values do not modify variables
                     or ASTUnaryIntrinsic or ASTBinaryIntrinsic or ASTLogical or ASTIndex 
-                    or ASTInterpolation or ASTList or ASTTag
+                    or ASTInterpolation or ASTList or ASTTuple or ASTTag or ASTConvert
                 && Enumerable.Range(0, node.SubNodeCount).All(i => IsPure(node.GetSubNode(i)));
 
         /// <summary>
@@ -420,7 +440,7 @@ namespace Append
         private static bool HasNoEffect(ASTNode node)
             => node is ASTConst or ASTReadVar or ASTMatchedValue or ASTCurrentElement or ASTMakeFunction
                 || node is ASTUnaryIntrinsic or ASTBinaryIntrinsic or ASTLogical or ASTIndex 
-                    or ASTInterpolation or ASTList or ASTTag
+                    or ASTInterpolation or ASTList or ASTTuple or ASTTag or ASTConvert
                 && Enumerable.Range(0, node.SubNodeCount).All(i => HasNoEffect(node.GetSubNode(i)));
 
         private static string DescribeNoEffect(ASTNode node)
@@ -553,6 +573,9 @@ namespace Append
             var yesType = CheckSubNode(node, 1, scope, context, used, tail, expected);
             var noType = CheckSubNode(node, 2, scope, context, used, tail, expected ?? HintFrom(yesType));
             node.Type = MergeTypes(yesType, noType, used, node.Position);
+            if (used)
+                for (int i = 1; i <= 2; i++)
+                    node.SetSubNode(i, Convert(node.GetSubNode(i), node.Type));
         }
 
         private static TypeId[]? HintFrom(TypeId type)
@@ -567,6 +590,10 @@ namespace Append
                 return second;
             else if (second == TypeId.None || second == first)
                 return first;
+            else if (used && IsConvertible(second, first))
+                return first;
+            else if (used && IsConvertible(first, second))
+                return second;
             else if (used)
                 throw new CompileException(
                     $"The value is of type {NameOf(first)} or {NameOf(second)} depending on the condition.", position);
@@ -576,71 +603,153 @@ namespace Append
 
         private void DefineTypes(ASTTypeDef[] definitions)
         {
-            // the names first, as types can refer to each other
             foreach (var definition in definitions)
-            {
-                if (GlobalScope.TryFindType(definition.Name, out _))
+                if (GlobalScope.TryFindType(definition.Name, out _) || !_definitions.TryAdd(definition.Name, definition))
                     throw new CompileException($"The type '{definition.Name}' is already defined.", definition.Position);
+
+            // The ones that can contain themselves are created first, without their content.
+            // The other ones are just names, given to a type when it is known.
+            List<(ASTTypeDef Definition, TypeId Id, TagTypeDef Type)> created = [];
+            foreach (var definition in definitions.Where(d => IsChoice(d) || d.Possibilities[0].Tag != null && ContainsItself(d)))
+            {
                 var type = new TagTypeDef(definition.Name);
                 var id = Types.AddRefType(type);
                 GlobalScope.AddType(id, type);
-                _tagTypes.Add((id, type));
+                created.Add((definition, id, type));
             }
-
-            for (int i = 0; i < definitions.Length; i++)
+            foreach (var (definition, id, type) in created)
             {
-                var definition = definitions[i];
-                List<Tag> tags = [];
-                foreach (var (name, fields) in definition.Tags)
+                foreach (var (name, contentTypeName) in definition.Possibilities)
                 {
-                    if (tags.Any(t => t.Name == name))
+                    if (type.FindTag(name!) != null)
                         throw new CompileException(
                             $"The tag #{name} is several times in '{definition.Name}'.", definition.Position);
-                    if (fields.Select(f => f.Name).Distinct().Count() < fields.Length)
-                        throw new CompileException(
-                            $"The tag #{name} has several values with the same name.", definition.Position);
-                    var tag = new Tag(name, [.. fields.Select(f => (f.Name, FindType(f.TypeName, definition)))]);
-                    if (tag.Fields.Any(f => f.TypeId == TypeId.Void))
-                        throw new CompileException($"A value of #{name} cannot be void.", definition.Position);
-                    tags.Add(tag);
+                    type.Tags = [.. type.Tags, FindTag(name!, contentTypeName, definition)];
                 }
-                _tagTypes[i].Definition.Tags = [.. tags];
-                NativeTypes.AddCommonFunctions(Types, GlobalScope, _tagTypes[i].Id);
+                if (!IsChoice(definition))
+                    _singleTagTypes.Add(type.Tags[0], id);
+                NativeTypes.AddCommonFunctions(Types, GlobalScope, id);
             }
+            foreach (var definition in definitions)
+                _definedTags.UnionWith(FindTagType(FindType(definition.Name, definition))?.Tags ?? []);
+        }
+
+        private static bool IsChoice(ASTTypeDef definition) => definition.Possibilities.Length > 1;
+
+        /// <summary>
+        /// Whether a type refers to itself, without going through a choice
+        /// </summary>
+        private bool ContainsItself(ASTTypeDef definition)
+        {
+            HashSet<string> known = [];
+            var remaining = new Stack<ASTTypeDef>([definition]);
+            while (remaining.TryPop(out var current))
+                foreach (var name in TypeName.FindNames(current.TypeNames[0]))
+                    if (name == definition.Name)
+                        return true;
+                    else if (_definitions.TryGetValue(name, out var used) && !IsChoice(used) && known.Add(name))
+                        remaining.Push(used);
+            return false;
+        }
+
+        private Tag FindTag(string name, string? contentTypeName, ASTNode node)
+        {
+            var contentType = contentTypeName == null ? TypeId.None : FindType(contentTypeName, node);
+            if (contentType == TypeId.Void)
+                throw new CompileException($"The content of #{name} cannot be void.", node.Position);
+            return Types.FindTag(name, contentType);
+        }
+
+        /// <summary>
+        /// Type "#tag" or "#tag type", created the first time
+        /// </summary>
+        private TypeId FindSingleTagType(Tag tag)
+        {
+            if (_singleTagTypes.TryGetValue(tag, out var id))
+                return id;
+            var type = new TagTypeDef(TagTypeDef.NameFor(tag.Name, tag.HasContent ? NameOf(tag.ContentType) : null)) { Tags = [tag] };
+            id = Types.AddRefType(type);
+            _singleTagTypes.Add(tag, id);
+            NativeTypes.AddCommonFunctions(Types, GlobalScope, id);
+            return id;
         }
 
         private void CheckTag(ASTTag node, Scope scope, Context context, IReadOnlyCollection<TypeId>? expected)
         {
-            // the expected types first, otherwise the ones defined in the program
-            (TypeId Id, TagTypeDef Definition)[] types = [.. (expected ?? []).Where(id => id != TypeId.None)
-                .Where(id => (Types.GetTypeDef(id) as TagTypeDef)?.FindTag(node.TagName) != null)
-                .Select(id => (id, (TagTypeDef)Types.GetTypeDef(id)))];
-            if (types.Length == 0)
-                types = [.. _tagTypes.Where(t => t.Definition.FindTag(node.TagName) != null)];
-            if (types.Length == 0)
-                throw new CompileException(OutcomeTypeDef.TagNames.Contains(node.TagName)
-                    ? $"The type of #{node.TagName} is not known here: store it in a variable with a type, or declare the return type."
-                    : $"There is no tag #{node.TagName}.", node.Position);
-            if (types.Length > 1)
-                throw new CompileException($"The tag #{node.TagName} exists in "
-                    + string.Join(" and ", types.Select(t => t.Definition.Name))
-                    + ": store it in a variable with a type to choose.", node.Position);
-
-            node.Type = types[0].Id;
-            node.Tag = types[0].Definition.FindTag(node.TagName)!;
-            CheckTagValueCount(node.Tag, node.SubNodeCount, node.Position);
-            for (int i = 0; i < node.SubNodeCount; i++)
-                CheckValue(node, i, scope, context, node.Tag.Fields[i].TypeId,
-                    $"value '{node.Tag.Fields[i].Name}' of #{node.TagName}");
+            (TypeId Id, Tag Tag)[] suitable = [.. (expected ?? []).Distinct().Where(id => FindTagType(id)?.FindTag(node.TagName) != null)
+                .Select(id => (id, FindTagType(id)!.FindTag(node.TagName)!))];
+            var contentType = TypeId.None;
+            if (node.SubNodeCount > 0)
+            {
+                // the types of the program give an indication, in particular for "[]" and lambdas
+                var tags = suitable.Length > 0 ? suitable.Select(t => t.Tag) : _definedTags.Where(t => t.Name == node.TagName);
+                contentType = CheckSubNode(node, 0, scope, context, used: true, tail: false, 
+                    [.. tags.Where(t => t.HasContent).Select(t => t.ContentType).Distinct()]);
+                if (contentType is TypeId.None or TypeId.Void)
+                    throw new CompileException($"There is no value to put in #{node.TagName}.", PositionOf(node.GetSubNode(0), node));
+            }
+            // without a precise expectation, the type is the tag itself, that can be converted afterwards
+            node.Tag = Types.FindTag(node.TagName, contentType);
+            suitable = [.. suitable.Where(t => t.Tag == node.Tag)];
+            node.Type = suitable.Length == 1 ? suitable[0].Id : FindSingleTagType(node.Tag);
         }
 
-        private void CheckTagValueCount(Tag tag, int count, int position)
+        private TagTypeDef? FindTagType(TypeId type)
+            => type == TypeId.None ? null : Types.GetTypeDef(type) as TagTypeDef;
+
+        /// <summary>
+        /// Whether a value of the first type can be given where the second one is needed: 
+        /// the latter is a choice that includes its tag
+        /// </summary>
+        private bool IsConvertible(TypeId from, TypeId to)
+            => from != to && FindTagType(from) is { Tags: [Tag tag] } && FindTagType(to) is TagTypeDef choice && choice.Tags.Contains(tag);
+
+        /// <summary>
+        /// Makes the node of the wanted type, if it can be converted to it
+        /// </summary>
+        private ASTNode Convert(ASTNode node, TypeId type)
+            => IsConvertible(node.Type, type) ? new ASTConvert(node, type) : node;
+
+        /// <summary>
+        /// Checks the tuple, each value having its own type
+        /// </summary>
+        private void CheckTuple(ASTTuple tuple, Scope scope, Context context, IReadOnlyCollection<TypeId>? expected)
         {
-            if (count == tag.Fields.Length)
-                return;
-            var fields = string.Join("; ", tag.Fields.Select(f => $"{f.Name}: {NameOf(f.TypeId)}"));
-            throw new CompileException($"The tag #{tag.Name} contains ({fields}) "
-                + $"but the number of values here is {count}.", position);
+            TupleTypeDef[] tuples = [.. (expected ?? []).Distinct().Where(t => t != TypeId.None).Select(Types.GetTypeDef)
+                .OfType<TupleTypeDef>().Where(t => t.ElementTypes.Length == tuple.SubNodeCount)];
+            var types = new TypeId[tuple.SubNodeCount];
+            for (int i = 0; i < types.Length; i++)
+            {
+                types[i] = CheckSubNode(tuple, i, scope, context, used: true, tail: false, 
+                    [.. tuples.Select(t => t.ElementTypes[i]).Distinct()]);
+                if (types[i] is TypeId.None or TypeId.Void)
+                    throw new CompileException("There is no value to put in the tuple.", PositionOf(tuple.GetSubNode(i), tuple));
+            }
+            tuple.Type = FindTupleType(types);
+        }
+
+        /// <summary>
+        /// Type "(type, type)", created the first time
+        /// </summary>
+        private TypeId FindTupleType(TypeId[] elementTypes)
+        {
+            var tuple = new TupleTypeDef(TupleTypeDef.NameFor(elementTypes.Select(NameOf)), elementTypes);
+            if (GlobalScope.TryFindType(tuple.Name, out var found))
+                return found.RefTypeId;
+            var id = Types.AddRefType(tuple);
+            GlobalScope.AddType(id, tuple);
+            NativeTypes.AddCommonFunctions(Types, GlobalScope, id);
+            return id;
+        }
+
+        /// <summary>
+        /// Explains the difference when both types have the same tag
+        /// </summary>
+        private string DescribeTagDifference(TypeId expected, TypeId actual)
+        {
+            if (FindTagType(actual) is not { Tags: [Tag tag] } || FindTagType(expected)?.FindTag(tag.Name) is not Tag other)
+                return "";
+            return $" It accepts #{tag.Name} " + (other.HasContent ? $"with a value of type {NameOf(other.ContentType)}." : "without value.");
         }
 
         /// <summary>
@@ -686,7 +795,7 @@ namespace Append
                 match.Type = cases.Count == 0 ? body.Type 
                     : MergeTypes(match.Type, body.Type, used, PositionOf(body, match));
                 instructions.Add(body);
-                cases.Add((always ? null : condition, new ASTBlock([.. instructions])));
+                cases.Add((always ? null : condition, new ASTBlock([.. instructions]) { Type = body.Type }));
             }
 
             var unhandled = coverage.FindUnhandled();
@@ -694,6 +803,8 @@ namespace Append
                 throw new CompileException(unhandled == "_" ? "Some values are not handled, add a case '| _ -> ...'."
                     : $"The value {unhandled} is not handled.", PositionOf(subject, match));
 
+            if (used)
+                cases = [.. cases.Select(c => (c.Condition, Convert(c.Body, match.Type)))];
             ASTNode translation = new ASTNoCase();
             for (int i = cases.Count - 1; i >= 0; i--)
                 translation = cases[i].Condition == null ? cases[i].Body 
@@ -724,17 +835,28 @@ namespace Append
                     return null;
 
                 case TagPattern tagPattern:
-                    var tag = (Types.GetTypeDef(type) as TagTypeDef)?.FindTag(tagPattern.TagName)
+                    var tag = FindTagType(type)?.FindTag(tagPattern.TagName)
                         ?? throw new CompileException(
                             $"There is no tag #{tagPattern.TagName} in the type {NameOf(type)}.", tagPattern.Position);
-                    CheckTagValueCount(tag, tagPattern.Values.Length, tagPattern.Position);
-                    ASTNode condition = new ASTTagTest(variable, path, tag);
-                    for (int i = 0; i < tag.Fields.Length; i++)
+                    if (tag.HasContent != (tagPattern.Content != null))
+                        throw new CompileException($"The tag #{tag.Name} contains " + (tag.HasContent 
+                            ? $"a value of type {NameOf(tag.ContentType)}, write for example '#{tag.Name} _'." : "no value."), tagPattern.Position);
+                    ASTNode tagCondition = new ASTTagTest(variable, path, tag);
+                    var contentCondition = tagPattern.Content == null ? null : CheckPattern(tagPattern.Content, variable, 
+                        [.. path, 0], tag.ContentType, scope, caseScope, context, captures);
+                    return contentCondition == null ? tagCondition : Combine(tagCondition, contentCondition, isAnd: true);
+
+                case TuplePattern tuplePattern:
+                    if (Types.GetTypeDef(type) is not TupleTypeDef tuple || tuple.ElementTypes.Length != tuplePattern.Items.Length)
+                        throw new CompileException($"The value is of type {NameOf(type)} "
+                            + $"but the pattern is a tuple of {tuplePattern.Items.Length} values.", tuplePattern.Position);
+                    ASTNode? condition = null;
+                    for (int i = 0; i < tuple.ElementTypes.Length; i++)
                     {
-                        var valueCondition = CheckPattern(tagPattern.Values[i], variable, [.. path, i], 
-                            tag.Fields[i].TypeId, scope, caseScope, context, captures);
-                        if (valueCondition != null)
-                            condition = Combine(condition, valueCondition, isAnd: true);
+                        var itemCondition = CheckPattern(tuplePattern.Items[i], variable, [.. path, i], 
+                            tuple.ElementTypes[i], scope, caseScope, context, captures);
+                        if (itemCondition != null)
+                            condition = condition == null ? itemCondition : Combine(condition, itemCondition, isAnd: true);
                     }
                     return condition;
 
@@ -996,7 +1118,8 @@ namespace Append
             // checking a parameter can create types, and thus new functions
             ASTFunction[] FindCandidates(int knownTypes) 
                 => [.. scope.FindFunctions(call.FunctionName).Where(f => f.ParameterCount == types.Length
-                    && Enumerable.Range(0, knownTypes).All(i => f.Variables[i].TypeId == types[i]))];
+                    && Enumerable.Range(0, knownTypes).All(i => f.Variables[i].TypeId == types[i]
+                        || IsConvertible(types[i], f.Variables[i].TypeId)))];
 
             for (int i = 0; i < types.Length; i++)
             {
@@ -1015,7 +1138,7 @@ namespace Append
                 }
             }
 
-            var function = FindCandidates(types.Length).FirstOrDefault();
+            var function = ChooseFunction(FindCandidates(types.Length), types, call);
             if (function == null)
             {
                 var functions = scope.FindFunctions(call.FunctionName).ToArray();
@@ -1039,6 +1162,8 @@ namespace Append
                 throw new CompileException($"The return type of '{function.Name}' must be declared (-> type), "
                     + "because it is called before the end of its definition.", call.Position);
 
+            for (int i = 0; i < types.Length; i++)
+                call.Parameters[i] = Convert(call.Parameters[i], function.Variables[i].TypeId);
             if (function.Intrinsic == null)
                 context.Container.UsedFunctions.Add(function);
             ASTNode resolved;
@@ -1060,6 +1185,29 @@ namespace Append
             return resolved;
         }
 
+        /// <summary>
+        /// Chooses between functions that accept these types, the innermost being first. 
+        /// The ones of the program replace the native ones.
+        /// </summary>
+        private ASTFunction? ChooseFunction(ASTFunction[] candidates, TypeId[] types, ASTCall call)
+        {
+            foreach (var isNative in new[] { false, true })
+            {
+                var functions = candidates.Where(f => f.Intrinsic != null == isNative).ToArray();
+                if (functions.FirstOrDefault(f => f.SameParameterTypes(types)) is ASTFunction exact)
+                    return exact;
+                if (functions.Length == 0)
+                    continue;
+                var other = functions.FirstOrDefault(f => !f.SameParameterTypes(functions[0].Parameters.Select(p => p.TypeId)));
+                if (other != null)
+                    throw new CompileException($"There are several functions '{call.FunctionName}' for "
+                        + $"({string.Join(", ", types.Select(NameOf))}): {Signature(functions[0])} or {Signature(other)}. "
+                        + "Store the value in a variable with a type to choose.", call.Position);
+                return functions[0];
+            }
+            return null;
+        }
+
         private static Variable FindVariable(string name, ASTNode node, Scope scope)
         {
             if (scope.TryFindVariable(name, out var variable))
@@ -1071,10 +1219,25 @@ namespace Append
 
         private TypeId FindType(string name, ASTNode node)
         {
-            var canFail = name.EndsWith(OutcomeTypeDef.FailableSuffix);
+            var isTag = name.StartsWith('#');
+            var canFail = !isTag && name.EndsWith(OutcomeTypeDef.FailableSuffix);
             if (GlobalScope.TryFindType(name, out var found))
                 // prefer value type
                 return found.ValueTypeId != TypeId.None ? found.ValueTypeId : found.RefTypeId;
+            else if (_definitions.TryGetValue(name, out var definition))
+            {
+                if (!_followed.Add(definition))
+                    throw new CompileException($"The type '{name}' cannot contain itself without a tag.", definition.Position);
+                var type = FindType(definition.TypeNames[0], definition);
+                GlobalScope.AddType(type, name);
+                return type;
+            }
+            else if (isTag)
+            {
+                var space = name.IndexOf(' ');
+                return FindSingleTagType(space < 0 ? FindTag(name[1..], null, node) 
+                    : FindTag(name[1..space], name[(space + 1)..], node));
+            }
             else if (canFail || name.EndsWith(OutcomeTypeDef.OptionalSuffix))
             {
                 var valueType = FindType(name[..^1], node);
@@ -1084,8 +1247,14 @@ namespace Append
             }
             else if (name.StartsWith('('))
             {
-                var (parameterNames, returnTypeName) = FunctionTypeDef.Split(name);
+                var (parameterNames, returnTypeName) = TypeName.Split(name);
                 var parameterTypes = parameterNames.Select(n => FindType(n, node)).ToArray();
+                if (returnTypeName == null && parameterTypes.Length == 1)
+                    return parameterTypes[0];
+                if (returnTypeName == null)
+                    return parameterTypes.Contains(TypeId.Void) 
+                        ? throw new CompileException($"The type '{name}' does not exist, as there is no value.", node.Position)
+                        : FindTupleType(parameterTypes);
                 if (parameterTypes.Contains(TypeId.Void))
                     throw new CompileException("A parameter cannot be void, write (() -> type) when there is none.", node.Position);
                 return FindFunctionType(parameterTypes, FindType(returnTypeName, node));
@@ -1105,7 +1274,7 @@ namespace Append
         /// </summary>
         private TypeId FindOutcomeType(TypeId valueType, bool canFail)
         {
-            var outcome = new OutcomeTypeDef(NameOf(valueType), valueType, canFail);
+            var outcome = new OutcomeTypeDef(Types, NameOf(valueType), valueType, canFail);
             if (GlobalScope.TryFindType(outcome.Name, out var found))
                 return found.RefTypeId;
             var id = Types.AddRefType(outcome);
