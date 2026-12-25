@@ -736,7 +736,7 @@ namespace Append.Test
             Fails(shape + "func s: shape 'f' => 1\nfunc o: other 'f' => 2\n#empty \\ f", 
                 "line 5, column 10: There are several functions 'f' for (#empty): (shape) or (other). Store the value in a variable with a type to choose.");
             Fails(points + "func p: point2 'f' => 1\nfunc p: #point int^2 'f' => 2", "line 4, column 1: The function 'f' is already defined for (#point (int, int)).");
-            Fails("type a = #x radius: float", "line 1, column 13: What a tag contains has no name, write only the type: '#tag int', or a record: '#tag {. name: int .}'.");
+            Fails("type a = #x radius: float", "line 1, column 13: What a tag contains has no name, write only the type: '#tag int', or a record: '#tag {. name: int }'.");
             Fails("type a = [a]", "line 1, column 1: The type 'a' cannot contain itself without a tag.");
             Fails("type a = b\ntype b = a", null);
             Fails("var x = #a ()", null);
@@ -913,70 +913,71 @@ namespace Append.Test
 
         private void TestRecords()
         {
-            const string ada = "type person = #person {. name: string, age: int .}\nvar ada: person = #person {. name = \"Ada\", age = 36 .}\n";
-            Gives("{. x = 3, y = 4 .}", "{. x = 3, y = 4 .}");
-            Gives("{. x = 3, y = 4 .}.y", "4");
-            Gives("var p = {.x = 3, y = 4.}\np.x + p.y", "7");
-            Gives("var p = {.\n  x = 3\n  y = 4,\n\n  z = 5\n.}\np", "{. x = 3, y = 4, z = 5 .}");
-            Gives(ada + "ada", "#person {. name = \"Ada\", age = 36 .}");
+            const string ada = "type person = #person {. name: string, age: int }\nvar ada: person = #person {. name = \"Ada\", age = 36 }\n";
+            Gives("{. x = 3, y = 4 }", "{. x = 3, y = 4 }");
+            Gives("{. x = 3, y = 4 }.y", "4");
+            Gives("var p = {.x = 3, y = 4}\np.x + p.y", "7");
+            Gives("var p = {.\n  x = 3\n  y = 4,\n\n  z = 5\n}\np", "{. x = 3, y = 4, z = 5 }");
+            Gives(ada + "ada", "#person {. name = \"Ada\", age = 36 }");
             Gives(ada + "ada.name ++ \"{ada.age + 1}\"", "\"Ada37\"");
             // the order does not matter
-            Gives("var p = {. x = 3, y = 4 .}\np := {. y = 5, x = 6 .}\n\"{p} {p = {. y = 5, x = 6 .}} {p != {. y = 5, x = 6 .}}\"", "\"{{. x = 6, y = 5 .}} yes no\"");
-            Gives("func p: {. a: int, b: string .} 'f' => p.b\n{. b = \"x\", a = 1 .} f", "\"x\"");
-            Prints("func n: int 'f' -> int {\n n print\n n\n}\nvar p = {. x = 1, y = 2 .}\np := {. y = 3 f, x = 4 f .}\np print", "3\n4\n{. x = 4, y = 3 .}\n");
+            Gives("var p = {. x = 3, y = 4 }\np := {. y = 5, x = 6 }\n\"{p} {p = {. y = 5, x = 6 }} {p != {. y = 5, x = 6 }}\"", "\"{{. x = 6, y = 5 }} yes no\"");
+            Gives("func p: {. a: int, b: string } 'f' => p.b\n{. b = \"x\", a = 1 } f", "\"x\"");
+            Prints("func n: int 'f' -> int {\n n print\n n\n}\nvar p = {. x = 1, y = 2 }\np := {. y = 3 f, x = 4 f }\np print", "3\n4\n{. x = 4, y = 3 }\n");
             // keywords can be names of fields
-            Gives("var p = {. type = 1, next = 2 .}\np.next := 5\np.type + p.next", "6");
+            Gives("var p = {. type = 1, next = 2 }\np.next := 5\np.type + p.next", "6");
             // changes
-            Gives(ada + "ada.age := 40\nada.age += 1\nada.name ++= \"!\"\nada", "#person {. name = \"Ada!\", age = 41 .}");
-            Gives("var a = {. x = 1 .}\nvar b = a\nb.x := 2\n\"{a.x}{b.x}\"", "\"12\"");
+            Gives(ada + "ada.age := 40\nada.age += 1\nada.name ++= \"!\"\nada", "#person {. name = \"Ada!\", age = 41 }");
+            Gives("var a = {. x = 1 }\nvar b = a\nb.x := 2\n\"{a.x}{b.x}\"", "\"12\"");
             Gives(ada + "var bob = ada\nbob.name := \"Bob\"\nlet l = [ada, bob]\nada.age := 1\nl map @p => p.name ++ (p.age string)", "[\"Ada36\", \"Bob36\"]");
-            Gives("var a = {. l = [1, 2] .}\nvar b = a\nb.l[0] := 5\nb.l ++= [3]\nlet c = b.l\nb.l[1] := 6\n[a.l, b.l, c]", "[[1, 2], [5, 6, 3], [5, 2, 3]]");
-            Gives("var l = [{. x = 1 .}, {. x = 2 .}]\nlet m = l\nl[1].x := 5\nl[0] := {. x = 4 .}\n(l, m)", "([{. x = 4 .}, {. x = 5 .}], [{. x = 1 .}, {. x = 2 .}])");
-            Gives("var a = {. s = {. x = 1, y = 2 .}, t = 3 .}\nlet b = a.s\na.s.x := 7\nlet c = a\na.s.y += 8\n[a.s, b, c.s]", "[{. x = 7, y = 10 .}, {. x = 1, y = 2 .}, {. x = 7, y = 2 .}]");
-            Gives("var a = (#p {. x = 1 .}, 2)\nvar r = (a | (@p, _) -> p)\nr.x := 5\n(a, r)", "((#p {. x = 1 .}, 2), #p {. x = 5 .})");
-            Gives("var a = {. x = 1 .}\nlet f = () => a.x\na.x := 2\n[() f, a.x]", "[1, 2]");
-            Gives("var a = {. x = 1 .}\nfunc p: {. x: int .} 'f' {\n var q = p\n q.x += 1\n q\n}\n[a f, a, (a f) f]", "[{. x = 2 .}, {. x = 1 .}, {. x = 3 .}]");
-            Gives("var a = {. x = 1 .}\nfunc () 'inc' {\n a.x += 1\n}\n() inc\n() inc\na", "{. x = 3 .}");
-            Gives("var l = [{. x = 1 .}]\nl loop @p {\n l[0].x += 1\n var q = p\n q.x := 9\n}\nl", "[{. x = 2 .}]");
-            Gives("var a: (int | {. x: int .}) = 5\na := {. x = 2 .}\na | _: int -> 0 | {. x = @x .} -> x", "2");
-            Gives("type tree = #empty | #node {. left: tree, value: int, right: tree .}\nfunc t: tree 'sum' -> int\n | #empty -> 0\n | #node @n -> n.left sum + n.value + n.right sum\n#node {. value = 1, left = #empty, right = #node {. value = 2, left = #empty, right = #empty .} .} \\ sum", "3");
+            Gives("var a = {. l = [1, 2] }\nvar b = a\nb.l[0] := 5\nb.l ++= [3]\nlet c = b.l\nb.l[1] := 6\n[a.l, b.l, c]", "[[1, 2], [5, 6, 3], [5, 2, 3]]");
+            Gives("var l = [{. x = 1 }, {. x = 2 }]\nlet m = l\nl[1].x := 5\nl[0] := {. x = 4 }\n(l, m)", "([{. x = 4 }, {. x = 5 }], [{. x = 1 }, {. x = 2 }])");
+            Gives("var a = {. s = {. x = 1, y = 2 }, t = 3 }\nlet b = a.s\na.s.x := 7\nlet c = a\na.s.y += 8\n[a.s, b, c.s]", "[{. x = 7, y = 10 }, {. x = 1, y = 2 }, {. x = 7, y = 2 }]");
+            Gives("var a = (#p {. x = 1 }, 2)\nvar r = (a | (@p, _) -> p)\nr.x := 5\n(a, r)", "((#p {. x = 1 }, 2), #p {. x = 5 })");
+            Gives("var a = {. x = 1 }\nlet f = () => a.x\na.x := 2\n[() f, a.x]", "[1, 2]");
+            Gives("var a = {. x = 1 }\nfunc p: {. x: int } 'f' {\n var q = p\n q.x += 1\n q\n}\n[a f, a, (a f) f]", "[{. x = 2 }, {. x = 1 }, {. x = 3 }]");
+            Gives("var a = {. x = 1 }\nfunc () 'inc' {\n a.x += 1\n}\n() inc\n() inc\na", "{. x = 3 }");
+            Gives("var l = [{. x = 1 }]\nl loop @p {\n l[0].x += 1\n var q = p\n q.x := 9\n}\nl", "[{. x = 2 }]");
+            Gives("var a: (int | {. x: int }) = 5\na := {. x = 2 }\na | _: int -> 0 | {. x = @x } -> x", "2");
+            Gives("type tree = #empty | #node {. left: tree, value: int, right: tree }\nfunc t: tree 'sum' -> int\n | #empty -> 0\n | #node @n -> n.left sum + n.value + n.right sum\n#node {. value = 1, left = #empty, right = #node {. value = 2, left = #empty, right = #empty } } \\ sum", "3");
             // types
-            Gives("let r: {. x: int, f: int => int .} = {. x = 5, f = @n => n + 1 .}\nlet f = r.f\nr.x f", "6");
-            Gives("type p = {. id: int | string, tags: [int] .}\nvar a: p = {. tags = [], id = \"a\" .}\na.id := 5\na", "{. id = 5, tags = [] .}");
-            Gives("type c = #c int\ntype s = c | #e\nlet a = {. s = #c 1 .}\nvar b: {. s: s .} = a\nb.s := #e\n(a, b)", "({. s = #c 1 .}, {. s = #e .})");
-            Gives(ada + "var o: person? = #ok ada\nlet n = (o \\ fill #person {. age = 0, name = \"?\" .}).name\nn", "\"Ada\"");
-            Gives("type person = #person {. person: int .}\nlet a: person = #person {. person = 1 .}\na.person", "1");
-            Gives("var p = {. x = 1 .}\n\"{p.x}{ {. y = 2 .} }\"", "\"1{{. y = 2 .}}\"");
+            Gives("let r: {. x: int, f: int => int } = {. x = 5, f = @n => n + 1 }\nlet f = r.f\nr.x f", "6");
+            Gives("type p = {. id: int | string, tags: [int] }\nvar a: p = {. tags = [], id = \"a\" }\na.id := 5\na", "{. id = 5, tags = [] }");
+            Gives("type c = #c int\ntype s = c | #e\nlet a = {. s = #c 1 }\nvar b: {. s: s } = a\nb.s := #e\n(a, b)", "({. s = #c 1 }, {. s = #e })");
+            Gives(ada + "var o: person? = #ok ada\nlet n = (o \\ fill #person {. age = 0, name = \"?\" }).name\nn", "\"Ada\"");
+            Gives("type person = #person {. person: int }\nlet a: person = #person {. person = 1 }\na.person", "1");
+            Gives("var p = {. x = 1 }\n\"{p.x}{ {. y = 2 } }\"", "\"1{{. y = 2 }}\"");
             // patterns
-            Gives(ada + "ada | #person {. name = @n .} -> n", "\"Ada\"");
-            Gives(ada + "func p: person 'f' -> string\n | #person {. age < 18 .} -> \"minor\"\n | #person {. name = \"Ada\", age = @a .} -> \"Ada {a}\"\n | #person {. age = 18, name = @n .} -> n\n | _ -> \"?\"\n[ada f, #person {. name = \"B\", age = 18 .} \\ f, #person {. name = \"B\", age = 1 .} \\ f, #person {. name = \"B\", age = 19 .} \\ f]", "[\"Ada 36\", \"B\", \"minor\", \"?\"]");
-            Gives("{. a = yes, b = no .} | {. a = no .} -> 1 | {. b = yes .} -> 2 | {. a = yes, b = no .} -> 3", "3");
-            Gives("type v = {. x: int .} | {. x: int, y: int .} | int^2 | int^3\nfunc v: v 'f' => v | {. x = @x .} -> x | {. x = @x, y = @y .} -> x + y | (@a, _) -> a | (@a, _, _) -> a\n[{. x = 1 .} f, {. y = 5, x = 1 .} f, (3, 0) f, (4, 0, 0) f]", "[1, 6, 3, 4]");
-            Gives("type v = {. x: int .} | {. y: int .} | int^2 | int^3\nlet l: [v] = [{. x = 1 .}, {. y = 1 .}, (1, 1), (1, 1, 1)]\n[l[0] = l[1], l[1] = l[2], l[2] = l[3], l[3] = l[3]]", "[no, no, no, yes]");
-            IsFormatted("type person = #person {. name: string, test: int => bool, id: int | string .}\nvar p = {. x = 3, y = [1] .}\np.x := 4\np.y[0] += p.x\n{. x = yes ? 1 else 2 .}.x print\np\n| {. x = 0 .} -> 1\n| {. x > 5, y = @y .} -> y[0]\n| _ -> 3");
+            Gives(ada + "ada | #person {. name = @n } -> n", "\"Ada\"");
+            Gives(ada + "func p: person 'f' -> string\n | #person {. age < 18 } -> \"minor\"\n | #person {. name = \"Ada\", age = @a } -> \"Ada {a}\"\n | #person {. age = 18, name = @n } -> n\n | _ -> \"?\"\n[ada f, #person {. name = \"B\", age = 18 } \\ f, #person {. name = \"B\", age = 1 } \\ f, #person {. name = \"B\", age = 19 } \\ f]", "[\"Ada 36\", \"B\", \"minor\", \"?\"]");
+            Gives("{. a = yes, b = no } | {. a = no } -> 1 | {. b = yes } -> 2 | {. a = yes, b = no } -> 3", "3");
+            Gives("type v = {. x: int } | {. x: int, y: int } | int^2 | int^3\nfunc v: v 'f' => v | {. x = @x } -> x | {. x = @x, y = @y } -> x + y | (@a, _) -> a | (@a, _, _) -> a\n[{. x = 1 } f, {. y = 5, x = 1 } f, (3, 0) f, (4, 0, 0) f]", "[1, 6, 3, 4]");
+            Gives("type v = {. x: int } | {. y: int } | int^2 | int^3\nlet l: [v] = [{. x = 1 }, {. y = 1 }, (1, 1), (1, 1, 1)]\n[l[0] = l[1], l[1] = l[2], l[2] = l[3], l[3] = l[3]]", "[no, no, no, yes]");
+            IsFormatted("type person = #person {. name: string, test: int => bool, id: int | string }\nvar p = {. x = 3, y = [1] }\np.x := 4\np.y[0] += p.x\n{. x = yes ? 1 else 2 }.x print\np\n| {. x = 0 } -> 1\n| {. x > 5, y = @y } -> y[0]\n| _ -> 3");
             // errors
-            Fails(ada + "ada.agee", "line 3, column 4: There is no field 'agee' in #person {. name: string, age: int .}.");
-            Fails(ada + "ada.agee := 5", "line 3, column 10: There is no field 'agee' in #person {. name: string, age: int .}.");
+            Fails(ada + "ada.agee", "line 3, column 4: There is no field 'agee' in #person {. name: string, age: int }.");
+            Fails(ada + "ada.agee := 5", "line 3, column 10: There is no field 'agee' in #person {. name: string, age: int }.");
             Fails(ada + "ada.age := \"a\"", "line 3, column 12: The field 'age' is of type int but the value is of type string.");
             Fails(ada + "let bob = ada\nbob.age := 5", "line 4, column 9: 'bob' cannot be modified, as it is defined with 'let'.");
             Fails("let n = 5\nn.x", "line 2, column 2: There is no field 'x' as the value is of type int.");
-            Fails(ada + "var o: person? = #none\no.name", "line 4, column 2: There is no field 'name' as the value is of type (#person {. name: string, age: int .})?. Use cases to know what it contains.");
-            Fails(ada + "ada := #person {. name = \"Bob\" .}", "line 3, column 8: The variable 'ada' is of type #person {. name: string, age: int .} but the value is of type #person {. name: string .}. The field 'age' is missing.");
-            Fails("var p: {. x: int .} = {. x = 1, y = 2 .}", "line 1, column 23: The variable 'p' is of type {. x: int .} but the value is of type {. x: int, y: int .}. There is no field 'y'.");
-            Fails("var p: {. x: int .} = {. z = 1 .}", "line 1, column 23: The variable 'p' is of type {. x: int .} but the value is of type {. z: int .}. There is no field 'z', but 'x' is missing.");
-            Fails("var p: {. x: int .} = {. x = \"a\" .}", "line 1, column 23: The variable 'p' is of type {. x: int .} but the value is of type {. x: string .}. The field 'x' is of type int.");
-            Fails("var p: {. x: int .}", "line 1, column 1: The variable 'p' needs an initial value, as there is no default value for {. x: int .}.");
-            Fails("{. x = 1, x = 2 .}", "line 1, column 11: There are several fields named 'x'.");
-            Fails("{. x: 1 .}", "line 1, column 5: The value of a field is written after '=', for example '{. age = 36 .}'.");
-            Fails("var p: {. x = int .} = 5", "line 1, column 13: The type of a field is written after ':', for example '{. age: int .}'.");
-            Fails("{. .}", "line 1, column 4: Expecting the name of a field.");
-            Fails("{. x = 1", "line 1, column 9: Expecting .} token.");
-            Fails(ada + "ada | #person {. agee = 5 .} -> 1", "line 3, column 15: There is no field 'agee' in {. name: string, age: int .}.");
-            Fails(ada + "ada | #person {. age = 5 .} -> 1", null);
-            Fails("{. a = yes, b = no .} | {. a = no .} -> 1 | {. b = yes .} -> 2", "line 1, column 1: The value {. a = yes, b = no .} is not handled.");
-            Fails("{. a = 1 .} | {. a = _ .} -> 1 | _ -> 2", "line 1, column 34: This case is never reached, previous ones already handle it.");
-            Fails("type v = {. x: int, a: int .} | {. x: int, b: int .}\nfunc v: v 'f' => v | {. x = @x .} -> x", "line 2, column 22: Several types have these fields: {. x: int, a: int .} and {. x: int, b: int .}. Mention the other fields, or write '@name: type'.");
-            Warns("var p = {. x = 1 .}\np.x = 2\np.x", "1", "line 2, column 5: This has no effect, as its value is not used. '=' compares, use ':=' to change a value.");
+            Fails(ada + "var o: person? = #none\no.name", "line 4, column 2: There is no field 'name' as the value is of type (#person {. name: string, age: int })?. Use cases to know what it contains.");
+            Fails(ada + "ada := #person {. name = \"Bob\" }", "line 3, column 8: The variable 'ada' is of type #person {. name: string, age: int } but the value is of type #person {. name: string }. The field 'age' is missing.");
+            Fails("var p: {. x: int } = {. x = 1, y = 2 }", "line 1, column 22: The variable 'p' is of type {. x: int } but the value is of type {. x: int, y: int }. There is no field 'y'.");
+            Fails("var p: {. x: int } = {. z = 1 }", "line 1, column 22: The variable 'p' is of type {. x: int } but the value is of type {. z: int }. There is no field 'z', but 'x' is missing.");
+            Fails("var p: {. x: int } = {. x = \"a\" }", "line 1, column 22: The variable 'p' is of type {. x: int } but the value is of type {. x: string }. The field 'x' is of type int.");
+            Fails("var p: {. x: int }", "line 1, column 1: The variable 'p' needs an initial value, as there is no default value for {. x: int }.");
+            Fails("{. x = 1, x = 2 }", "line 1, column 11: There are several fields named 'x'.");
+            Fails("{. x: 1 }", "line 1, column 5: The value of a field is written after '=', for example '{. age = 36 }'.");
+            Fails("var p: {. x = int } = 5", "line 1, column 13: The type of a field is written after ':', for example '{. age: int }'.");
+            Fails("{. }", "line 1, column 4: Expecting the name of a field.");
+            Fails("{. x = 5.}", "line 1, column 10: Expecting the name of a field.");
+            Fails("{. x = 1", "line 1, column 9: Expecting } token.");
+            Fails(ada + "ada | #person {. agee = 5 } -> 1", "line 3, column 15: There is no field 'agee' in {. name: string, age: int }.");
+            Fails(ada + "ada | #person {. age = 5 } -> 1", null);
+            Fails("{. a = yes, b = no } | {. a = no } -> 1 | {. b = yes } -> 2", "line 1, column 1: The value {. a = yes, b = no } is not handled.");
+            Fails("{. a = 1 } | {. a = _ } -> 1 | _ -> 2", "line 1, column 32: This case is never reached, previous ones already handle it.");
+            Fails("type v = {. x: int, a: int } | {. x: int, b: int }\nfunc v: v 'f' => v | {. x = @x } -> x", "line 2, column 22: Several types have these fields: {. x: int, a: int } and {. x: int, b: int }. Mention the other fields, or write '@name: type'.");
+            Warns("var p = {. x = 1 }\np.x = 2\np.x", "1", "line 2, column 5: This has no effect, as its value is not used. '=' compares, use ':=' to change a value.");
         }
 
         private void TestMatch()

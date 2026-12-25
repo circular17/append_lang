@@ -4,7 +4,7 @@ using Append.Types;
 namespace Append.AST
 {
     /// <summary>
-    /// Creates a record: "{. name = a, name = b .}"
+    /// Creates a record: "{. name = a, name = b }"
     /// </summary>
     public class ASTRecord(string[] FieldNames, ASTNode[] Items) : ASTItems(Items)
     {
@@ -20,7 +20,7 @@ namespace Append.AST
                 : [.. OrderedNames.Select(name => items[Array.IndexOf(FieldNames, name)])]);
 
         internal override string ToString(int surroundingPriority)
-            => $"{{. {string.Join(", ", FieldNames.Select((name, i) => $"{name} = {GetSubNode(i).ToString(Operations.Priorty(Operations.Case))}"))} .}}";
+            => $"{{. {string.Join(", ", FieldNames.Select((name, i) => $"{name} = {GetSubNode(i).ToString(Operations.Priorty(Operations.Case))}"))} }}";
     }
 
     /// <summary>

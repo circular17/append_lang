@@ -103,7 +103,7 @@ namespace Append.AST
     }
 
     /// <summary>
-    /// Record, only with the fields that matter: "{. name = pattern, name > value .}"
+    /// Record, only with the fields that matter: "{. name = pattern, name > value }"
     /// </summary>
     public class RecordPattern((string Name, Pattern Pattern)[] fields) : Pattern
     {
@@ -117,7 +117,7 @@ namespace Append.AST
 
         public override string ToString() 
             => "{. " + string.Join(", ", Fields.Select(f => f.Name 
-                + (f.Pattern is ComparisonPattern { OperatorName: not "=" } ? " " : " = ") + f.Pattern)) + " .}";
+                + (f.Pattern is ComparisonPattern { OperatorName: not "=" } ? " " : " = ") + f.Pattern)) + " }";
     }
 
     /// <summary>

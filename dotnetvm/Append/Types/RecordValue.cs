@@ -27,7 +27,7 @@
     }
 
     /// <summary>
-    /// Several values with a name: "{. name: type, name: type .}". Two types with the same fields
+    /// Several values with a name: "{. name: type, name: type }". Two types with the same fields
     /// have them in the same order, whatever the order in which they are written.
     /// </summary>
     public class RecordTypeDef(string name, string[] fieldNames, TypeId[] fieldTypes) : TypeDef(name, fieldTypes)
@@ -36,7 +36,7 @@
         public TypeId[] FieldTypes => Parameters;
 
         public static string NameFor(IEnumerable<(string Name, string TypeName)> fields)
-            => $"{{. {string.Join(", ", fields.Select(f => $"{f.Name}: {TypeName.RemoveBrackets(f.TypeName)}"))} .}}";
+            => $"{{. {string.Join(", ", fields.Select(f => $"{f.Name}: {TypeName.RemoveBrackets(f.TypeName)}"))} }}";
 
         public override Value MakeValueFromLiteral(TypeId typeId, string text)
             => throw new NotSupportedException();

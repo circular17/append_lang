@@ -199,16 +199,16 @@ The values are obtained with [patterns](#pattern-matching). They cannot be chang
 A record contains values with a name. In a type, `:` tells the type of each field. In a value, `=` tells its value:
 
 ```
-type person = {. name: string, age: int .}
+type person = {. name: string, age: int }
 
-var ada = {. name = "Ada", age = 36 .}
+var ada = {. name = "Ada", age = 36 }
 ada.age += 1
 "{ada.name} is {ada.age}" print
 
 let config = {.
   title = "Demo"
   size = (800, 600)
-.}
+}
 ```
 
 - Fields are separated by a comma or an end of line. Their order does not matter.
@@ -225,8 +225,8 @@ The names of the fields already tell what a record is, so it does not need a tag
 type contact = #relative person | #star person
 
 func c: contact 'describe' -> string
-  | #relative {. name = @n .} -> "{n}, from the family"
-  | #star {. name = @n .} -> "{n}, the star"
+  | #relative {. name = @n } -> "{n}, from the family"
+  | #star {. name = @n } -> "{n}, the star"
 
 #star ada \ describe \ print
 ```
@@ -341,7 +341,7 @@ func s: shape 'area' -> float
 | `5`, `"a"`, `yes`, `n + 1` | a value equal to it |
 | `< 5` | also `<= > >= !=` |
 | `@name: int`, `_: int` | any value of this type, which can also be a part of a choice |
-| `{. name = @n, age > 18 .}` | a record with these values, the other fields being ignored |
+| `{. name = @n, age > 18 }` | a record with these values, the other fields being ignored |
 | `(@x, 0)` | a tuple, if its values are accepted by the patterns |
 | `#circle @r`, `#empty` | the tag, if its content is accepted by the pattern |
 | `#node (#node (_, @x, _), _, _)` | patterns can be nested |

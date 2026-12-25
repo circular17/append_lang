@@ -264,7 +264,7 @@ namespace Append.Parsing
         private string? ParseTagContentType()
         {
             if (IsToken(TokenKind.Identifier) && IsToken(TokenKind.Colon, _index + 1))
-                throw new ParsingException("What a tag contains has no name, write only the type: '#tag int', or a record: '#tag {. name: int .}'.");
+                throw new ParsingException("What a tag contains has no name, write only the type: '#tag int', or a record: '#tag {. name: int }'.");
             return TryTypeName(out var content) ? content : null;
         }
 
@@ -382,7 +382,7 @@ namespace Append.Parsing
         }
 
         /// <summary>
-        /// Parses what is between "{." and ".}": fields separated by commas or ends of line
+        /// Parses what is between "{." and "}": fields separated by commas or ends of line
         /// </summary>
         /// <param name="parseField">Parses what follows the name of the field</param>
         private List<(string Name, T Field)> ParseFields<T>(Func<T> parseField)
@@ -392,7 +392,7 @@ namespace Append.Parsing
             do
             {
                 SkipEOL();
-                if (IsToken(TokenKind.CloseRecord) && fields.Count > 0)
+                if (IsToken(TokenKind.CloseBrace) && fields.Count > 0)
                     break;
                 var position = CurrentPosition;
                 var name = ParseFieldName();
@@ -400,7 +400,7 @@ namespace Append.Parsing
                     throw new ParsingException($"There are several fields named '{name}'.", position);
                 fields.Add((name, parseField()));
             } while (TryToken(TokenKind.Comma) || IsToken(TokenKind.EndOfLine));
-            ExpectToken(TokenKind.CloseRecord);
+            ExpectToken(TokenKind.CloseBrace);
             return fields;
         }
 
@@ -418,7 +418,7 @@ namespace Append.Parsing
             var fields = ParseFields(() =>
             {
                 if (IsToken(TokenKind.Colon))
-                    throw new ParsingException("The value of a field is written after '=', for example '{. age = 36 .}'.");
+                    throw new ParsingException("The value of a field is written after '=', for example '{. age = 36 }'.");
                 ExpectOperator("=");
                 SkipEOL();
                 return TryExpression(out var value) ? value : throw new ExpressionExpectedException();
@@ -451,7 +451,7 @@ namespace Append.Parsing
             {
                 if (Tokens[i].Kind is TokenKind.OpenBracket or TokenKind.OpenSquareBracket or TokenKind.OpenBrace or TokenKind.OpenRecord)
                     depth++;
-                else if (Tokens[i].Kind is TokenKind.CloseBracket or TokenKind.CloseSquareBracket or TokenKind.CloseBrace or TokenKind.CloseRecord)
+                else if (Tokens[i].Kind is TokenKind.CloseBracket or TokenKind.CloseSquareBracket or TokenKind.CloseBrace)
                 {
                     if (--depth == 0)
                         return false;
@@ -596,7 +596,7 @@ namespace Append.Parsing
 
         /// <summary>
         /// Name of a type, "[type]" for a list, "(type, type)" for a tuple, "(type => type)" for a function 
-        /// "(type | type)" for a choice, "{. name: type .}" for a record or "#tag type". It can be followed by "^2" to have it twice in a tuple, 
+        /// "(type | type)" for a choice, "{. name: type }" for a record or "#tag type". It can be followed by "^2" to have it twice in a tuple, 
         /// by "?" if the value is optional or "!" if it can be an error.
         /// </summary>
         private bool TryTypeName([NotNullWhen(true)] out string? typeName)
@@ -609,7 +609,7 @@ namespace Append.Parsing
             }
             else if (IsToken(TokenKind.OpenRecord))
                 typeName = Types.RecordTypeDef.NameFor(ParseFields(() => TryToken(TokenKind.Colon) ? ParseDelimitedType() 
-                    : throw new ParsingException("The type of a field is written after ':', for example '{. age: int .}'.")));
+                    : throw new ParsingException("The type of a field is written after ':', for example '{. age: int }'.")));
             else if (TryToken(TokenKind.OpenBracket))
             {
                 typeName = ParseTypeInBrackets();
@@ -925,7 +925,7 @@ namespace Append.Parsing
             {
                 if (Tokens[i].Kind is TokenKind.OpenBracket or TokenKind.OpenSquareBracket or TokenKind.OpenBrace or TokenKind.OpenRecord)
                     depth++;
-                else if (Tokens[i].Kind is TokenKind.CloseBracket or TokenKind.CloseSquareBracket or TokenKind.CloseBrace or TokenKind.CloseRecord)
+                else if (Tokens[i].Kind is TokenKind.CloseBracket or TokenKind.CloseSquareBracket or TokenKind.CloseBrace)
                     depth--;
                 else if (depth == 0 && IsPipe(i))
                     return i;

@@ -63,7 +63,7 @@ namespace Append.Types
         }
 
         /// <summary>
-        /// Text as in the source code: "#tag a", "(a, b)", "[a, b]", "{. x = a .}"
+        /// Text as in the source code: "#tag a", "(a, b)", "[a, b]", "{. x = a }"
         /// </summary>
         public static string ToText(Value nested)
         {
@@ -86,7 +86,7 @@ namespace Append.Types
                 else if (value.Object is RecordValue record)
                 {
                     result.Append("{. ");
-                    PushItems(remaining, record.Items, " .}", record.FieldNames);
+                    PushItems(remaining, record.Items, " }", record.FieldNames);
                 }
                 else if (value.Object is TupleValue tuple)
                 {

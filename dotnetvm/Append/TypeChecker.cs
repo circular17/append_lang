@@ -963,7 +963,7 @@ namespace Append
         private readonly Dictionary<string, string[]> _fieldOrders = [];
 
         /// <summary>
-        /// Type "{. name: type, name: type .}", created the first time. The order does not matter.
+        /// Type "{. name: type, name: type }", created the first time. The order does not matter.
         /// </summary>
         private TypeId FindRecordType((string Name, TypeId Type)[] fields)
         {
