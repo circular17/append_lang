@@ -234,11 +234,11 @@ type drawing = shape | point2 | #text string      // all the tags of shape, and 
 type tree = #empty | #node (tree, int, tree)
 ```
 
-A type is defined outside of functions and blocks, and is available in the whole program. It can contain itself, provided that there is a tag.
+A type is defined outside of functions and blocks, and is available in the whole program. It can contain itself, provided that it is after a tag or in a list.
 
-A choice is made of tags, or of types made of tags. A tag can only have one content, so `point2 | point3` is refused. The order does not matter: two choices with the same tags are the same type. Without giving it a name, a choice is written in brackets: `func p: (point2 | #empty) 'f'`.
+A choice is made of any types. When one of them is itself a choice, all its possibilities are included. A tag can only have one content, so `point2 | point3` is refused. The order does not matter: two choices with the same possibilities are the same type. Without giving it a name, a choice is written in brackets: `func p: (point2 | #empty) 'f'`.
 
-A name does not create another type: `point2` and `#point int^2` are the same. A value can be given to any type that accepts all its tags: `#empty` can be a `shape` as well as a `tree`, and a `shape` can be a `drawing`. The other way round, a `drawing` is not a `shape`, as it can be something else. As lists and tuples are copied, a `[shape]` can be given where a `[drawing]` is needed. In the same way, a function for a `drawing` can be used as a function for a `shape`.
+A name does not create another type: `point2` and `#point int^2` are the same. A value can be given to any type that accepts all its possibilities: `#empty` can be a `shape` as well as a `tree`, and a `shape` can be a `drawing`. The other way round, a `drawing` is not a `shape`, as it can be something else. As lists and tuples are copied, a `[shape]` can be given where a `[drawing]` is needed. In the same way, a function for a `drawing` can be used as a function for a `shape`.
 
 ```
 var s: shape = #circle 2.5             // without the type, s would only accept #circle float
@@ -249,6 +249,22 @@ s := #empty
 - When a function exists for several types that accept the value, the most specific one is used: for `point2` rather than for `drawing`. If none is more specific than the others, it is an error: store the value in a variable with a type to choose.
 - `=`, `!=`, `string` and `print` are available for all types with tags. Defining a function with the same name replaces them.
 - There is no default value, so a variable needs an initial value.
+
+The types in a choice do not need a tag:
+
+```
+type json = int | string | [json] | #null
+
+func j: json 'sum' -> int
+  | @n: int -> n
+  | @l: [json] -> l map 'sum' \ reduce 0; '+'
+  | _ -> 0
+
+var j: json = [1, "a", [2, 3]]
+j sum
+```
+
+The value must be recognized with a pattern before using it as an `int`, so `j + 1` is an error. `=` and `!=` can compare a choice with one of its possibilities: `j = 5`.
 
 ## Pattern matching
 
@@ -276,6 +292,7 @@ func s: shape 'area' -> float
 | `@name` | any value, available in the case as `name` |
 | `5`, `"a"`, `yes`, `n + 1` | a value equal to it |
 | `< 5` | also `<= > >= !=` |
+| `@name: int`, `_: int` | any value of this type, which can also be a part of a choice |
 | `(@x, 0)` | a tuple, if its values are accepted by the patterns |
 | `#circle @r`, `#empty` | the tag, if its content is accepted by the pattern |
 | `#node (#node (_, @x, _), _, _)` | patterns can be nested |
@@ -421,6 +438,5 @@ The last expression of a function or of the program gives its result, so there i
 ## Not available yet
 
 - exponentiation `^`
-- choices between types without tag, like `int | string`
 - records, generic functions
 - traits, effects, `async`, enumerators

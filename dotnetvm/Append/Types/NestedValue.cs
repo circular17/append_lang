@@ -44,6 +44,9 @@ namespace Append.Types
 
         private static bool AreSimpleValuesEqual(Value a, Value b)
         {
+            // a choice can contain values of different types
+            if (a.TypeId != b.TypeId && (a.Object is not FunctionValue || b.Object is not FunctionValue))
+                return false;
             return a.TypeId switch
             {
                 TypeId.Bool => a.Data.Bool == b.Data.Bool,

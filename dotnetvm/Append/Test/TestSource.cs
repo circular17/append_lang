@@ -36,6 +36,7 @@ namespace Append.Test
             TestTuples();
             TestTagsAsTypes();
             TestChoices();
+            TestTypesInChoices();
             TestMatch();
             TestTagErrors();
             TestLogic();
@@ -737,7 +738,6 @@ namespace Append.Test
             Fails("type a = #x radius: float", "line 1, column 13: What a tag contains has no name, write only the type: '#tag int' or '#tag (int, int)'.");
             Fails("type a = [a]", "line 1, column 1: The type 'a' cannot contain itself without a tag.");
             Fails("type a = b\ntype b = a", null);
-            Fails("type a = int | #x", "line 1, column 1: A choice is only possible between tags, but 'int' is not one.");
             Fails("var x = #a ()", null);
             Fails("var p: #point int^2 = #point (1, 2)\np | #point -> 1", "line 2, column 5: The tag #point contains a value of type (int, int), write for example '#point _'.");
             Fails("#empty | #empty _ -> 1", "line 1, column 10: The tag #empty contains no value.");
@@ -792,6 +792,76 @@ namespace Append.Test
             Fails(types + "var l: [shape] = []\nvar p: [point] = l", null);
             Fails(area + "var g: (drawing -> int) = 'area'", null);
             Fails(types + "var s: shape = #empty\ns | #point _ -> 1 | #empty -> 2", "line 6, column 1: The value #circle _ is not handled.");
+        }
+
+        private void TestTypesInChoices()
+        {
+            const string value = "type value = int | string | [int]\n";
+            const string show = value + "func v: value 'show' -> string\n | 0 -> \"zero\"\n | < 0 -> \"negative\"\n | @n: int -> \"int {n + 1}\"\n"
+                + " | \"\" -> \"empty\"\n | @s: string -> \"string \" ++ s\n | @l: [int] -> \"list of {l count}\"\n";
+            Gives(show + "[0 show, -3 show, 5 show, \"\" show, \"a\" show, [1, 2] show]", 
+                "[\"zero\", \"negative\", \"int 6\", \"empty\", \"string a\", \"list of 2\"]");
+            Gives(value + "var v: value = 5\nv := \"a\"\nv", "\"a\"");
+            Gives(value + "var l: [value] = [1, \"a\", [2]]\nl", "[1, \"a\", [2]]");
+            Gives(value + "var l: [value] = [1, 2]\nl ++= [\"a\"]\nl[0] := []\nl", "[[], 2, \"a\"]");
+            Prints(value + "var v: value = \"a\"\nv print\nv := 1\nv print\n\"{v}\" print", "a\n1\n1\n");
+            Gives("func v: (int | string) 'f' => v | _: int -> 1 | _: string -> 2\n\"{5 f}{\"a\" f}\"", "\"12\"");
+            Gives("func v: (bool | float) 'f' => v | yes -> 1 | no -> 2 | @x: float -> 3\n[yes f, no f, 2.5 f]", "[1, 2, 3]");
+            // comparison
+            Gives(value + "var v: value = 5\nvar w: value = \"a\"\n[v = 5, 5 = v, v = 6, v = \"a\", v = w, w != v, w = \"a\", v = [5]]", "[yes, yes, no, no, no, yes, yes, no]");
+            Gives(value + "var n = 5\n(5 | n -> 1 | _ -> 2) + (n = 5 ? 10 else 20)", "11");
+            Gives(value + "var n = 5\nvar v: value = 5\nv | n -> 1 | != 0 -> 2 | _ -> 3", "1");
+            // with tags and other choices
+            const string mixed = "type point = #point int^2\ntype a = int | point\ntype b = a | string | #none\n";
+            Gives(mixed + "func v: b 'f' -> int\n | @n: int -> n\n | #point (@x, _) -> x * 10\n | @s: string -> 100\n | #none -> 0\nvar x: a = 5\n[x f, #point (2, 3) \\ f, \"a\" f, #none \\ f]", "[5, 20, 100, 0]");
+            Gives(mixed + "func v: b 'f' -> string\n | @x: a -> \"a {x}\"\n | @x: (string | #none) -> \"other {x}\"\n[5 f, #point (2, 3) \\ f, \"a\" f, #none \\ f]", 
+                "[\"a 5\", \"a #point (2, 3)\", \"other a\", \"other #none\"]");
+            Gives(mixed + "func v: b 'f' -> int\n | @p: point -> 1\n | _ -> 2\n[5 f, #point (2, 3) \\ f]", "[2, 1]");
+            Gives("type r = int | #err string\nfunc n: int 'f' -> r => n < 0 ? #err \"negative\" else n\n\"{1 f} {(-1) f}\"", "\"1 #err \"\"negative\"\"\"");
+            // a type containing itself
+            const string json = "type json = int | string | [json] | #null\n";
+            Gives(json + "var j: json = [1, \"a\", [2, #null, []]]\nj", "[1, \"a\", [2, #null, []]]");
+            Gives(json + "func j: json 'sum' -> int\n | @n: int -> n\n | @l: [json] -> l map 'sum' \\ reduce 0; '+'\n | _ -> 0\n[1, \"a\", [2, [3, 4]], #null] \\ sum", "10");
+            // tuples, optional values, functions
+            Gives("func v: (int | int^2 | int^3) 'f' => v | @a: int -> a | (@a, @b) -> a + b | (@a, _, 0) -> a | _: int^3 -> 0\n[5 f, (1, 2) f, (7, 1, 0) f, (7, 1, 1) f]", "[5, 3, 7, 0]");
+            Gives("var v: (int | string)? = #ok 5\nvar w = v \\ fill \"a\"\nv := #none\n\"{w} {v \\ fill \"a\"}\"", "\"5 a\"");
+            Gives("var t: ((int | string), int) = (\"a\", 1)\nt := (2, 3)\nt | (@n: int, @m) -> n + m | _ -> 0", "5");
+            Gives("var v: (int | (int -> int)) = @x => x + 1\nv | @n: int -> n | @f: (int -> int) -> 5 f", "6");
+            Gives("var f: ((int | string) -> int) = @v => (v | @n: int -> n | _ -> 0)\n[1, 2] map f", "[1, 2]");
+            Gives("[1, 2] map @x: int => x + 1", "[2, 3]");
+            // values of lists keep a precise type, so that they can be recognized
+            const string lists = "type c = #c int\ntype s = c | #e\ntype v = int | [s]\nfunc x: v 'f' => x | _: int -> 1 | @l: [s] -> 2\n";
+            Gives(lists + "let l: [c] = [#c 1]\nlet a: v = l\nlet m: [[s]] = [l]\nlet n: [[c]] = [l]\nlet o: [[s]] = n\n[a f, l f, m[0] f, o[0] f]", "[2, 2, 2, 2]");
+            Fails(lists + "let n: [[c]] = [[#c 1]]\nlet o: [v] = n", null);
+            Gives(lists + "let n = [1, 2]\nlet o: [v] = n\no map 'f'", "[1, 1]");
+            // the most specific function
+            Gives("func v: (int | string) 'f' => 1\nfunc n: int 'f' => 2\nlet v: (int | string) = 5\n[v f, 5 f, \"a\" f]", "[1, 2, 1]");
+            Prints("func v: (int | string) 'print' {\n v | @n: int -> \"int {n}\" print | @s: string -> s print\n}\nlet v: (int | string) = 5\nv print\n5 print", "int 5\n5\n");
+            // without choice
+            Gives("5 | @n: int -> n", "5");
+            Gives("(1, 2) | (@a: int, _: int) -> a", "1");
+            Gives("(yes ? 5 else 6) | (@n: int) -> n", "5");
+            Gives("type a = int\ntype b = int | a\nvar x: b = 5\nx + 1", "6");
+            IsFormatted("type a = int | [string] | #x\nvar v: (int | string) = 5\nv\n| @n: int -> n\n| _: string -> 0");
+
+            const string v5 = "var v: (int | string) = 5\n";
+            Fails(v5 + "v + 1", "line 2, column 3: There is no function '+' for ((int | string), int). It exists for (int, int) or (float, float).");
+            Fails(v5 + "var n: int = v", "line 2, column 14: The variable 'n' is of type int but the value is of type (int | string).");
+            Fails(v5 + "v := 2.5", "line 2, column 6: The variable 'v' is of type (int | string) but the value is of type float.");
+            Fails(v5 + "v | @n: int -> n", "line 2, column 1: The value _: string is not handled.");
+            Fails(v5 + "v | 0 -> 0 | _: string -> 1", "line 2, column 1: The value _: int is not handled.");
+            Fails(v5 + "v | _: int -> 0 | 5 -> 1 | _ -> 2", "line 2, column 19: This case is never reached, previous ones already handle it.");
+            Fails(v5 + "v | _: int -> 0 | _: string -> 1 | _ -> 2", "line 2, column 36: This case is never reached, previous ones already handle it.");
+            Fails(v5 + "v | _: float -> 0 | _ -> 2", "line 2, column 5: The value is of type (int | string), so it cannot be of type float.");
+            Fails("5 | _: string -> 0 | _ -> 2", "line 1, column 5: The value is of type int, so it cannot be of type string.");
+            Fails("var v: (bool | int) = 5\nv | yes -> 1 | _: int -> 2", "line 2, column 1: The value no is not handled.");
+            Fails("var v: (int | string)", "line 1, column 1: The variable 'v' needs an initial value, as there is no default value for (int | string).");
+            // comparing different types is still a mistake
+            Fails(v5 + "1 = \"a\"", null);
+            Fails("type a = int | void", "line 1, column 1: There is no value of type void to have in a choice.");
+            Fails("type a = int | int", "line 1, column 1: The type int is several times in 'a'.");
+            Fails("type a = int | a", "line 1, column 1: The type 'a' cannot contain itself without a tag.");
+            Fails("5 | @n: -> 1", null);
         }
 
         private void TestMatch()

@@ -1,0 +1,22 @@
+// A choice can be made of any types, and contain itself in a list
+type json = int | bool | string | [json] | #null
+
+// "@n: int" recognizes the type of the value
+func j: json 'sum' -> int
+  | @n: int -> n
+  | @l: [json] -> l map 'sum' \ reduce 0; '+'
+  | _ -> 0
+
+func j: json 'describe' -> string
+  | 0 -> "zero"
+  | @n: int -> "the number {n}"
+  | @b: bool -> b ? "true" else "false"
+  | "" -> "an empty text"
+  | @s: string -> "the text {s}"
+  | @l: [json] -> "a list of {l count}"
+  | #null -> "nothing"
+
+let data: json = [1, "two", [3, yes, #null], ""]
+data print
+"sum: {data sum}" print
+data | @l: [json] -> l map 'describe' \ loop 'print' | _ -> ()

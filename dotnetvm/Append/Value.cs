@@ -48,11 +48,11 @@ namespace Append
         }
 
         /// <summary>
-        /// Whether the value is suitable for this type. Inside a list or a tuple, a value with a tag 
-        /// may keep a type that is more precise than the one it is seen as.
+        /// Whether the value may be of this type. A value can keep a type that is more precise than 
+        /// the one it is seen as, when it is in a list or a tuple, or when there is a choice.
         /// </summary>
         internal readonly bool Matches(TypeId type)
-            => TypeId == type || TypeManager.IsRefType(type) && Object is TagValue or TupleValue or ListValue or FunctionValue;
+            => TypeId == type || TypeManager.IsRefType(type) && type > TypeId.Range;
 
         public readonly bool IsReference => TypeManager.IsRefType(TypeId);
 

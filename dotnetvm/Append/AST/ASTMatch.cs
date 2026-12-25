@@ -62,7 +62,9 @@ namespace Append.AST
                 $"| {string.Join<Pattern>(", ", c.Patterns)} -> {c.Body.ToString(myPriority)}"));
             if (IsFunctionBody || IsLoopBody)
                 return cases;
-            return Operations.Brackets(Subject.ToString(myPriority) + Environment.NewLine + cases,
+            // cases after "else" need brackets
+            var subjectPriority = Subject is ASTIfElse ? Operations.Priorty(Operations.Ternary) : myPriority;
+            return Operations.Brackets(Subject.ToString(subjectPriority) + Environment.NewLine + cases,
                 myPriority, surroundingPriority);
         }
     }

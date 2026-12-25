@@ -25,29 +25,4 @@ namespace Append.AST
         internal override string ToString(int surroundingPriority)
             => Operations.TagToString(TagName, SubNode, surroundingPriority);
     }
-
-    /// <summary>
-    /// Value of a type seen as another type that also accepts its tag
-    /// </summary>
-    internal class ASTConvert : ASTNodeWithOptionalSubNode
-    {
-        public ASTConvert(ASTNode converted, TypeId type) : base(converted)
-        {
-            Type = type;
-            Position = converted.Position;
-        }
-
-        internal override (ASTSignal, ASTNode?) Step(VMThread context, ref int step)
-        {
-            if (step == 0)
-            {
-                step++;
-                return (ASTSignal.Enter, SubNode);
-            }
-            context.Value = Value.FromObject(context.Value.Object!, Type);
-            return (ASTSignal.Done, null);
-        }
-
-        internal override string ToString(int surroundingPriority) => SubNode!.ToString(surroundingPriority);
-    }
 }

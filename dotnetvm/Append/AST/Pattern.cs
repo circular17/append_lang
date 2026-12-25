@@ -1,4 +1,5 @@
 ﻿using Append.Parsing;
+using Append.Types;
 
 namespace Append.AST
 {
@@ -16,6 +17,21 @@ namespace Append.AST
         /// Whether it accepts everything
         /// </summary>
         public virtual bool IsAny => false;
+
+        /// <summary>
+        /// Type to which the pattern applies among the ones of a choice, or None if there is no choice
+        /// </summary>
+        internal TypeId ChosenType { get; set; }
+
+        /// <summary>
+        /// Same pattern applied to a value which type is already chosen
+        /// </summary>
+        internal Pattern WithoutChoice()
+        {
+            var copy = (Pattern)MemberwiseClone();
+            copy.ChosenType = TypeId.None;
+            return copy;
+        }
 
         /// <summary>
         /// Text of the pattern inside a tag
@@ -40,6 +56,26 @@ namespace Append.AST
         public string Name { get; } = name;
         public override bool IsAny => true;
         public override string ToString() => "@" + Name;
+    }
+
+    /// <summary>
+    /// Any value of a type: "@name: type" or "_: type"
+    /// </summary>
+    public class TypePattern(string? name, string typeName) : Pattern
+    {
+        public string? Name { get; } = name;
+        public string TypeName { get; } = typeName;
+
+        /// <summary>
+        /// Whether all the values are of this type
+        /// </summary>
+        internal bool IsAlwaysTrue { get; set; }
+        internal Tag[] Tags { get; set; } = [];
+        internal TypeId[] Others { get; set; } = [];
+
+        public override bool IsAny => IsAlwaysTrue;
+        public override string ToString() => (Name == null ? "_" : "@" + Name) + ": " + TypeName;
+        internal override string ToNestedString() => $"({this})";
     }
 
     /// <summary>
