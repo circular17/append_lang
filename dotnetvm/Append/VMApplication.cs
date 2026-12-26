@@ -91,18 +91,7 @@ namespace Append
                 return Value.Void;
             }
             var thread = InitThread();
-            try
-            {
-                thread.Run(_main, verbose);
-            }
-            catch (DivideByZeroException)
-            {
-                throw new RunException("Division by zero.");
-            }
-            catch (ArithmeticException)
-            {
-                throw new RunException("The result is out of range.");
-            }
+            thread.Run(_main, verbose);
             if (verbose)
             {
                 Console.WriteLine("==> " + thread.DebugValue(thread.Value));

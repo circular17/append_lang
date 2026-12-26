@@ -831,6 +831,8 @@ namespace Append.Parsing
             }
             else if (TryToken(TokenKind.Tag, out string tag))
                 typeName = Types.TagTypeDef.NameFor(tag[1..], ParseTagContentType());
+            else if (IsToken(TokenKind.SpecialNumber))
+                throw new ParsingException($"'{Tokens[_index]}' is a number, so it cannot be the name of a tag.", CurrentPosition);
             else if (TryIdentifier(out typeName))
                 typeName = _typeChoice.GetValueOrDefault(typeName, typeName);
             else
@@ -1439,6 +1441,11 @@ namespace Append.Parsing
 
             if (TryToken(TokenKind.Number, out string numberStr))
                 expr = At(position, NumberConstant("-" + numberStr, position));
+            else if (IsToken(TokenKind.SpecialNumber) && Tokens[_index].ToString() == Types.Number.InfinityName)
+            {
+                _index++;
+                expr = At(position, new ASTSpecialNumber("-" + Types.Number.InfinityName));
+            }
             else
             {
                 if (!TryUnary(out var operand))
@@ -1456,7 +1463,7 @@ namespace Append.Parsing
                     && double.IsFinite(floatValue))
                     return new ASTConst(Value.FromFloat(floatValue));
             }
-            else if (long.TryParse(text, CultureInfo.InvariantCulture, out var intValue))
+            else if (long.TryParse(text, CultureInfo.InvariantCulture, out var intValue) && Types.Number.IsFinite(intValue))
                 return new ASTConst(Value.FromInt(intValue));
             throw new ParsingException($"Number out of range: {text}", position);
         }
@@ -1538,6 +1545,8 @@ namespace Append.Parsing
             }
             else if (TryToken(TokenKind.Number, out string numberStr))
                 expr = NumberConstant(numberStr, position);
+            else if (TryToken(TokenKind.SpecialNumber, out string specialNumber))
+                expr = new ASTSpecialNumber(specialNumber);
             else if (IsToken(TokenKind.String))
             {
                 expr = ParseString(Tokens[_index]);

@@ -34,7 +34,10 @@ namespace Append.Types
 
         public override string ToLiteral(Value value)
         {
-            return GetValue(value).ToString(CultureInfo.InvariantCulture);
+            return Format(GetValue(value));
         }
+
+        public static string Format(long value)
+            => Number.IsFinite(value) ? value.ToString(CultureInfo.InvariantCulture) : Number.NameOf(Number.ToFloat(value));
     }
 }

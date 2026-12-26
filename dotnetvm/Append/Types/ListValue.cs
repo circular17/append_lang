@@ -66,8 +66,8 @@
         internal int CheckIndex(long index, int position)
         {
             if (index < 0 || index >= Items.Count)
-                throw new RunException(Items.Count == 0 ? $"There is no element {index}: the list is empty."
-                    : $"There is no element {index}: the list goes from 0 to {Items.Count - 1}.") { Position = position };
+                throw new RunException(Items.Count == 0 ? $"There is no element {IntTypeDef.Format(index)}: the list is empty."
+                    : $"There is no element {IntTypeDef.Format(index)}: the list goes from 0 to {Items.Count - 1}.") { Position = position };
             return (int)index;
         }
     }

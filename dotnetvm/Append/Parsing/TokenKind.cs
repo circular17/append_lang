@@ -13,6 +13,7 @@
         EndOfLine,
         Void,             // ()
         Tag,              // #name
+        SpecialNumber,    // #inf, #undef
         Capture,          // @name
         AnyValue,         // _
         Comma,            // ,

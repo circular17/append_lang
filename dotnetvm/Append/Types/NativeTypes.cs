@@ -40,7 +40,14 @@ namespace Append.Types
         }
 
         private static Value MakeRange(Value start, Value end, bool isEndIncluded)
-            => Value.FromObject(new RangeValue(start.Data.Int, end.Data.Int, isEndIncluded), TypeId.Range);
+        {
+            var (first, last) = (start.Data.Int, end.Data.Int);
+            if (!Number.IsFinite(first))
+                throw new RunException($"A range cannot start with {start}.");
+            if (last == Number.Undefined)
+                throw new RunException($"A range cannot end with {end}.");
+            return Value.FromObject(new RangeValue(first, last, isEndIncluded), TypeId.Range);
+        }
 
         private static void AddUnary(TypeManager typeManager, Scope scope, UnaryIntrinsic operation)
             => AddIntrinsic(typeManager, scope, operation.Name, [operation.OperandType],
@@ -94,7 +101,7 @@ namespace Append.Types
         }
 
         /// <summary>
-        /// Adds the function giving another value when there is none
+        /// Adds the function giving another value when there is none, and the one giving a number if it is finite
         /// </summary>
         public static void AddOutcomeFunctions(TypeManager typeManager, Scope scope, TypeId type, OutcomeTypeDef definition)
         {
@@ -104,7 +111,14 @@ namespace Append.Types
                 (outcome, other) => OutcomeTypeDef.GetValue((TagValue)outcome.Object!) ?? other, definition.ValueType);
             AddIntrinsic(typeManager, scope, operation.Name, [type, definition.ValueType],
                 operation.ResultType, p => new ASTBinaryIntrinsic(p[0], p[1], operation));
+
+            if (!definition.CanFail && definition.ValueType is TypeId.Int or TypeId.Float)
+                AddUnary(typeManager, scope, new(Finite, definition.ValueType, 
+                    n => Value.FromObject(double.IsFinite(n.TypeId == TypeId.Float ? n.Data.Float : Number.ToFloat(n.Data.Int))
+                        ? new TagValue(definition.Ok, n) : new TagValue(definition.Missing, Value.Void), type), type));
         }
+
+        internal const string Finite = "finite";
 
         private static void AddIntrinsic(TypeManager typeManager, Scope scope, string name,
             TypeId[] parameterTypes, TypeId resultType, Func<ASTNode[], ASTNode> intrinsic)

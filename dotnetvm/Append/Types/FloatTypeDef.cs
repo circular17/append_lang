@@ -41,8 +41,10 @@ namespace Append.Types
         /// </summary>
         public static string Format(double value)
         {
+            if (!double.IsFinite(value))
+                return Number.NameOf(value);
             var text = value.ToString(CultureInfo.InvariantCulture);
-            return double.IsFinite(value) && text.IndexOfAny(['.', 'E']) < 0 ? text + ".0" : text;
+            return text.IndexOfAny(['.', 'E']) < 0 ? text + ".0" : text;
         }
     }
 }
