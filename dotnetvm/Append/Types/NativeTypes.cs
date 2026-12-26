@@ -83,6 +83,27 @@ namespace Append.Types
         }
 
         /// <summary>
+        /// Adds the functions of a type of dictionary
+        /// </summary>
+        /// <param name="keys">Type of the list of the keys</param>
+        /// <param name="values">Type of the list of the values</param>
+        public static void AddDictionaryFunctions(TypeManager typeManager, Scope scope, TypeId type, 
+            DictionaryTypeDef definition, TypeId keys, TypeId values)
+        {
+            static Value MakeList(IEnumerable<Value> items, TypeId type)
+                => Value.FromObject(new ListValue([.. items.Select(i => i.Share())]), type);
+
+            AddCommonFunctions(typeManager, scope, type);
+            AddUnary(typeManager, scope, new("count", type, d => Value.FromInt(DictionaryValue.Of(d).Count), TypeId.Int));
+            AddUnary(typeManager, scope, new("keys", type, d => MakeList(DictionaryValue.Of(d).Keys, keys), keys));
+            AddUnary(typeManager, scope, new("values", type, d => MakeList(DictionaryValue.Of(d).Values, values), values));
+            AddBinary(typeManager, scope, new("has", type, definition.KeyType, 
+                (d, key) => Value.FromBool(DictionaryValue.Of(d).Contains(key)), TypeId.Bool));
+            AddBinary(typeManager, scope, new("without", type, definition.KeyType, DictionaryValue.Without, type));
+            AddBinary(typeManager, scope, new("++", type, type, DictionaryValue.Concat, type));
+        }
+
+        /// <summary>
         /// Adds the functions that are available for all types containing other values
         /// </summary>
         public static void AddCommonFunctions(TypeManager typeManager, Scope scope, TypeId type)

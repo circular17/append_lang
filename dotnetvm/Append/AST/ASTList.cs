@@ -57,6 +57,26 @@ namespace Append.AST
     }
 
     /// <summary>
+    /// Creates a dictionary: "[key -> value, key -> value]". The keys and the values are alternated in the items.
+    /// </summary>
+    public class ASTDictionary(ASTNode[] Items) : ASTItems(Items)
+    {
+        protected override object MakeContent(Value[] items)
+        {
+            var dictionary = new DictionaryValue();
+            for (int i = 0; i < items.Length; i += 2)
+                dictionary.Set(items[i], items[i + 1]);
+            return dictionary;
+        }
+
+        internal override string ToString(int surroundingPriority)
+        {
+            var items = Enumerable.Range(0, SubNodeCount).Select(i => GetSubNode(i).ToString(Operations.Priorty(Operations.Case))).ToArray();
+            return $"[{string.Join(", ", items.Chunk(2).Select(i => $"{i[0]} -> {i[1]}"))}]";
+        }
+    }
+
+    /// <summary>
     /// Creates a tuple: "(a, b)"
     /// </summary>
     public class ASTTuple(ASTNode[] Items) : ASTItems(Items)
@@ -66,7 +86,7 @@ namespace Append.AST
     }
 
     /// <summary>
-    /// Reads an element of a list: "a[index]"
+    /// Reads an element of a list: "a[index]", or the optional value of a key in a dictionary: "a[key]"
     /// </summary>
     public class ASTIndex(ASTNode List, ASTNode Index) : ASTNode
     {
@@ -74,6 +94,11 @@ namespace Append.AST
         /// See <see cref="ASTReadVar.IsBorrowed"/>
         /// </summary>
         internal bool IsBorrowed { get; set; }
+
+        /// <summary>
+        /// Type of the result when reading a dictionary
+        /// </summary>
+        internal OutcomeTypeDef? Outcome { get; set; }
 
         internal override int SubNodeCount => 2;
         internal override ASTNode GetSubNode(int index)
@@ -108,8 +133,16 @@ namespace Append.AST
                     return (ASTSignal.Enter, Index);
 
                 default:
-                    var index = context.Value.Data.Int;
+                    var key = context.Value;
+                    var index = key.Data.Int;
                     context.PopValue();
+                    if (Outcome != null)
+                    {
+                        var found = DictionaryValue.Of(context.Value).TryGet(key, out var value);
+                        context.Value = Value.FromObject(found ? new TagValue(Outcome.Ok, value.Share()) 
+                            : new TagValue(Outcome.Missing, Value.Void), Type);
+                        return (ASTSignal.Done, null);
+                    }
                     var list = ListValue.Of(context.Value);
                     context.Value = list.Items[list.CheckIndex(index, Position)];
                     if (!IsBorrowed)
@@ -123,7 +156,7 @@ namespace Append.AST
     }
 
     /// <summary>
-    /// Adds elements at the end of the list of a variable, without copying it: "a ++= b", "a := a ++ b"
+    /// Adds elements at the end of the list or dictionary of a variable, without copying it: "a ++= b", "a := a ++ b"
     /// </summary>
     internal class ASTAppendToVar(ASTWriteVar Source, ASTNode Added) : ASTNode
     {
@@ -144,11 +177,21 @@ namespace Append.AST
                 step++;
                 return (ASTSignal.Enter, Added);
             }
-            var added = ListValue.Of(context.Value);
             var value = context.ReadVariable(Source.Variable!, Source.ParentHops);
-            var list = ListValue.Of(value).ToModifiable();
-            list.Append(added);
-            context.WriteVariable(Source.Variable!, Source.ParentHops, Value.FromObject(list, value.TypeId));
+            ContainerValue changed;
+            if (value.Object is DictionaryValue dictionary)
+            {
+                dictionary = dictionary.ToModifiable();
+                dictionary.Append(DictionaryValue.Of(context.Value));
+                changed = dictionary;
+            }
+            else
+            {
+                var list = ListValue.Of(value).ToModifiable();
+                list.Append(ListValue.Of(context.Value));
+                changed = list;
+            }
+            context.WriteVariable(Source.Variable!, Source.ParentHops, Value.FromObject(changed, value.TypeId));
             context.Value = Value.Void;
             return (ASTSignal.Done, null);
         }

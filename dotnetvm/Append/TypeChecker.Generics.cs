@@ -183,6 +183,10 @@ namespace Append
                     for (int i = 0; i < tuple.SubNodeCount; i++)
                         Guess(type.ElementTypes[i], tuple.GetSubNode(i), choice, scope);
                     break;
+                case (ASTDictionary dictionary, DictionaryTypeDef type):
+                    for (int i = 0; i < dictionary.SubNodeCount; i++)
+                        Guess(type.Parameters[i % 2], dictionary.GetSubNode(i), choice, scope);
+                    break;
                 case (ASTList list, ListTypeDef type):
                     for (int i = 0; i < list.SubNodeCount; i++)
                         Guess(type.ElementType, list.GetSubNode(i), choice, scope);
@@ -258,6 +262,9 @@ namespace Append
 
                 case (ListTypeDef a, ListTypeDef b):
                     return Unify(a.ElementType, b.ElementType, choice, known);
+
+                case (DictionaryTypeDef a, DictionaryTypeDef b):
+                    return UnifyAll(a.Parameters, b.Parameters);
 
                 case (TupleTypeDef a, TupleTypeDef b):
                     return UnifyAll(a.ElementTypes, b.ElementTypes);

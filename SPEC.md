@@ -522,6 +522,52 @@ grid[1][0] := 9
 | `a sort '<'` | sorted list, the function telling if the first value goes before the second. Equal elements stay in the same order. |
 | `a reduce 0; '+'` | combines all the elements, starting with a value: `((0 + a) + b) + c` |
 
+## Dictionaries
+
+A dictionary contains values that are found with a key. The type is written `[string -> int]`:
+
+```
+var ages = ["Ada" -> 36, "Alan" -> 41]
+var counts: [string -> int]      // empty by default
+counts := []                     // [] needs a type
+
+ages["Ada"]                      // #ok 36
+ages["Tim"]                      // #none
+ages["Tim"] := 12                // adds the key or changes its value
+ages ++= ["Bob" -> 20]           // adds several ones, replacing the same keys
+ages := ages without "Bob"
+
+ages loop (@name, @age) { "{name}: {age}" print }
+```
+
+Contrary to the index of a list, a key is often missing, so the value is optional. To change it according to its current value, `fill` tells what to start with when it is missing:
+
+```
+words loop @w { counts[w] fill 0 += 1 }     // counts the words
+groups[key] fill [] ++= [x]
+```
+
+If it is not normal that it is missing, `require` leaves the function without changing anything:
+
+```
+stock[item] require "unknown item" -= 1
+```
+
+- Like a list, it behaves like a number: after `var b = a`, changing `b` does not change `a`.
+- The keys stay in the order in which they have been added. This order does not matter for `=`.
+- A key can be of any type that can be compared, for example a tuple, but not a function.
+- What is inside a value cannot be directly changed, as in `d["a"][0] := 1`. Take the value first, and then store the new one.
+
+| Function | |
+|---|---|
+| `a count` | number of keys |
+| `a has "Ada"` | whether there is this key |
+| `a keys`, `a values` | lists |
+| `a without "Ada"` | same dictionary without this key |
+| `=`, `!=`, `string`, `print` | |
+| `a where (_, @age) => age > 18` | dictionary with the pairs for which it is true |
+| `map`, `sort`, `reduce` | apply to the pairs, like on a list of tuples |
+
 ## Ranges
 
 `1..=10` goes from 1 to 10 included, `0..<10` from 0 to 9. The type is `range`. If the end is before the start, it is empty. `r count` is the number of values and `r list` makes a list of them. `map`, `where`, `sort` and `reduce` can be used directly and give a list.

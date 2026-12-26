@@ -24,7 +24,8 @@ namespace Append.AST
     }
 
     /// <summary>
-    /// Changes an element of a list or a field of a record: "a[index] := value", "a.name[index] += value"
+    /// Changes an element of a list, a field of a record or the value of a key in a dictionary: 
+    /// "a[index] := value", "a.name[index] += value"
     /// </summary>
     internal class ASTWriteElement(string VarName, ElementAccess[] Path, string Assignment, ASTNode NewValue) : ASTNode
     {
@@ -37,6 +38,17 @@ namespace Append.AST
         /// ":=" or an operation followed by "="
         /// </summary>
         public string Assignment { get; } = Assignment;
+        /// <summary>
+        /// What to do for the operation if the key is missing in a dictionary: "a[key] fill 0 += 1", "a[key] require += 1".
+        /// The first subnode is the element.
+        /// </summary>
+        public ASTNode? Reading { get; init; }
+
+        /// <summary>
+        /// Type of what is read in the dictionary, which is optional
+        /// </summary>
+        internal OutcomeTypeDef? Outcome { get; set; }
+
         public Variable? Variable { get; set; }
         internal int ParentHops { get; set; }
 
@@ -89,6 +101,12 @@ namespace Append.AST
             if (pathIndex == Path.Length)
                 return newValue;
             var access = Path[pathIndex];
+            if (access.FieldName == null && value.Object is DictionaryValue dictionary)
+            {
+                dictionary = dictionary.ToModifiable();
+                dictionary.Set(context.ReadVariable(access.IndexVariable!, 0), newValue);
+                return Value.FromObject(dictionary, value.TypeId);
+            }
             if (access.FieldName == null)
             {
                 var list = ListValue.Of(value).ToModifiable();
@@ -108,14 +126,17 @@ namespace Append.AST
         }
 
         /// <summary>
-        /// Current value of what is about to be changed
+        /// Current value of what is about to be changed. It is optional in a dictionary.
         /// </summary>
-        internal Value ReadElement(VMThread context)
+        internal Value ReadElement(VMThread context, TypeId type)
         {
             var value = context.ReadVariable(Variable!, ParentHops);
             foreach (var access in Path)
                 if (access.FieldName != null)
                     value = RecordValue.Of(value).Items[access.FieldIndex];
+                else if (value.Object is DictionaryValue dictionary)
+                    return Value.FromObject(dictionary.TryGet(context.ReadVariable(access.IndexVariable!, 0), out var found)
+                        ? new TagValue(Outcome!.Ok, found.Share()) : new TagValue(Outcome!.Missing, Value.Void), type);
                 else
                 {
                     var list = ListValue.Of(value);
@@ -124,8 +145,13 @@ namespace Append.AST
             return value;
         }
 
+        /// <summary>
+        /// Text of what is changed: "a[index].name"
+        /// </summary>
+        internal string TargetToString() => VarName + string.Concat<ElementAccess>(Path);
+
         internal override string ToString(int surroundingPriority)
-            => VarName + string.Concat<ElementAccess>(Path) + $" {Assignment} {NewValue.ToString(surroundingPriority)}";
+            => (Reading?.ToString() ?? TargetToString()) + $" {Assignment} {NewValue.ToString(surroundingPriority)}";
     }
 
     /// <summary>
@@ -144,10 +170,10 @@ namespace Append.AST
 
         internal override (ASTSignal, ASTNode?) Step(VMThread context, ref int step)
         {
-            context.Value = _change.ReadElement(context).Share();
+            context.Value = _change.ReadElement(context, Type).Share();
             return (ASTSignal.Done, null);
         }
 
-        internal override string ToString(int surroundingPriority) => "<current element>";
+        internal override string ToString(int surroundingPriority) => _change.TargetToString();
     }
 }

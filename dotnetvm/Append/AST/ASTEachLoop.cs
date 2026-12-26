@@ -3,7 +3,7 @@
 namespace Append.AST
 {
     /// <summary>
-    /// Loop on the values of a list or a range: "a loop @x { }", "a loop function". 
+    /// Loop on the values of a list or a range, or on the pairs of a dictionary: "a loop @x { }", "a loop function". 
     /// The type checker creates it from an ASTLoop.
     /// </summary>
     internal class ASTEachLoop(ASTLoop Loop, Variable Item, Variable Source, Variable Index) : ASTNode
@@ -46,7 +46,7 @@ namespace Append.AST
 
                 case 3:
                     var index = context.ReadVariable(Index, 0).Data.Int;
-                    if (!TryGetItem(context.ReadVariable(Source, 0), index, out var item))
+                    if (!TryGetItem(context.ReadVariable(Source, 0), index, Item.TypeId, out var item))
                     {
                         step++;
                         return (ASTSignal.Continue, null);
@@ -67,12 +67,17 @@ namespace Append.AST
             }
         }
 
-        private static bool TryGetItem(Value source, long index, out Value item)
+        private static bool TryGetItem(Value source, long index, TypeId itemType, out Value item)
         {
             if (source.Object is RangeValue range)
             {
                 item = Value.FromInt(range.Start + index);
                 return index < range.Count;
+            }
+            if (source.Object is DictionaryValue dictionary)
+            {
+                item = index < dictionary.Count ? dictionary.GetPair((int)index, itemType) : default;
+                return index < dictionary.Count;
             }
             var items = ListValue.Of(source).Items;
             var found = index < items.Count;
