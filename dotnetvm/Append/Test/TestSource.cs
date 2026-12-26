@@ -43,6 +43,7 @@ namespace Append.Test
             TestSpecialNumbers();
             TestDictionaries();
             TestListPatterns();
+            TestPipeAssignment();
             TestMatch();
             TestTagErrors();
             TestLogic();
@@ -362,7 +363,7 @@ namespace Append.Test
             Fails("var f = @x: int => x\n\"a\" f", "line 2, column 1: The parameter 1 of 'f' is of type int but the value is of type string.");
             Fails("var f = @x: int => x\n1 f 2", "line 2, column 3: The function 'f' is of type (int => int) but the number of parameters here is 2.");
             Fails("var f = @x: int => x\nf = f", null);
-            Fails("var f = @x: int => x\n[f] = [@x => x]", "Functions cannot be compared.");
+            Fails("var f = @x: int => x\n[f] = [@x => x]", "line 2, column 5: Functions cannot be compared.");
             Fails("@x: int; @x: int => x", null);
             Fails("[1] map @x => { break }", null);
             // variables outside of the function
@@ -525,7 +526,7 @@ namespace Append.Test
             Fails("[1] loop | 1 -> ()", "line 1, column 10: Some values are not handled, add a case '| _ -> ...'.");
             Fails("1..5", null);
             Fails("1..=2.5", null);
-            Fails("0..<9999999999 \\ list", "The range is too long to be a list.");
+            Fails("0..<9999999999 \\ list", "line 1, column 18: The range is too long to be a list.");
         }
 
         private const string _divide = "func a: int 'divide' b: int -> int? => b = 0 ? #none else a / b\n";
@@ -1129,8 +1130,8 @@ namespace Append.Test
             Fails("type t = #inf | #a", "line 1, column 10: '#inf' is a number, so it cannot be the name of a tag.");
             Fails("type t = #undef int", "line 1, column 10: '#undef' is a number, so it cannot be the name of a tag.");
             Fails("[1, 2][5 / 0]", "line 1, column 7: There is no element #inf: the list goes from 0 to 1.");
-            Fails("#undef..=5", "A range cannot start with #undef.");
-            Fails("1..=#undef", "A range cannot end with #undef.");
+            Fails("#undef..=5", "line 1, column 7: A range cannot start with #undef.");
+            Fails("1..=#undef", "line 1, column 2: A range cannot end with #undef.");
             Fails("9223372036854775807", "line 1, column 1: Number out of range: 9223372036854775807");
             Fails("-9223372036854775807", "line 1, column 1: Number out of range: -9223372036854775807");
             Fails("func n: int 'g' -> string\n | #undef -> \"undef\"\n | -#inf -> \"small\"\n | < 0 -> \"negative\"\n | #inf -> \"big\"\n", null);
@@ -1259,6 +1260,35 @@ namespace Append.Test
             Fails("type v = [int] | [string]\nfunc x: v 'f' => x | [] -> 0 | _ -> 1", null);
             Fails("[1] | [@a, ...@a] -> 1 | _ -> 2", null);
             IsFormatted("a\n| [] -> 0\n| [1, ...] -> 1\n| [@b, ...@rest, #x (_, 2)] -> 2\n| [...] -> 3");
+        }
+
+        private void TestPipeAssignment()
+        {
+            Gives("var l = [3, 1, 2]\nl \\= sort '<'\nl \\= drop_at 0\nl \\= map @x => x * 10\nl \\= without 30\nl", "[20]");
+            Gives("var l = [3, 1, 2, 5]\nl \\= where @x => x > 1 \\ sort '<' \\ drop_at 0\nl", "[3, 5]");
+            Gives("var l = [1, 2, 3]\nl \\=\n  without 1 \\\n  drop_at 0\nl", "[3]");
+            Gives("var l = [[3, 1], [2]]\nl[0] \\= sort '<'\nl[0] \\= without 1 \\ without 7\nl", "[[3], [2]]");
+            Gives("var g = [{. cards = [1, 2], name = \"a\" }]\ng[0].cards \\= drop_at 1\ng", "[{. cards = [1], name = \"a\" }]");
+            Gives("var d: [int -> [int]]\nd[1] fill [3, 1] \\= sort '<'\nd[1] require \\= drop_at 0\nd", "[1 -> [3]]");
+            Gives("var d = [\"a\" -> 1, \"b\" -> 2]\nd \\= without \"a\"\nd", "[\"b\" -> 2]");
+            Gives("var x = 5\nfunc n: int 'double' => n * 2\nx \\= double \\ double\nx", "20");
+            Gives("var a = [1, 2]\nvar b = a\nb \\= drop_at 0\n(a, b)", "([1, 2], [2])");
+            Gives("var l = [1, 2, 3]\n1..=2 loop @x { l \\= without x }\nl", "[3]");
+            Gives("var l = [1, 2, 3]\n(l count) > 2 ? l \\= drop_at 0 else l \\= without 1\nl", "[2, 3]");
+            Gives("([1, 2, 1] has 2, [1] has 2, [1, 2, 1] without 1, [1] without 5)", "(yes, no, [2], [1])");
+            Gives("([\"a\", \"b\", \"c\"] drop_at 1, [(1, \"a\")] has (1, \"a\"), [[1], [2]] without [1])", "([\"a\", \"c\"], yes, [[2]])");
+            Gives("([1] at 0, [\"a\"] at 0, [1.5] first, [(1, 2)] last, [[1]] first)", "(#ok 1, #ok \"a\", #ok 1.5, #ok (1, 2), #ok [1])");
+            Gives("([1.5, #undef] without #undef, [#inf, 1] has #inf)", "([1.5], yes)");
+            Fails("var d = [1 -> [1]]\nd[1] \\= drop_at 0", "line 2, column 6: There may be no value for this key. Tell what to use in this case, for example: d[1] fill [] \\= ...");
+            Fails("var l = [1, 2]\nl \\= count", "line 2, column 6: The variable 'l' is of type [int] but the value is of type int.");
+            Fails("var l = [[1, 2]]\nl[0] \\= count", "line 2, column 6: The element of 'l' is of type [int] but the value is of type int.");
+            Fails("let l = [1, 2]\nl \\= without 1", "line 2, column 1: 'l' cannot be modified, as it is defined with 'let'.");
+            Fails("var l = [1, 2]\nl \\= drop_at 2", "line 2, column 6: There is no element 2: the list goes from 0 to 1.");
+            Fails("var l: [int]\nl \\= drop_at 0", "line 2, column 6: There is no element 0: the list is empty.");
+            Fails("var l = [1, 2]\nl \\= 5", "line 2, column 6: Function name between single quotes expected.");
+            Fails("5 \\= string", null);
+            Fails("func l: [int] 'f' => l\n[\"a\"] f", null);
+            Warns("var l = [1]\nl without 1\nl", "[1]", "line 2, column 3: This has no effect, as its value is not used.");
         }
 
         private void TestMatch()
@@ -1530,7 +1560,7 @@ namespace Append.Test
             Fails("1 ? 2", "line 1, column 1: The condition is of type bool but the value is of type int.");
             Fails("break", "line 1, column 1: 'break' is outside of a loop.");
             Fails("return 1", "line 1, column 1: 'return' is outside of a function.");
-            Fails("func n: int 'f' -> int => n f + 1\n1 f", "Too many nested calls.");
+            Fails("func n: int 'f' -> int => n f + 1\n1 f", "line 1, column 29: Too many nested calls.");
         }
 
         /// <summary>

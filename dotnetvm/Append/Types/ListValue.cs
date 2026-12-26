@@ -61,6 +61,31 @@
         }
 
         /// <summary>
+        /// Whether an element is equal to this value
+        /// </summary>
+        internal static Value Has(Value list, Value element)
+            => Value.FromBool(Of(list).Items.Exists(i => NestedValue.AreEqual(i, element)));
+
+        /// <summary>
+        /// Same list without the elements equal to this value
+        /// </summary>
+        internal static Value Without(Value list, Value element)
+            => MakeList(Of(list).Items.Where(i => !NestedValue.AreEqual(i, element)), list.TypeId);
+
+        /// <summary>
+        /// Same list without the element at this index
+        /// </summary>
+        internal static Value DropAt(Value list, Value index)
+        {
+            var source = Of(list);
+            var dropped = source.CheckIndex(index.Data.Int, -1);
+            return MakeList(source.Items.Where((_, i) => i != dropped), list.TypeId);
+        }
+
+        private static Value MakeList(IEnumerable<Value> items, TypeId type)
+            => Value.FromObject(new ListValue([.. items.Select(i => i.Share())]), type);
+
+        /// <summary>
         /// Verifies that there is an element at this index
         /// </summary>
         internal int CheckIndex(long index, int position)

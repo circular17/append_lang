@@ -23,7 +23,7 @@
         public const string Ternary = "? else";
         public const string Case = "|";
         public const string Piping = "\\";
-        public const string Assignment = ":= += -= *= /= %= ^= &= ++=";
+        public const string Assignment = ":= += -= *= /= %= ^= &= ++= \\=";
 
         public static bool IsOperatorChar(char c)
         {

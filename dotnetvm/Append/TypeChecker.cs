@@ -121,6 +121,9 @@ namespace Append
                 case ASTCurrentElement:
                     break;
 
+                case ASTPipeStart start:
+                    return Check(start.Current!, scope, context, used, tail: false);
+
                 case ASTLambda lambda:
                     var lambdaTypes = FindFunctionTypes(expected, lambda.Parameters.Length);
                     var sameParameters = lambdaTypes.Length > 0 && lambdaTypes.All(t => t.Parameters.SequenceEqual(lambdaTypes[0].Parameters));
@@ -561,7 +564,7 @@ namespace Append
                             + $"Take the value of {element} first, and then store the new one.", write.Position);
                     if (write.Assignment != ":=" && write.Reading == null)
                         throw new CompileException($"There may be no value for this key. Tell what to use in this case, for example: "
-                            + $"{element} fill {ExampleOf(type)} {write.Assignment} {write.GetSubNode(indexCount)}", write.Position);
+                            + $"{element} fill {ExampleOf(type)} {write.Assignment} {(write.PipeStart != null ? "..." : write.GetSubNode(indexCount))}", write.Position);
                 }
                 else
                 {
@@ -589,7 +592,10 @@ namespace Append
             }
             var newValue = write.GetSubNode(indexCount);
             var operation = write.Assignment[..^1];
-            ASTNode combined = operation == Operations.BitAnd ? new ASTLogical(current, newValue, IsAnd: true) 
+            if (write.PipeStart != null)
+                write.PipeStart.Current = current;
+            ASTNode combined = write.PipeStart != null ? newValue
+                : operation == Operations.BitAnd ? new ASTLogical(current, newValue, IsAnd: true) 
                 : new ASTCall(operation, [current, newValue]);
             combined.Position = write.Position;
             write.Combined = Check(combined, scope, context, used: true, tail: false);
@@ -1737,6 +1743,23 @@ namespace Append
             return type;
         }
 
+        /// <summary>
+        /// Whether a value can be of this type, according to how it is written. When it is not known, the answer is yes.
+        /// </summary>
+        private bool CanBe(ASTNode node, TypeId type)
+        {
+            var isSimple = type == TypeId.Int || type == TypeId.Float || type == TypeId.Bool || type == TypeId.String;
+            return node switch
+            {
+                ASTConst constant => constant.Value.TypeId == type || IsConvertible(constant.Value.TypeId, type),
+                ASTList { SubNodeCount: > 0 } => FindList(type) is ListTypeDef list 
+                    ? Enumerable.Range(0, node.SubNodeCount).All(i => CanBe(node.GetSubNode(i), list.ElementType))
+                    : !isSimple && FindDictionary(type) == null,
+                ASTTuple or ASTRecord or ASTDictionary => !isSimple && FindList(type) == null,
+                _ => true
+            };
+        }
+
         private ASTNode ResolveCall(ASTCall call, Scope scope, Context context, bool tail)
         {
             // a function in a variable hides the other ones with the same name
@@ -1768,6 +1791,9 @@ namespace Append
                 // the value can be of another type than the ones that are known
                 suitable = suitable.Contains(TypeId.None) && call.Parameters[i] is not (ASTLambda or ASTFunctionRef) 
                     ? [] : [.. suitable.Where(t => t != TypeId.None)];
+                // the functions of a type of list only exist once it has been used
+                if (generic.Count == 0 && FindCandidates().Any(f => f.Intrinsic != null) && !suitable.Any(t => CanBe(call.Parameters[i], t)))
+                    suitable = [];
                 if (suitable.Length > 0 || !TryCheckFunctionForGeneric(call, i, generic, scope, context))
                     CheckSubNode(call, i, scope, context, used: true, tail: false, suitable);
                 types[i] = call.Parameters[i].Type;

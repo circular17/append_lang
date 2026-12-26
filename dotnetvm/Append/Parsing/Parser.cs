@@ -1101,12 +1101,24 @@ namespace Append.Parsing
             var operatorPosition = CurrentPosition;
             var assignment = Tokens[_index].ToString();
             var operation = assignment[..^1]; // "+=" applies "+", ":=" just assigns
-            if (operation != ":" && operation != Operations.BitAnd && !_definableOperators.Contains(operation))
+            if (operation != ":" && operation != Operations.BitAnd && operation != Operations.Piping && !_definableOperators.Contains(operation))
                 throw UnexpectedToken();
             if (reading != null && operation == ":")
                 throw new ParsingException($"':=' replaces the value without reading it, so '{reading.CalledFunctionName}' has no use.", operatorPosition);
             _index++;
             SkipEOL();
+            if (operation == Operations.Piping)
+            {
+                // "a \= f" is "a := a \ f"
+                var pipeStart = new ASTPipeStart();
+                if (!TryCalledFunction(out var called))
+                    throw new FunctionNameExpected();
+                var result = ParsePipes(MakeCall(called, [path.Count == 0 ? read : pipeStart, .. ParseArguments()]));
+                expr = path.Count == 0 ? At(position, new ASTWriteVar(read.VarName, result))
+                    : At(operatorPosition, new ASTWriteElement(read.VarName, [.. path], assignment, result) 
+                        { Reading = reading, PipeStart = pipeStart });
+                return true;
+            }
             if (!TryInnerExpression(out var assignedValue))
                 throw new ExpressionExpectedException();
             if (path.Count > 0)

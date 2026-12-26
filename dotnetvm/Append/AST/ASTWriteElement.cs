@@ -45,6 +45,21 @@ namespace Append.AST
         public ASTNode? Reading { get; init; }
 
         /// <summary>
+        /// Where the current element is used in the new value: "a[index] \= f"
+        /// </summary>
+        public ASTPipeStart? PipeStart
+        {
+            get => _pipeStart;
+            init
+            {
+                _pipeStart = value;
+                if (value != null)
+                    value.Change = this;
+            }
+        }
+        private readonly ASTPipeStart? _pipeStart;
+
+        /// <summary>
         /// Type of what is read in the dictionary, which is optional
         /// </summary>
         internal OutcomeTypeDef? Outcome { get; set; }
@@ -151,7 +166,8 @@ namespace Append.AST
         internal string TargetToString() => VarName + string.Concat<ElementAccess>(Path);
 
         internal override string ToString(int surroundingPriority)
-            => (Reading?.ToString() ?? TargetToString()) + $" {Assignment} {NewValue.ToString(surroundingPriority)}";
+            => PipeStart != null ? $"{TargetToString()} := {NewValue.ToString(surroundingPriority)}"
+                : (Reading?.ToString() ?? TargetToString()) + $" {Assignment} {NewValue.ToString(surroundingPriority)}";
     }
 
     /// <summary>
@@ -175,5 +191,24 @@ namespace Append.AST
         }
 
         internal override string ToString(int surroundingPriority) => _change.TargetToString();
+    }
+
+    /// <summary>
+    /// What is before the pipe in "a[index] \= f". It is replaced by the current element when checking the types.
+    /// </summary>
+    internal class ASTPipeStart : ASTNodeWithoutSubNodes
+    {
+        internal ASTWriteElement? Change { get; set; }
+
+        /// <summary>
+        /// Current element, or what to use when the key is missing
+        /// </summary>
+        internal ASTNode? Current { get; set; }
+
+        internal override (ASTSignal, ASTNode?) Step(VMThread context, ref int step)
+            => throw new InvalidOperationException("The current element is not known.");
+
+        internal override string ToString(int surroundingPriority) 
+            => Change?.Reading?.ToString(surroundingPriority) ?? Change?.TargetToString() ?? "";
     }
 }

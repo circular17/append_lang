@@ -64,11 +64,13 @@ var c = 5          // the type is inferred
 a := 1
 a += 2             // also -= *= /= %= ++=
 
+a \= double        // a := a \ double
+
 let pi = 3.14      // cannot change
 let list = [1, 2]  // neither can its elements
 ```
 
-`=` defines a variable or compares, `:=` changes a variable. A variable is visible from its definition to the end of its block. An inner block can define another variable with the same name.
+`=` defines a variable or compares, `:=` changes a variable. `\=` applies functions to the variable and stores the result, as `+=` does with an addition: `list \= where @x => x > 0 \ sort '<'`. A variable is visible from its definition to the end of its block. An inner block can define another variable with the same name.
 
 Only what is defined with `var` can be modified. This is not the case of `let`, of the parameters of functions, and of the values named with `@x` in a loop, a pattern or a lambda. As values are copied, it is always possible to have a variable with the same value:
 
@@ -134,7 +136,7 @@ From the strongest to the weakest:
 12. pipe: `a \ f b`
 13. `condition ? a else b`, and a pipe after it
 14. `a | pattern -> b`
-15. `:= += -= *= /= %= ++= &=`
+15. `:= += -= *= /= %= ++= &= \=`
 
 So `6 factorial * 2` is `(6 factorial) * 2`. Operators of the same level group to the left.
 
@@ -507,6 +509,8 @@ a[0]                             // the first index is 0
 a[0] := 10
 a[1] += 5
 a ++= [4, 5]                     // adds elements
+a \= drop_at 0                   // removes the first one
+a \= without 5                   // removes a value
 [1, 2] ++ [3]                    // [1, 2, 3]
 var grid = [[1, 2], [3, 4]]
 grid[1][0] := 9
@@ -520,6 +524,9 @@ grid[1][0] := 9
 |---|---|
 | `a count` | number of elements |
 | `a first`, `a last`, `a at 5` | optional value: `#ok` or `#none` |
+| `a has 5` | whether this value is in the list |
+| `a without 5` | same list without this value, wherever it is |
+| `a drop_at 0` | same list without the element at this index, which must exist |
 | `=`, `!=`, `string`, `print` | |
 | `a map @x => x * 2` | list of the results |
 | `a where @x => x > 1` | elements for which it is true |
@@ -539,7 +546,7 @@ ages["Ada"]                      // #ok 36
 ages["Tim"]                      // #none
 ages["Tim"] := 12                // adds the key or changes its value
 ages ++= ["Bob" -> 20]           // adds several ones, replacing the same keys
-ages := ages without "Bob"
+ages \= without "Bob"
 
 ages loop (@name, @age) { "{name}: {age}" print }
 ```
