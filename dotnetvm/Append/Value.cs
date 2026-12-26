@@ -67,7 +67,7 @@ namespace Append
                 TypeId.String => (string)Object!,
                 TypeId.Range => Object!.ToString()!,
                 _ when Object is FunctionValue => "<function>",
-                _ when Object is TagValue or TupleValue or ListValue => NestedValue.ToText(this),
+                _ when Object is TagValue or TupleValue or ListValue or DictionaryValue => NestedValue.ToText(this),
                 _ => IsReference ? "<ref>" : "<const>",
             };
         }

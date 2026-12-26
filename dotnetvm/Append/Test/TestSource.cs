@@ -41,6 +41,7 @@ namespace Append.Test
             TestPatternsOutsideOfCases();
             TestGenerics();
             TestSpecialNumbers();
+            TestDictionaries();
             TestMatch();
             TestTagErrors();
             TestLogic();
@@ -374,7 +375,7 @@ namespace Append.Test
             Fails("var f = '+'", "line 1, column 9: There are several functions '+': store it in a variable with a type to choose.");
             Fails("var f: (int => bool) = 'string'", "line 1, column 24: There is no function 'string' of type (int => bool).");
             // operations on lists
-            Fails("5 map @x => x", "line 1, column 3: 'map' applies to a list or a range but the value is of type int.");
+            Fails("5 map @x => x", "line 1, column 3: 'map' applies to a list, a range or a dictionary but the value is of type int.");
             Fails("[1] sort", "line 1, column 5: There is no function 'sort' for ([int]). Write for example: a sort '<'.");
             Fails("[1] where @x => x + 1", "line 1, column 19: The lambda returns bool but the value is of type int.");
             Fails("[1] map 5", "line 1, column 9: 'map' needs a function of type (int => ...) but the value is of type int.");
@@ -509,7 +510,7 @@ namespace Append.Test
             Fails("var a = [1]\na[]", "line 2, column 2: Expecting one index.");
             Fails("var a = [1]\na[0, 0]", "line 2, column 2: Expecting one index.");
             Fails("var a = [1]\na[\"a\"]", "line 2, column 3: The index is of type int but the value is of type string.");
-            Fails("var a = 1\na[0]", "line 2, column 2: An index applies to a list but the value is of type int.");
+            Fails("var a = 1\na[0]", "line 2, column 2: An index applies to a list or a dictionary but the value is of type int.");
             Fails("var a = [1]\na[0][0] := 1", null);
             Fails("var a = [1]\na[0] := \"a\"", "line 2, column 9: The element of 'a' is of type int but the value is of type string.");
             Fails("[1][0] := 2", null);
@@ -517,7 +518,7 @@ namespace Append.Test
             Fails("var a = [1, 2]\na[-1]", "line 2, column 2: There is no element -1: the list goes from 0 to 1.");
             Fails("var a: [int]\na[0] := 1", "line 2, column 6: There is no element 0: the list is empty.");
             Fails("var a = [1]\na[3] += 1", null);
-            Fails("5 loop { }", "line 1, column 1: 'loop' applies to a condition, a list or a range but the value is of type int.");
+            Fails("5 loop { }", "line 1, column 1: 'loop' applies to a condition, a list, a range or a dictionary but the value is of type int.");
             Fails("yes loop @x { }", "line 1, column 1: There is no value to use, as the loop repeats while a condition is true.");
             Fails("[1] loop @x { }\nx", "line 2, column 1: There is no variable 'x' here.");
             Fails("[1] loop | 1 -> ()", "line 1, column 10: Some values are not handled, add a case '| _ -> ...'.");
@@ -1132,6 +1133,64 @@ namespace Append.Test
             Fails("9223372036854775807", "line 1, column 1: Number out of range: 9223372036854775807");
             Fails("-9223372036854775807", "line 1, column 1: Number out of range: -9223372036854775807");
             Fails("func n: int 'g' -> string\n | #undef -> \"undef\"\n | -#inf -> \"small\"\n | < 0 -> \"negative\"\n | #inf -> \"big\"\n", null);
+        }
+
+        private void TestDictionaries()
+        {
+            Gives("let a = [\"Ada\" -> 36, \"Tim\" -> 12]\n(a[\"Ada\"], a[\"Zoe\"], a count, a keys, a values, a has \"Tim\", a has \"x\")", "(#ok 36, #none, 2, [\"Ada\", \"Tim\"], [36, 12], yes, no)");
+            Gives("var a: [string -> int] = []\na[\"x\"] := 1\na[\"y\"] := 2\na[\"x\"] := 3\na", "[\"x\" -> 3, \"y\" -> 2]");
+            Gives("var a: [string -> int]\nlet b = a\na ++= [\"a\" -> 1, \"b\" -> 2]\na ++= [\"a\" -> 5]\n(a, a without \"a\", a without \"c\", b)", "([\"a\" -> 5, \"b\" -> 2], [\"b\" -> 2], [\"a\" -> 5, \"b\" -> 2], [])");
+            Gives("[\"a\" -> 1, \"b\" -> 2] ++ [\"c\" -> 3, \"a\" -> 4]", "[\"a\" -> 4, \"b\" -> 2, \"c\" -> 3]");
+            Gives("var c: [string -> int] = []\n[\"a\", \"b\", \"a\"] loop @w { c[w] := c[w] fill 0 + 1 }\nc", "[\"a\" -> 2, \"b\" -> 1]");
+            Gives("var a = [\"x\" -> 1]\nvar b = a\nb[\"x\"] := 2\nb[\"y\"] := 2\n(a, b)", "([\"x\" -> 1], [\"x\" -> 2, \"y\" -> 2])");
+            Gives("var a = [\"x\" -> [1]]\nvar b = a[\"x\"] fill []\nb[0] := 2\n(a, b)", "([\"x\" -> [1]], [2])");
+            Gives("func d: [int -> int] 'add' -> [int -> int] {\n var r = d\n r[5] := 6\n r\n}\nlet d = [1 -> 2]\n(d add, d)", "([1 -> 2, 5 -> 6], [1 -> 2])");
+            Gives("[\"a\" -> 1, \"b\" -> 2] = [\"b\" -> 2, \"a\" -> 1]", "yes");
+            Gives("[\"a\" -> 1, \"b\" -> 2] = [\"b\" -> 1, \"a\" -> 1]", "no");
+            Gives("[\"a\" -> 1] = [\"b\" -> 1]", "no");
+            Gives("[\"a\" -> 1] != [\"a\" -> 1, \"b\" -> 1]", "yes");
+            Gives("let k = \"a\"\n[k -> 1, \"a\" -> 2]", "[\"a\" -> 2]");
+            Gives("let a = [\"Ada\" -> 36, \"Tim\" -> 12]\n(a where (_, @n) => n > 18, a map (@k, @n) => \"{k} {n}\")", "([\"Ada\" -> 36], [\"Ada 36\", \"Tim 12\"])");
+            Gives("let a = [\"Ada\" -> 36, \"Tim\" -> 12]\na sort (_, @x); (_, @y) => x < y", "[(\"Tim\", 12), (\"Ada\", 36)]");
+            Gives("let a = [\"Ada\" -> 36, \"Tim\" -> 12]\na reduce 0; @s; (_, @n) => s + n", "48");
+            Gives("let a = [\"Ada\" -> 36, \"Tim\" -> 12]\nvar t = \"\"\na loop (@k, @n) { t ++= \"{k}={n} \" }\na loop @p { t ++= \"{p}\" }\nt", "\"Ada=36 Tim=12 (\"\"Ada\"\", 36)(\"\"Tim\"\", 12)\"");
+            Gives("var d = [\"a\" -> 1]\nd loop (@k, @v) { d[\"{k}{k}\"] := v + 1 }\nd", "[\"a\" -> 1, \"aa\" -> 2]");
+            Gives("[(1, 2) -> \"a\", (2, 3) -> \"b\"][(2, 3)]", "#ok \"b\"");
+            Gives("([[1, 2] -> 1][[1, 2]], [[1 -> 2, 3 -> 4] -> 1][[3 -> 4, 1 -> 2]], [{. x = 1 } -> 2][{. x = 1 }], [yes -> 1][no])", "(#ok 1, #ok 1, #ok 2, #none)");
+            Gives("type color = #red | #rgb int^3\nlet n: [color -> string] = [#red -> \"red\", #rgb (1, 2, 3) -> \"x\"]\n(n[#rgb (1, 2, 3)], n[#red], n[#rgb (3, 2, 1)])", "(#ok \"x\", #ok \"red\", #none)");
+            Gives("type color = #red | #rgb int^3\nfunc n: [color -> color] 'f' => n[#red]\nlet n = [#red -> #red]\nn f", "#ok #red");
+            Gives("type key = int | string\nlet d: [key -> int] = [1 -> 1, \"1\" -> 2]\n(d[1], d[\"1\"], d[\"2\"])", "(#ok 1, #ok 2, #none)");
+            Gives("([1.5 -> 1, #undef -> 2, #inf -> 3][#undef], [#inf -> 1, 2 -> #inf])", "(#ok 2, [#inf -> 1, 2 -> #inf])");
+            Gives("type json = int | string | [json] | [string -> json] | #null\nfunc j: json 'size' -> int\n | @l: [json] -> l map 'size' \\ reduce 0; '+'\n | @o: [string -> json] -> o values \\ size\n | _ -> 1\nlet j: json = [\"a\" -> 1, \"b\" -> [1, 2], \"c\" -> [\"d\" -> #null], \"e\" -> []]\n(j size, j)", "(4, [\"a\" -> 1, \"b\" -> [1, 2], \"c\" -> [\"d\" -> #null], \"e\" -> []])");
+            Gives("any K, V func d: [K -> V] 'get' k: K; other: V -> V => d[k] fill other\n([\"a\" -> 1] get \"b\"; 5, [1 -> 1.5] get 1; 0.0)", "(5, 1.5)");
+            Gives("any K, V func d: [K -> V] 'swap' -> [V -> K] {\n var r: [V -> K] = []\n d loop (@k, @v) { r[v] := k }\n r\n}\n[\"a\" -> 1, \"b\" -> 2] swap", "[1 -> \"a\", 2 -> \"b\"]");
+            Gives("type K-V-table = [K -> V]\nlet t: string-int-table = [\"a\" -> 1]\nt[\"a\"]", "#ok 1");
+            Gives("type point = {. x: int, names: [string -> int] }\nvar p: point = {. x = 1, names = [] }\np.names[\"a\"] := 5\np", "{. x = 1, names = [\"a\" -> 5] }");
+            Gives("var l = [[\"a\" -> 1], [\"b\" -> 2]]\nl[1][\"c\"] := 3\nl", "[[\"a\" -> 1], [\"b\" -> 2, \"c\" -> 3]]");
+            Gives("let d: [string -> int?] = [\"a\" -> #ok 5, \"b\" -> #none]\n(d[\"a\"], d[\"b\"], d[\"c\"])", "(#ok (#ok 5), #ok #none, #none)");
+            Gives("let f: [string -> (int => int)] = [\"inc\" -> @x => x + 1, \"dec\" -> @x => x - 1]\nf[\"inc\"] | #ok @g -> 5 g | #none -> 0", "6");
+            Gives("let e: [string -> int] = []\n(e = [], e count, e)", "(yes, 0, [])");
+            Gives("func d: [string -> int] 'total' => d values \\ reduce 0; '+'\n([] total, [\"a\" -> 5] total)", "(0, 5)");
+            Gives("let m = [\n \"a\" -> 1,\n \"b\" ->\n  2\n]\nm", "[\"a\" -> 1, \"b\" -> 2]");
+            Gives("let d: [int -> string] = [5 -> \"five\"]\nd[5] \\ require", "\"five\"");
+            Gives("var d: [int -> int] = []\n0..<50000 loop @i { d ++= [i -> i]\n d[i % 10] := i }\n(d count, d[3])", "(50000, #ok 49993)");
+            Gives("\"{[\"a\" -> 1]}\"", "\"[\"\"a\"\" -> 1]\"");
+            IsFormatted("let a: [string -> int] = [\"Ada\" -> 30 + 6, \"Tim\" -> 12]\nvar b: [(int | string) -> [int -> int]] = []\na[\"Ada\"] fill 0 + 1\na loop (@name, @age) {\n  name print\n}");
+            Fails("var c = [\"a\" -> 1]\nc[\"a\"] += 1", "line 2, column 8: There may be no value for this key. Tell what to use in this case, for example: c[\"a\"] := c[\"a\"] fill 0 + 1");
+            Fails("var c = [\"a\" -> \"x\"]\nc[\"a\"] ++= \"y\"", "line 2, column 8: There may be no value for this key. Tell what to use in this case, for example: c[\"a\"] := c[\"a\"] fill \"\" ++ \"y\"");
+            Fails("var c = [\"a\" -> [1, 2]]\nc[\"a\"][0] := 1", null);
+            Fails("[\"a\" -> 1, \"a\" -> 2]", "line 1, column 12: The key \"a\" is several times in the dictionary.");
+            Fails("var d: [(int => int) -> int]", "line 1, column 1: A function cannot be the key of a dictionary, as functions cannot be compared.");
+            Fails("[1 -> 2, 3]", "line 1, column 11: Either all the values have a key before '->', or none of them.");
+            Fails("[1, 2 -> 3]", "line 1, column 7: Either all the values have a key before '->', or none of them.");
+            Fails("[1 -> 2, \"a\" -> 3]", "line 1, column 10: The key is of type int but the value is of type string.");
+            Fails("[1 -> 2, 3 -> \"a\"]", "line 1, column 15: The value of a key is of type int but the value is of type string.");
+            Fails("[\"a\" -> 1][5]", "line 1, column 12: The key is of type string but the value is of type int.");
+            Fails("let d = [\"a\" -> 1]\nd[\"a\"] + 1", null);
+            Fails("let d = [\"a\" -> 1]\nd[\"a\"] := 2", null);
+            Fails("var d: [string -> void]", "line 1, column 1: The type '[string -> void]' does not exist, as there is no value.");
+            Fails("type t = [t -> int]", null);
+            Fails("var d = []", null);
         }
 
         private void TestMatch()

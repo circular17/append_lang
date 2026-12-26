@@ -24,7 +24,8 @@ namespace Append.AST
     }
 
     /// <summary>
-    /// Changes an element of a list or a field of a record: "a[index] := value", "a.name[index] += value"
+    /// Changes an element of a list, a field of a record or the value of a key in a dictionary: 
+    /// "a[index] := value", "a.name[index] += value"
     /// </summary>
     internal class ASTWriteElement(string VarName, ElementAccess[] Path, string Assignment, ASTNode NewValue) : ASTNode
     {
@@ -89,6 +90,12 @@ namespace Append.AST
             if (pathIndex == Path.Length)
                 return newValue;
             var access = Path[pathIndex];
+            if (access.FieldName == null && value.Object is DictionaryValue dictionary)
+            {
+                dictionary = dictionary.ToModifiable();
+                dictionary.Set(context.ReadVariable(access.IndexVariable!, 0), newValue);
+                return Value.FromObject(dictionary, value.TypeId);
+            }
             if (access.FieldName == null)
             {
                 var list = ListValue.Of(value).ToModifiable();

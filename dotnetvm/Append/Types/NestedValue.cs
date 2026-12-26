@@ -39,10 +39,66 @@ namespace Append.Types
                     for (int i = v.Items.Count - 1; i >= 0; i--)
                         remaining.Push((v.Items[i], w.Items[i]));
                 }
+                else if (a.Object is DictionaryValue d && b.Object is DictionaryValue e)
+                {
+                    // the order does not matter
+                    if (d.Count != e.Count)
+                        return false;
+                    for (int i = d.Count - 1; i >= 0; i--)
+                        if (e.TryGet(d.Keys[i], out var other))
+                            remaining.Push((d.Values[i], other));
+                        else
+                            return false;
+                }
                 else if (!AreSimpleValuesEqual(a, b))
                     return false;
             }
             return true;
+        }
+
+        /// <summary>
+        /// Number that is the same for equal values, to find them quickly
+        /// </summary>
+        public static int GetHash(Value nested)
+        {
+            var hash = new HashCode();
+            var remaining = new Stack<Value>();
+            remaining.Push(nested);
+            while (remaining.TryPop(out var value))
+                switch (value.Object)
+                {
+                    case TagValue tag:
+                        hash.Add(tag.Tag.Name);
+                        if (tag.Tag.HasContent)
+                            remaining.Push(tag.Content);
+                        break;
+                    case TupleValue tuple:
+                        foreach (var item in tuple.Items)
+                            remaining.Push(item);
+                        break;
+                    case ListValue list:
+                        hash.Add(list.Items.Count);
+                        foreach (var item in list.Items)
+                            remaining.Push(item);
+                        break;
+                    case DictionaryValue dictionary:
+                        hash.Add(dictionary.Count); // the order does not matter
+                        break;
+                    case FunctionValue:
+                        throw new RunException("Functions cannot be compared.");
+                    case null:
+                        hash.Add(value.TypeId switch
+                        {
+                            TypeId.Bool => value.Data.Bool ? 1 : 0,
+                            TypeId.Float => value.Data.Float.GetHashCode(),
+                            _ => value.Data.Int.GetHashCode()
+                        });
+                        break;
+                    default:
+                        hash.Add(value.Object);
+                        break;
+                }
+            return hash.ToHashCode();
         }
 
         private static bool AreSimpleValuesEqual(Value a, Value b)
@@ -63,7 +119,7 @@ namespace Append.Types
         }
 
         /// <summary>
-        /// Text as in the source code: "#tag a", "(a, b)", "[a, b]", "{. x = a }"
+        /// Text as in the source code: "#tag a", "(a, b)", "[a, b]", "[a -> b]", "{. x = a }"
         /// </summary>
         public static string ToText(Value nested)
         {
@@ -97,6 +153,19 @@ namespace Append.Types
                 {
                     result.Append('[');
                     PushItems(remaining, list.Items, "]");
+                }
+                else if (value.Object is DictionaryValue dictionary)
+                {
+                    remaining.Push("]");
+                    for (int i = dictionary.Count - 1; i >= 0; i--)
+                    {
+                        remaining.Push(dictionary.Values[i]);
+                        remaining.Push(" -> ");
+                        remaining.Push(dictionary.Keys[i]);
+                        if (i > 0)
+                            remaining.Push(", ");
+                    }
+                    remaining.Push("[");
                 }
                 else
                     result.Append(SimpleValueToText(value));

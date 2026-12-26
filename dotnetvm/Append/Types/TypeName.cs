@@ -30,6 +30,17 @@
         }
 
         /// <summary>
+        /// Splits the type of a dictionary: "[type -> type]"
+        /// </summary>
+        /// <returns>False if it is a list</returns>
+        public static bool TrySplitDictionary(string name, out string key, out string value)
+        {
+            var parts = SplitContent(name[1..^1].Replace("->", "\0"), '\0');
+            (key, value) = parts.Length == 2 ? (parts[0].Replace("\0", "->"), parts[1].Replace("\0", "->")) : ("", "");
+            return parts.Length == 2;
+        }
+
+        /// <summary>
         /// Splits the fields of a record: "{. name: type, name: type }"
         /// </summary>
         public static (string Name, string TypeName)[] SplitFields(string name)

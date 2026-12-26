@@ -104,7 +104,7 @@ namespace Append
         {
             if (node is not (ASTMatchedValue or ASTCurrentElement))
                 node.Type = TypeId.Void;
-            if (node is ASTList or ASTTuple or ASTRecord or ASTLambda or ASTFunctionRef)
+            if (node is ASTList or ASTDictionary or ASTTuple or ASTRecord or ASTLambda or ASTFunctionRef)
                 expected = WithPossibilities(expected);
             switch (node)
             {
@@ -132,6 +132,14 @@ namespace Append
                     return ResolveFunctionRef(reference, scope, context, 
                         expected == null ? null : [.. FindFunctionTypes(expected).Select(t => (t.Parameters, t.ReturnType))]);
 
+                case ASTList { SubNodeCount: 0 } when (expected ?? []).Any(t => FindDictionary(t) != null) 
+                    && !expected!.Any(t => FindList(t) != null):
+                    return Check(new ASTDictionary([]) { Position = node.Position }, scope, context, used, tail, expected);
+
+                case ASTDictionary dictionary:
+                    CheckDictionary(dictionary, scope, context, expected);
+                    break;
+
                 case ASTList list:
                     CheckList(list, scope, context, expected);
                     break;
@@ -150,10 +158,19 @@ namespace Append
                     Borrow(node.GetSubNode(0));
                     break;
 
-                case ASTIndex:
+                case ASTIndex indexNode:
                     var indexedType = CheckSubNode(node, 0, scope, context, used: true, tail: false);
-                    node.Type = ElementTypeOf(indexedType, node.Position);
-                    CheckValue(node, 1, scope, context, TypeId.Int, "index");
+                    if (FindDictionary(indexedType) is DictionaryTypeDef indexed)
+                    {
+                        node.Type = FindOutcomeType(indexed.ValueType, canFail: false);
+                        indexNode.Outcome = FindOutcome(node.Type);
+                        CheckValue(node, 1, scope, context, indexed.KeyType, "key");
+                    }
+                    else
+                    {
+                        node.Type = ElementTypeOf(indexedType, node.Position);
+                        CheckValue(node, 1, scope, context, TypeId.Int, "index");
+                    }
                     if (IsPure(node.GetSubNode(1)))
                         Borrow(node.GetSubNode(0));
                     break;
@@ -194,7 +211,7 @@ namespace Append
                     ChangeVariable(write.Variable, context, node.Position);
                     CheckValue(node, 0, scope, context, write.Variable.TypeId, 
                         $"variable '{write.VarName}'");
-                    if (FindList(write.Variable.TypeId) != null
+                    if ((FindList(write.Variable.TypeId) != null || FindDictionary(write.Variable.TypeId) != null)
                         && write.GetSubNode(0) is ASTBinaryIntrinsic { Operation.Name: Operations.Concat } concat
                         && concat.GetSubNode(0) is ASTReadVar concatenated && concatenated.Variable == write.Variable)
                         return new ASTAppendToVar(write, concat.GetSubNode(1)) { Type = TypeId.Void, Position = node.Position };
@@ -365,6 +382,7 @@ namespace Append
             if (type is TypeId.None or TypeId.Void)
                 throw new CompileException($"The variable '{definition.Name}' has no value.", definition.Position);
             definition.IsList = FindList(type) != null;
+            definition.IsDictionary = FindDictionary(type) != null;
             if (definition.InitialValue == null && Types.GetTypeDef(type) is TagTypeDef or TupleTypeDef or RecordTypeDef or FunctionTypeDef)
                 throw new CompileException($"The variable '{definition.Name}' needs an initial value, "
                     + $"as there is no default value for {NameOf(type)}.", definition.Position);
@@ -416,9 +434,67 @@ namespace Append
         private ListTypeDef? FindList(TypeId type)
             => type == TypeId.None ? null : Types.GetTypeDef(type) as ListTypeDef;
 
+        private DictionaryTypeDef? FindDictionary(TypeId type)
+            => type == TypeId.None ? null : Types.GetTypeDef(type) as DictionaryTypeDef;
+
+        /// <summary>
+        /// Type of the values on which a loop or an operation like "map" applies, or None if it is not possible
+        /// </summary>
+        private TypeId FindItemType(TypeId sourceType)
+            => sourceType == TypeId.Range ? TypeId.Int 
+                : FindDictionary(sourceType) is DictionaryTypeDef dictionary ? FindTupleType(dictionary.Parameters)
+                : FindList(sourceType)?.ElementType ?? TypeId.None;
+
+        /// <summary>
+        /// Checks a dictionary with keys and values. The first ones tell the types if they are not known.
+        /// </summary>
+        private void CheckDictionary(ASTDictionary node, Scope scope, Context context, IReadOnlyCollection<TypeId>? expected)
+        {
+            var suitable = (expected ?? []).Distinct().Select(FindDictionary).OfType<DictionaryTypeDef>().ToArray();
+            if (suitable.Length > 1 && node.SubNodeCount == 0)
+                throw new CompileException("The type of [] is not known here: store it in a variable with a type.", node.Position);
+            var isKnown = suitable.Length == 1 && (expected!.Distinct().Count() == 1 || node.SubNodeCount == 0);
+            TypeId[] types = isKnown ? suitable[0].Parameters : [TypeId.None, TypeId.None];
+            string[] names = ["key", "value of a key"];
+            for (int i = 0; i < 2 && !isKnown; i++)
+            {
+                // #inf can have several types
+                var first = i;
+                while (node.GetSubNode(first) is ASTSpecialNumber && first + 2 < node.SubNodeCount)
+                    first += 2;
+                types[i] = CheckSubNode(node, first, scope, context, used: true, tail: false, [.. suitable.Select(d => d.Parameters[i]).Distinct()]);
+                if (types[i] is TypeId.None or TypeId.Void)
+                    throw new CompileException($"There is no {(i == 0 ? "key" : "value")} to put in the dictionary.", PositionOf(node.GetSubNode(first), node));
+                for (int j = i; j < node.SubNodeCount; j += 2)
+                    if (j != first)
+                        CheckValue(node, j, scope, context, types[i], names[i]);
+            }
+            for (int i = 0; i < node.SubNodeCount && isKnown; i++)
+                CheckValue(node, i, scope, context, types[i % 2], names[i % 2]);
+            node.Type = FindDictionaryType(types[0], types[1], node);
+
+            HashSet<string> known = [];
+            for (int i = 0; i < node.SubNodeCount; i += 2)
+                if (node.GetSubNode(i) is ASTConst key && !known.Add(key.ToString()))
+                    throw new CompileException($"The key {key} is several times in the dictionary.", PositionOf(key, node));
+        }
+
+        /// <summary>
+        /// Simple value of the type for an example in a message
+        /// </summary>
+        private string ExampleOf(TypeId type)
+            => type switch
+            {
+                TypeId.Int => "0",
+                TypeId.Float => "0.0",
+                TypeId.Bool => "no",
+                TypeId.String => "\"\"",
+                _ => FindList(type) != null || FindDictionary(type) != null ? "[]" : "(...)"
+            };
+
         private TypeId ElementTypeOf(TypeId type, int position)
             => FindList(type)?.ElementType ?? throw new CompileException(
-                $"An index applies to a list but the value is of type {NameOf(type)}.", position);
+                $"An index applies to a list or a dictionary but the value is of type {NameOf(type)}.", position);
 
         private void CheckList(ASTList list, Scope scope, Context context, IReadOnlyCollection<TypeId>? expected)
         {
@@ -472,6 +548,19 @@ namespace Append
             foreach (var access in write.Path)
                 if (access.FieldName != null)
                     (type, access.FieldIndex) = FindField(type, access.FieldName, write.Position);
+                else if (FindDictionary(type) is DictionaryTypeDef dictionary)
+                {
+                    CheckValue(write, indexCount++, scope, context, dictionary.KeyType, "key");
+                    access.IndexVariable = context.Container.AddLocalVariable("", "", dictionary.KeyType);
+                    type = dictionary.ValueType;
+                    var element = write.VarName + string.Concat<ElementAccess>(write.Path.TakeWhile(p => p != access).Append(access));
+                    if (access != write.Path[^1])
+                        throw new CompileException($"There may be no value for this key, so what it contains cannot be directly changed. "
+                            + $"Take the value of {element} first, and then store the new one.", write.Position);
+                    if (write.Assignment != ":=")
+                        throw new CompileException($"There may be no value for this key. Tell what to use in this case, for example: "
+                            + $"{element} := {element} fill {ExampleOf(type)} {write.Assignment[..^1]} {write.GetSubNode(indexCount)}", write.Position);
+                }
                 else
                 {
                     type = ElementTypeOf(type, write.Position);
@@ -479,7 +568,8 @@ namespace Append
                     access.IndexVariable = context.Container.AddLocalVariable("", "", TypeId.Int);
                 }
 
-            var target = write.Path[^1].FieldName is string fieldName ? $"field '{fieldName}'" : $"element of '{write.VarName}'";
+            var target = write.Path[^1].FieldName is string fieldName ? $"field '{fieldName}'" 
+                : $"element of '{write.VarName}'";
             if (write.Assignment == ":=")
             {
                 CheckValue(write, indexCount, scope, context, type, target);
@@ -502,8 +592,9 @@ namespace Append
         /// </summary>
         private ASTEachLoop CheckEachLoop(ASTLoop loop, TypeId sourceType, Scope scope, Context context)
         {
-            var itemType = sourceType == TypeId.Range ? TypeId.Int : FindList(sourceType)?.ElementType
-                ?? throw new CompileException("'loop' applies to a condition, a list or a range "
+            var itemType = FindItemType(sourceType);
+            if (itemType == TypeId.None)
+                throw new CompileException("'loop' applies to a condition, a list, a range or a dictionary "
                     + $"but the value is of type {NameOf(sourceType)}.", PositionOf(loop.GetSubNode(0), loop));
             var item = context.Container.AddLocalVariable(loop.Capture ?? "", "", itemType);
             item.Kind = VariableKind.Capture;
@@ -550,7 +641,7 @@ namespace Append
             => node is ASTConst or ASTReadVar or ASTMatchedValue or ASTCurrentElement or ASTMakeFunction
                 || node is ASTCallValue or ASTListOperation // functions used as values do not modify variables
                     or ASTUnaryIntrinsic or ASTBinaryIntrinsic or ASTLogical or ASTIndex or ASTField
-                    or ASTInterpolation or ASTList or ASTTuple or ASTRecord or ASTTag or ASTConvert
+                    or ASTInterpolation or ASTList or ASTDictionary or ASTTuple or ASTRecord or ASTTag or ASTConvert
                 && Enumerable.Range(0, node.SubNodeCount).All(i => IsPure(node.GetSubNode(i)));
 
         /// <summary>
@@ -559,7 +650,7 @@ namespace Append
         private static bool HasNoEffect(ASTNode node)
             => node is ASTConst or ASTReadVar or ASTMatchedValue or ASTCurrentElement or ASTMakeFunction
                 || node is ASTUnaryIntrinsic or ASTBinaryIntrinsic or ASTLogical or ASTIndex or ASTField
-                    or ASTInterpolation or ASTList or ASTTuple or ASTRecord or ASTTag or ASTConvert
+                    or ASTInterpolation or ASTList or ASTDictionary or ASTTuple or ASTRecord or ASTTag or ASTConvert
                 && Enumerable.Range(0, node.SubNodeCount).All(i => HasNoEffect(node.GetSubNode(i)));
 
         private static string DescribeNoEffect(ASTNode node)
@@ -967,6 +1058,7 @@ namespace Append
                 (TagTypeDef a, TagTypeDef b) => a.Tags.All(b.Tags.Contains) && a.Others.All(t => FindChosenType(t, b) != TypeId.None),
                 (_, TagTypeDef b) => FindChosenType(from, b) != TypeId.None,
                 (ListTypeDef a, ListTypeDef b) => AreContentsAccepted([a.ElementType], [b.ElementType]),
+                (DictionaryTypeDef a, DictionaryTypeDef b) => AreContentsAccepted(a.Parameters, b.Parameters),
                 (TupleTypeDef a, TupleTypeDef b) => AreContentsAccepted(a.ElementTypes, b.ElementTypes),
                 (RecordTypeDef a, RecordTypeDef b) => a.FieldNames == b.FieldNames && AreContentsAccepted(a.FieldTypes, b.FieldTypes),
                 (FunctionTypeDef a, FunctionTypeDef b) => AreContentsAccepted(b.Parameters, a.Parameters) && AreContentsAccepted([a.ReturnType], [b.ReturnType]),
@@ -1537,7 +1629,7 @@ namespace Append
         /// </summary>
         private ASTListOperation CheckListOperation(ASTCall call, TypeId sourceType, Scope scope, Context context)
         {
-            var itemType = sourceType == TypeId.Range ? TypeId.Int : FindList(sourceType)!.ElementType;
+            var itemType = FindItemType(sourceType);
             TypeId resultType;
             switch (call.FunctionName)
             {
@@ -1559,13 +1651,14 @@ namespace Append
                 default:
                     CheckFunctionValue(call, 1, scope, context, 
                         call.FunctionName == ASTListOperation.Sort ? [itemType, itemType] : [itemType], TypeId.Bool);
-                    resultType = FindListType(itemType);
+                    resultType = call.FunctionName == ASTListOperation.Where && FindDictionary(sourceType) != null ? sourceType 
+                        : FindListType(itemType);
                     break;
             }
             if (call.Parameters.Skip(1).All(IsPure))
                 Borrow(call.Parameters[0]);
             return new ASTListOperation(call.FunctionName, call.Parameters, 
-                context.Container.AddLocalVariable("", "", TypeId.Void)) { Type = resultType, Position = call.Position };
+                context.Container.AddLocalVariable("", "", TypeId.Void)) { ItemType = itemType, Type = resultType, Position = call.Position };
         }
 
         /// <summary>
@@ -1638,8 +1731,8 @@ namespace Append
                 if (i == 0 && ASTListOperation.ParameterCountOf(call.FunctionName) == types.Length && FindCandidates().Length == 0
                     && generic.Count == 0)
                 {
-                    if (types[0] != TypeId.Range && FindList(types[0]) == null)
-                        throw new CompileException($"'{call.FunctionName}' applies to a list or a range "
+                    if (FindItemType(types[0]) == TypeId.None)
+                        throw new CompileException($"'{call.FunctionName}' applies to a list, a range or a dictionary "
                             + $"but the value is of type {NameOf(types[0])}.", call.Position);
                     return CheckListOperation(call, types[0], scope, context);
                 }
@@ -1788,6 +1881,8 @@ namespace Append
                     throw new CompileException("A parameter cannot be void, write (() => type) when there is none.", node.Position);
                 return FindFunctionType(parameterTypes, FindType(returnTypeName, node));
             }
+            else if (name.StartsWith('[') && TypeName.TrySplitDictionary(name, out var keyName, out var valueName))
+                return FindDictionaryType(FindType(keyName, node), FindType(valueName, node), node);
             else if (name.StartsWith('['))
             {
                 var elementType = FindType(TypeName.AddBrackets(name[1..^1]), node);
@@ -1810,6 +1905,25 @@ namespace Append
             GlobalScope.AddType(id, outcome);
             NativeTypes.AddCommonFunctions(Types, GlobalScope, id);
             NativeTypes.AddOutcomeFunctions(Types, GlobalScope, id, outcome);
+            return id;
+        }
+
+        /// <summary>
+        /// Type "[type -> type]", created the first time
+        /// </summary>
+        private TypeId FindDictionaryType(TypeId keyType, TypeId valueType, ASTNode node)
+        {
+            var dictionary = new DictionaryTypeDef(NameOf(keyType), NameOf(valueType), keyType, valueType);
+            if (keyType == TypeId.Void || valueType == TypeId.Void)
+                throw new CompileException($"The type '{dictionary.Name}' does not exist, as there is no value.", node.Position);
+            if (Types.GetTypeDef(keyType) is FunctionTypeDef)
+                throw new CompileException("A function cannot be the key of a dictionary, as functions cannot be compared.", node.Position);
+            if (GlobalScope.TryFindType(dictionary.Name, out var found))
+                return found.RefTypeId;
+            var id = Types.AddRefType(dictionary);
+            GlobalScope.AddType(id, dictionary);
+            FindOutcomeType(valueType, canFail: false);
+            NativeTypes.AddDictionaryFunctions(Types, GlobalScope, id, dictionary, FindListType(keyType), FindListType(valueType));
             return id;
         }
 

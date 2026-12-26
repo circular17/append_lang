@@ -1,0 +1,29 @@
+// A dictionary contains values that are found with a key
+var ages = ["Ada" -> 36, "Alan" -> 41]
+ages["Tim"] := 12
+ages print
+
+// There may be no value for a key
+ages["Ada"] print
+ages["Bob"] print
+ages["Bob"] fill 0 + 1 \ print
+
+ages loop (@name, @age) { "{name} is {age}" print }
+ages where (_, @age) => age > 18 \ keys \ print
+ages without "Tim" \ print
+
+// Counting words, from the most frequent one
+let words = ["the", "cat", "and", "the", "dog", "and", "the", "bird"]
+var counts: [string -> int]
+words loop @w { counts[w] := counts[w] fill 0 + 1 }
+counts sort (_, @a); (_, @b) => a > b \ loop (@word, @count) {
+  "{word}: {count}" print
+}
+
+// It works for any types
+any K, V func d: [K -> V] 'swap' -> [V -> K] {
+  var result: [V -> K]
+  d loop (@key, @value) { result[value] := key }
+  result
+}
+["one" -> 1, "two" -> 2] swap \ print

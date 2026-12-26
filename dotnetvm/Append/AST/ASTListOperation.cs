@@ -8,6 +8,11 @@ namespace Append.AST
     /// </summary>
     internal class ASTListOperation(string Name, ASTNode[] Parameters, Variable State) : ASTNode
     {
+        /// <summary>
+        /// Type of the values that are given to the function
+        /// </summary>
+        internal TypeId ItemType { get; init; }
+
         public const string Map = "map";
         public const string Where = "where";
         public const string Sort = "sort";
@@ -102,7 +107,7 @@ namespace Append.AST
             progress.Steps = Name switch
             {
                 Map => RunMap(progress, items),
-                Where => RunWhere(progress, items),
+                Where => RunWhere(progress, items, isDictionary: values[0].Object is DictionaryValue),
                 Sort => RunSort(progress, items),
                 Reduce => RunReduce(progress, items, values[1]),
                 _ => throw new NotSupportedException(Name)
@@ -110,12 +115,17 @@ namespace Append.AST
             return progress;
         }
 
-        private static IEnumerable<Value> GetItems(Value source)
+        private IEnumerable<Value> GetItems(Value source)
         {
             if (source.Object is RangeValue range)
             {
                 for (long i = 0; i < range.Count; i++)
                     yield return Value.FromInt(range.Start + i);
+            }
+            else if (source.Object is DictionaryValue dictionary)
+            {
+                for (int i = 0; i < dictionary.Count; i++)
+                    yield return dictionary.GetPair(i, ItemType);
             }
             else
                 foreach (var item in ListValue.Of(source).Items)
@@ -133,7 +143,7 @@ namespace Append.AST
             progress.Result = Value.FromObject(new ListValue(result), Type);
         }
 
-        private IEnumerator<Value[]> RunWhere(Progress progress, IEnumerable<Value> items)
+        private IEnumerator<Value[]> RunWhere(Progress progress, IEnumerable<Value> items, bool isDictionary)
         {
             List<Value> result = [];
             foreach (var item in items)
@@ -141,6 +151,14 @@ namespace Append.AST
                 yield return [item];
                 if (progress.Returned.Data.Bool)
                     result.Add(item);
+            }
+            if (isDictionary)
+            {
+                var dictionary = new DictionaryValue();
+                foreach (var pair in result)
+                    dictionary.Set(((TupleValue)pair.Object!).Items[0], ((TupleValue)pair.Object).Items[1]);
+                progress.Result = Value.FromObject(dictionary, Type);
+                yield break;
             }
             progress.Result = Value.FromObject(new ListValue(result), Type);
         }

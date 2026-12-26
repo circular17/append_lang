@@ -779,7 +779,7 @@ namespace Append.Parsing
         }
 
         /// <summary>
-        /// Name of a type, "type-name" for a generic type, "[type]" for a list, "(type, type)" for a tuple, "(type => type)" for a function 
+        /// Name of a type, "type-name" for a generic type, "[type]" for a list, "[type -> type]" for a dictionary, "(type, type)" for a tuple, "(type => type)" for a function 
         /// "(type | type)" for a choice, "{. name: type }" for a record or "#tag type". It can be followed by "^2" to have it twice in a tuple, 
         /// by "?" if the value is optional or "!" if it can be an error.
         /// </summary>
@@ -817,9 +817,10 @@ namespace Append.Parsing
         {
             if (TryToken(TokenKind.OpenSquareBracket))
             {
-                var elementTypeName = ParseDelimitedType();
+                var elementTypeName = ParseDelimitedType(isKeyAllowed: true);
+                typeName = TryToken(TokenKind.SingleArrow) ? Types.DictionaryTypeDef.NameFor(elementTypeName, ParseDelimitedType())
+                    : Types.ListTypeDef.NameFor(elementTypeName);
                 ExpectToken(TokenKind.CloseSquareBracket);
-                typeName = Types.ListTypeDef.NameFor(elementTypeName);
             }
             else if (IsToken(TokenKind.OpenRecord))
                 typeName = Types.RecordTypeDef.NameFor(ParseFields(() => TryToken(TokenKind.Colon) ? ParseDelimitedType() 
@@ -855,7 +856,8 @@ namespace Append.Parsing
         /// <summary>
         /// Type between delimiters, so that a function type does not need brackets: "type; type => type"
         /// </summary>
-        private string ParseDelimitedType()
+        /// <param name="isKeyAllowed">Whether it can be the type of the keys of a dictionary, followed by "->"</param>
+        private string ParseDelimitedType(bool isKeyAllowed = false)
         {
             List<string> parameters = [];
             var hasChoice = false;
@@ -866,7 +868,7 @@ namespace Append.Parsing
                     parameters.Add(ParseChoiceType(out var isChoice));
                     hasChoice |= isChoice;
                 } while (TryToken(TokenKind.Semicolon));
-                if (parameters.Count == 1 && !IsToken(TokenKind.DoubleArrow) && !IsToken(TokenKind.SingleArrow))
+                if (parameters.Count == 1 && !IsToken(TokenKind.DoubleArrow) && (isKeyAllowed || !IsToken(TokenKind.SingleArrow)))
                     return parameters[0];
             }
             if (IsToken(TokenKind.SingleArrow))
@@ -1492,10 +1494,23 @@ namespace Append.Parsing
         }
 
         /// <summary>
+        /// List "[a, b]" or dictionary "[a -> b, c -> d]"
+        /// </summary>
+        private ASTItems ParseListOrDictionary()
+        {
+            var items = ParseItems(isKeyAllowed: true, out var hasKeys);
+            return hasKeys ? new ASTDictionary(items) : new ASTList(items);
+        }
+
+        private ASTNode[] ParseItems() => ParseItems(isKeyAllowed: false, out _);
+
+        /// <summary>
         /// Parses expressions in square brackets, separated by commas
         /// </summary>
-        private ASTNode[] ParseItems()
+        /// <param name="isKeyAllowed">Whether each value can be preceded by a key and "->"</param>
+        private ASTNode[] ParseItems(bool isKeyAllowed, out bool hasKeys)
         {
+            hasKeys = false;
             ExpectToken(TokenKind.OpenSquareBracket);
             var allowed = (_casesAllowed, _pipeAllowed, _isElse);
             (_casesAllowed, _pipeAllowed, _isElse) = (true, true, false);
@@ -1507,7 +1522,19 @@ namespace Append.Parsing
                     SkipEOL();
                     if (!TryExpression(out var item))
                         throw new ExpressionExpectedException();
+                    var position = CurrentPosition;
+                    var isKey = isKeyAllowed && TryToken(TokenKind.SingleArrow);
+                    if (items.Count > 0 && isKey != hasKeys)
+                        throw new ParsingException("Either all the values have a key before '->', or none of them.", position);
+                    hasKeys = isKey;
                     items.Add(item);
+                    if (isKey)
+                    {
+                        SkipEOL();
+                        if (!TryExpression(out var value))
+                            throw new ExpressionExpectedException();
+                        items.Add(value);
+                    }
                     SkipEOL();
                 } while (TryToken(TokenKind.Comma));
             ExpectToken(TokenKind.CloseSquareBracket);
@@ -1555,7 +1582,7 @@ namespace Append.Parsing
             else if (TryToken(TokenKind.Identifier, out string varName))
                 expr = new ASTReadVar(varName);
             else if (IsToken(TokenKind.OpenSquareBracket))
-                expr = new ASTList(ParseItems());
+                expr = ParseListOrDictionary();
             else if (IsToken(TokenKind.OpenRecord))
                 expr = ParseRecord();
             else if (TryToken(TokenKind.SingleQuote))

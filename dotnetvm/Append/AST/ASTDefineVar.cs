@@ -18,6 +18,10 @@ namespace Append.AST
         /// </summary>
         internal bool IsList { get; set; }
 
+        /// <summary>
+        /// Whether the variable is a dictionary, which is empty by default as well
+        /// </summary>
+        internal bool IsDictionary { get; set; }
 
         internal override int SubNodeCount => InitialValue == null ? 0 : 1;
 
@@ -44,7 +48,8 @@ namespace Append.AST
                     if (InitialValue == null)
                     {
                         context.WriteVariable(Variable, 0, IsList 
-                            ? Value.FromObject(new ListValue(), Variable.TypeId) : Value.DefaultFor(Variable.TypeId));
+                            ? Value.FromObject(new ListValue(), Variable.TypeId)
+                            : IsDictionary ? Value.FromObject(new DictionaryValue(), Variable.TypeId) : Value.DefaultFor(Variable.TypeId));
                         context.Value = Value.Void;
                         return (ASTSignal.Done, null);
                     }
