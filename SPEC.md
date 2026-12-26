@@ -547,6 +547,12 @@ words loop @w { counts[w] fill 0 += 1 }     // counts the words
 groups[key] fill [] ++= [x]
 ```
 
+If it is not normal that it is missing, `require` leaves the function without changing anything:
+
+```
+stock[item] require "unknown item" -= 1
+```
+
 - Like a list, it behaves like a number: after `var b = a`, changing `b` does not change `a`.
 - The keys stay in the order in which they have been added. This order does not matter for `=`.
 - A key can be of any type that can be compared, for example a tuple, but not a function.

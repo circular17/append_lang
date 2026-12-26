@@ -1137,6 +1137,16 @@ namespace Append.Test
 
         private void TestDictionaries()
         {
+            Gives("var stock = [\"pen\" -> 5]\nfunc item: string 'sell' n: int -> void! {\n stock[item] require \"unknown item\" -= n\n #ok\n}\n[\"pen\" sell 2, \"ink\" sell 1, \"pen\" sell 1]", "[#ok, #err \"unknown item\", #ok]");
+            Gives("var stock = [\"pen\" -> 5]\nfunc item: string 'sell' n: int -> void! {\n stock[item] require \"unknown item\" -= n\n #ok\n}\nlet r = [\"pen\" sell 2, \"ink\" sell 1]\nstock", "[\"pen\" -> 3]");
+            Gives("func () 'f' -> [int -> [int]]? {\n var d = [1 -> [1]]\n d[1] require ++= [2]\n d[1] \\ require ++= [3]\n d\n}\n() f", "#ok [1 -> [1, 2, 3]]");
+            Gives("var d = [1 -> 5]\nd[1] require *= 2\nd", "[1 -> 10]");
+            Fails("var d = [1 -> 5]\nd[2] require \"missing\" += 2", "line 2, column 6: missing");
+            Fails("var d = [1 -> 5]\nd[2] require += 2", "line 2, column 6: The required value is missing.");
+            Fails("var d = [1 -> 5]\nd[1] require := 2", "line 2, column 14: ':=' replaces the value without reading it, so 'require' has no use.");
+            Fails("var d = [5]\nd[0] require += 2", "line 2, column 14: 'require' is only useful here for a key that can be missing in a dictionary.");
+            Fails("var d = [1 -> 5]\nfunc () 'f' {\n d[1] require += 2\n}", null);
+            IsFormatted("d[1] require \"missing\" += 2\nd[1] require += 2");
             Gives("var c: [string -> int] = []\n[\"a\", \"b\", \"a\"] loop @w { c[w] fill 0 += 1 }\nc", "[\"a\" -> 2, \"b\" -> 1]");
             Gives("var g: [int -> [int]]\n1..=5 loop @n { g[n % 2] fill [] ++= [n] }\ng", "[1 -> [1, 3, 5], 0 -> [2, 4]]");
             Gives("var c = [1 -> 5]\nc[1] \\ fill 0 *= 2\nc[2] fill (-3) -= 2\nc", "[1 -> 10, 2 -> -5]");
@@ -1146,7 +1156,7 @@ namespace Append.Test
             Gives("var p = {. names = [\"a\" -> 1.5] }\np.names[\"b\"] fill 0.0 += 2.0\np", "{. names = [\"a\" -> 1.5, \"b\" -> 2.0] }");
             Gives("var a = [\"x\" -> 1]\nvar b = a\nb[\"x\"] fill 0 += 1\n(a, b)", "([\"x\" -> 1], [\"x\" -> 2])");
             Gives("any K func l: [K] 'counts' -> [K -> int] {\n var r: [K -> int]\n l loop @x { r[x] fill 0 += 1 }\n r\n}\n([1, 2, 1] counts, [\"a\"] counts)", "([1 -> 2, 2 -> 1], [\"a\" -> 1])");
-            Fails("var c = [\"a\" -> 1]\nc[\"a\"] fill 0 := 2", "line 2, column 15: ':=' replaces the value, so 'fill' is not needed.");
+            Fails("var c = [\"a\" -> 1]\nc[\"a\"] fill 0 := 2", "line 2, column 15: ':=' replaces the value without reading it, so 'fill' has no use.");
             Fails("var c = [1]\nc[0] fill 0 += 2", "line 2, column 13: 'fill' is only useful here for a key that can be missing in a dictionary.");
             Fails("var c = [\"a\" -> 1]\nc[\"a\"] fill \"x\" += 2", null);
             Fails("var c = [\"a\" -> 1]\nc[\"a\"] fill 0 += \"x\"", null);

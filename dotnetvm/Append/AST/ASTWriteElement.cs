@@ -1,5 +1,4 @@
-﻿using Append.Parsing;
-using Append.Types;
+﻿using Append.Types;
 
 namespace Append.AST
 {
@@ -40,12 +39,13 @@ namespace Append.AST
         /// </summary>
         public string Assignment { get; } = Assignment;
         /// <summary>
-        /// Value to use for the operation if the key is missing in a dictionary: "a[key] fill 0 += 1"
+        /// What to do for the operation if the key is missing in a dictionary: "a[key] fill 0 += 1", "a[key] require += 1".
+        /// The first subnode is the element.
         /// </summary>
-        public ASTNode? Fallback { get; init; }
+        public ASTNode? Reading { get; init; }
 
         /// <summary>
-        /// Type of what is read in the dictionary when there is a fallback
+        /// Type of what is read in the dictionary, which is optional
         /// </summary>
         internal OutcomeTypeDef? Outcome { get; set; }
 
@@ -145,9 +145,13 @@ namespace Append.AST
             return value;
         }
 
+        /// <summary>
+        /// Text of what is changed: "a[index].name"
+        /// </summary>
+        internal string TargetToString() => VarName + string.Concat<ElementAccess>(Path);
+
         internal override string ToString(int surroundingPriority)
-            => VarName + string.Concat<ElementAccess>(Path) 
-                + (Fallback == null ? "" : $" fill {Operations.ArgumentToString(Fallback)}") + $" {Assignment} {NewValue.ToString(surroundingPriority)}";
+            => (Reading?.ToString() ?? TargetToString()) + $" {Assignment} {NewValue.ToString(surroundingPriority)}";
     }
 
     /// <summary>
@@ -170,6 +174,6 @@ namespace Append.AST
             return (ASTSignal.Done, null);
         }
 
-        internal override string ToString(int surroundingPriority) => "<current element>";
+        internal override string ToString(int surroundingPriority) => _change.TargetToString();
     }
 }

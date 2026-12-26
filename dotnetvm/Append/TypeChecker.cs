@@ -559,7 +559,7 @@ namespace Append
                     if (access != write.Path[^1])
                         throw new CompileException($"There may be no value for this key, so what it contains cannot be directly changed. "
                             + $"Take the value of {element} first, and then store the new one.", write.Position);
-                    if (write.Assignment != ":=" && write.Fallback == null)
+                    if (write.Assignment != ":=" && write.Reading == null)
                         throw new CompileException($"There may be no value for this key. Tell what to use in this case, for example: "
                             + $"{element} fill {ExampleOf(type)} {write.Assignment} {write.GetSubNode(indexCount)}", write.Position);
                 }
@@ -578,13 +578,14 @@ namespace Append
                 return;
             }
             ASTNode current = new ASTCurrentElement(write, type);
-            if (write.Fallback != null)
+            if (write.Reading != null)
             {
                 if (!isKey)
-                    throw new CompileException("'fill' is only useful here for a key that can be missing in a dictionary.", write.Position);
+                    throw new CompileException($"'{write.Reading.CalledFunctionName}' is only useful here for a key that can be missing in a dictionary.", write.Position);
                 var optional = FindOutcomeType(type, canFail: false);
                 write.Outcome = FindOutcome(optional);
-                current = new ASTCall("fill", [new ASTCurrentElement(write, optional), write.Fallback]) { Position = write.Position };
+                write.Reading.SetSubNode(0, new ASTCurrentElement(write, optional));
+                current = write.Reading;
             }
             var newValue = write.GetSubNode(indexCount);
             var operation = write.Assignment[..^1];

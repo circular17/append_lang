@@ -1034,10 +1034,10 @@ namespace Append.Parsing
             if (!IsToken(TokenKind.Assignment))
                 return true;
 
-            // "a[key] fill 0 += 1"
-            var fallback = expr is ASTCall { FunctionName: "fill", Parameters: [ASTIndex, var filled] } ? filled : null;
+            // "a[key] fill 0 += 1", "a[key] require += 1"
+            var reading = (expr is ASTCall { FunctionName: "fill", Parameters.Length: 2 } or ASTRequire) && expr.GetSubNode(0) is ASTIndex ? expr : null;
             List<ElementAccess> path = [];
-            var target = fallback == null ? expr : expr.GetSubNode(0);
+            var target = reading == null ? expr : expr.GetSubNode(0);
             while (target is ASTIndex or ASTField)
             {
                 path.Insert(0, target is ASTField field ? new(field.FieldName, null) : new(null, target.GetSubNode(1)));
@@ -1050,15 +1050,15 @@ namespace Append.Parsing
             var operation = assignment[..^1]; // "+=" applies "+", ":=" just assigns
             if (operation != ":" && operation != Operations.BitAnd && !_definableOperators.Contains(operation))
                 throw UnexpectedToken();
-            if (fallback != null && operation == ":")
-                throw new ParsingException("':=' replaces the value, so 'fill' is not needed.", operatorPosition);
+            if (reading != null && operation == ":")
+                throw new ParsingException($"':=' replaces the value without reading it, so '{reading.CalledFunctionName}' has no use.", operatorPosition);
             _index++;
             SkipEOL();
             if (!TryInnerExpression(out var assignedValue))
                 throw new ExpressionExpectedException();
             if (path.Count > 0)
             {
-                expr = At(operatorPosition, new ASTWriteElement(read.VarName, [.. path], assignment, assignedValue) { Fallback = fallback });
+                expr = At(operatorPosition, new ASTWriteElement(read.VarName, [.. path], assignment, assignedValue) { Reading = reading });
                 return true;
             }
             if (operation == Operations.BitAnd)
