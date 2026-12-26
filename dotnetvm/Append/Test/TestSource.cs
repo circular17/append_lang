@@ -42,6 +42,7 @@ namespace Append.Test
             TestGenerics();
             TestSpecialNumbers();
             TestDictionaries();
+            TestListPatterns();
             TestMatch();
             TestTagErrors();
             TestLogic();
@@ -1217,6 +1218,47 @@ namespace Append.Test
             Fails("var d: [string -> void]", "line 1, column 1: The type '[string -> void]' does not exist, as there is no value.");
             Fails("type t = [t -> int]", null);
             Fails("var d = []", null);
+        }
+
+        private void TestListPatterns()
+        {
+            Gives("func l: [int] 'sum' -> int\n | [] -> 0\n | [@first, ...@rest] -> first + rest sum\n([1, 2, 3] sum, [] sum)", "(6, 0)");
+            Gives("func l: [int] 'f' -> string\n | [] -> \"none\"\n | [@a] -> \"one {a}\"\n | [@a, @b] -> \"two {a} {b}\"\n | [@a, ...@m, @b] -> \"{a} {m} {b}\"\n([] f, [1] f, [1, 2] f, [1, 2, 3] f, [1, 2, 3, 4] f)", "(\"none\", \"one 1\", \"two 1 2\", \"1 [2] 3\", \"1 [2, 3] 4\")");
+            Gives("func l: [int] 'f' => l\n | [0, ...] -> \"zero\"\n | [..., 0] -> \"ends\"\n | [1, ..., < 5] -> \"small\"\n | _ -> \"x\"\n([0] f, [1, 0] f, [1] f, [1, 9, 4] f)", "(\"zero\", \"ends\", \"x\", \"small\")");
+            Gives("[1, 2] | [...@all] -> all count", "2");
+            Gives("[1, 2, 3] | [...@start, _] -> start | _ -> [0]", "[1, 2]");
+            Gives("let [...@a] = [1, 2]\na", "[1, 2]");
+            Gives("let l = [1, 2, 3]\nvar r = l | [_, ...@rest] -> rest | _ -> []\nr[0] := 9\n(l, r)", "([1, 2, 3], [9, 3])");
+            Gives("let l = [[1], [2]]\nvar r = l | [_, ...@rest] -> rest | _ -> []\nr[0][0] := 9\n(l, r)", "([[1], [2]], [[9]])");
+            Gives("type t = #a | #b\nlet l: [t] = [#a, #b]\nl | [] -> 0 | [#a, ...] -> 1 | [#b, ...] -> 2", "1");
+            Gives("type t = #a | #b\nlet l: [t] = [#a, #b]\nl | [#a, #b] -> 1 | _ -> 0", "1");
+            Gives("func l: [bool] 'f' => l\n | [] -> 0\n | [yes, ...] -> 1\n | [..., no] -> 2\n | [no, ..., yes] -> 3\n([] f, [yes, no] f, [no] f, [no, yes] f)", "(0, 1, 2, 3)");
+            Gives("type json = int | [json] | [string -> json]\nfunc j: json 'f' -> int\n | [] -> 0\n | [@a, ...] -> 1 + a f\n | @n: int -> n\n | _: [string -> json] -> 9\n([[5]] f, [] f, [\"a\" -> 1] f)", "(7, 0, 9)");
+            Gives("let d: [int -> int] = []\nd | [] -> \"empty\" | _ -> \"x\"", "\"empty\"");
+            Gives("type v = int | [int -> int]\nlet d: v = [1 -> 2]\nd | [] -> \"empty\" | _ -> \"x\"", "\"x\"");
+            Gives("[1 -> 2] | [1 -> 2] -> \"same\" | _ -> \"x\"", "\"same\"");
+            Gives("[1, 2] | [1] ++ [2] -> \"same\" | _ -> \"x\"", "\"same\"");
+            Gives("([1, 2], 3) | ([@a, ...], @b) -> a + b | ([], @b) -> b", "4");
+            Gives("[[1], []] | [[@a], []] -> a | _ -> 0", "1");
+            Gives("[1, 2] | [1, -2] -> 1 | [1, < 5] -> 2 | _ -> 3", "2");
+            Gives("[(1, \"a\"), (2, \"b\")] | [(@n, _), (_, @s)] -> \"{n}{s}\" | _ -> \"\"", "\"1b\"");
+            Gives("func w: [string] 'last_one' -> string?\n | [] -> #none\n | [@first, ...@rest] -> rest reduce first; @a; @b => b > a ? b else a\n([\"b\", \"c\", \"a\"] last_one, [] last_one)", "(#ok \"c\", #none)");
+            Gives("any T func l: [T] 'reverse' -> [T]\n | [] -> []\n | [@a, ...@r] -> (r reverse) ++ [a]\n([1, 2, 3] reverse, [\"a\", \"b\"] reverse)", "([3, 2, 1], [\"b\", \"a\"])");
+            Gives("[1, 2] | [\n 1,\n ...@r\n ] -> r | _ -> []", "[2]");
+            Gives("#ok [1, 2] | #ok [@a, ...] -> a | _ -> 0", "1");
+            Fails("[1, 2] | [@a, ...] -> 0", "line 1, column 1: The value [] is not handled.");
+            Fails("[1, 2] | [] -> 0 | [@a] -> 1", "line 1, column 1: The value [_, _] is not handled.");
+            Fails("[1, 2] | [] -> 0 | [_, _, ...] -> 1", "line 1, column 1: The value [_] is not handled.");
+            Fails("type t = #a | #b\nlet l: [t] = []\nl | [] -> 0 | [#a, ...] -> 1 | [#b] -> 2", "line 3, column 1: The value [#b, _] is not handled.");
+            Fails("[1, 2] | [] -> 0 | [_, ...] -> 1 | _ -> 2", "line 1, column 36: This case is never reached, previous ones already handle it.");
+            Fails("[1, 2] | [..., 1] -> 0 | [_, ...] -> 1 | [1] -> 2 | _ -> 3", "line 1, column 42: This case is never reached, previous ones already handle it.");
+            Fails("let [@a, ...] = [1, 2]", null);
+            Fails("5 | [] -> 1 | _ -> 2", "line 1, column 5: The value is of type int but the pattern is a list.");
+            Fails("[1] | [..., ...] -> 1 | _ -> 2", "line 1, column 13: There can be only one '...' in a list.");
+            Fails("[1] | [...rest] -> 1 | _ -> 2", "line 1, column 8: Expecting '...' alone or followed by a name, for example '...@rest'.");
+            Fails("type v = [int] | [string]\nfunc x: v 'f' => x | [] -> 0 | _ -> 1", null);
+            Fails("[1] | [@a, ...@a] -> 1 | _ -> 2", null);
+            IsFormatted("a\n| [] -> 0\n| [1, ...] -> 1\n| [@b, ...@rest, #x (_, 2)] -> 2\n| [...] -> 3");
         }
 
         private void TestMatch()

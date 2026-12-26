@@ -1,0 +1,22 @@
+// The empty list is a separate case, so it cannot be forgotten
+any T like int func list: [T] 'greatest' -> T?
+  | [] -> #none
+  | [@first, ...@rest] -> rest reduce first; @a; @b => b > a ? b else a
+
+[3, 9, 2] greatest \ print
+["Ada", "Tim", "Alan"] greatest \ print
+
+let nobody: [string] = []
+nobody greatest \ print
+
+// "..." can be anywhere in the list
+func names: [string] 'describe' -> string
+  | [] -> "nobody"
+  | [@name] -> name
+  | [@a, @b] -> "{a} and {b}"
+  | [@first, ..., @last] -> "from {first} to {last}"
+
+let groups: [[string]] = [[], ["Ada"], ["Ada", "Tim"], ["Ada", "Alan", "Grace", "Tim"]]
+groups loop @names {
+  names describe \ print
+}

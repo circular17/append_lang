@@ -1309,7 +1309,7 @@ namespace Append
         /// <param name="variable">Variable containing the value to compare</param>
         /// <param name="path">Where to find the value for this pattern inside the variable</param>
         /// <returns>Condition to fulfill, or null if everything is accepted</returns>
-        private ASTNode? CheckPattern(Pattern pattern, Variable variable, int[] path, TypeId type,
+        private ASTNode? CheckPattern(Pattern pattern, Variable variable, PathStep[] path, TypeId type,
             Scope scope, Scope caseScope, Context context, List<ASTNode> captures)
         {
             // the pattern can apply to one of the types of a choice
@@ -1320,6 +1320,7 @@ namespace Append
                     TuplePattern tuple => choice.Others.FirstOrDefault(t => 
                         Types.GetTypeDef(t) is TupleTypeDef other && other.ElementTypes.Length == tuple.Items.Length),
                     RecordPattern record => FindRecordWith(record, choice),
+                    ListPattern list => FindListWith(list, choice),
                     ComparisonPattern { OperatorName: not "!=", Value: ASTSpecialNumber }
                         when choice.Others.Where(IsNumber).ToArray() is [var number] => number,
                     ComparisonPattern { OperatorName: not "!=", Value: ASTConst constant } 
@@ -1382,6 +1383,28 @@ namespace Append
                     }
                     return condition;
 
+                case ListPattern { Items.Length: 0, HasRest: false } when FindDictionary(type) != null:
+                    return CheckPattern(new ComparisonPattern("=", new ASTList([]) { Position = pattern.Position }) { Position = pattern.Position }, 
+                        variable, path, type, scope, caseScope, context, captures);
+
+                case ListPattern listPattern:
+                    var elementType = FindList(type)?.ElementType 
+                        ?? throw new CompileException($"The value is of type {NameOf(type)} but the pattern is a list.", listPattern.Position);
+                    var count = listPattern.Items.Length;
+                    ASTNode? listCondition = listPattern.HasRest && count == 0 ? null : new ASTCountTest(variable, path, count, listPattern.HasRest);
+                    for (int i = 0; i < count; i++)
+                    {
+                        // after the rest, the elements are counted from the end
+                        var index = listPattern.HasRest && i >= listPattern.RestIndex ? i - count : i;
+                        var itemCondition = CheckPattern(listPattern.Items[i], variable, [.. path, index],
+                            elementType, scope, caseScope, context, captures);
+                        if (itemCondition != null)
+                            listCondition = Combine(listCondition!, itemCondition, isAnd: true);
+                    }
+                    if (listPattern.RestName != null)
+                        AddCapture(listPattern.RestName, type, [.. path, new PathStep(listPattern.RestIndex, listPattern.RestIndex - count)]);
+                    return listCondition;
+
                 case RecordPattern recordPattern:
                     if (Types.GetTypeDef(type) is not RecordTypeDef recordType)
                         throw new CompileException($"The value is of type {NameOf(type)} but the pattern is a record.", recordPattern.Position);
@@ -1411,14 +1434,28 @@ namespace Append
                     throw new NotSupportedException(pattern.GetType().Name);
             }
 
-            void AddCapture(string name, TypeId capturedType)
+            void AddCapture(string name, TypeId capturedType, PathStep[]? capturedPath = null)
             {
                 var captured = context.Container.AddLocalVariable(name, "", capturedType);
                 captured.Kind = VariableKind.Capture;
                 if (!caseScope.TryAddVariable(captured))
                     throw new CompileException($"There are several captures named '@{name}'.", pattern.Position);
-                captures.Add(new ASTWriteVar(name, new ASTMatchedValue(variable, path, capturedType)) { Variable = captured });
+                captures.Add(new ASTWriteVar(name, new ASTMatchedValue(variable, capturedPath ?? path, capturedType)) { Variable = captured });
             }
+        }
+
+        /// <summary>
+        /// Finds the type of list of a choice, or the one of dictionary for "[]" if there is no list. The result is None if there is none.
+        /// </summary>
+        private TypeId FindListWith(ListPattern pattern, TagTypeDef choice)
+        {
+            var suitable = choice.Others.Where(t => FindList(t) != null).ToArray();
+            if (suitable.Length == 0 && pattern.Items.Length == 0 && !pattern.HasRest)
+                suitable = [.. choice.Others.Where(t => FindDictionary(t) != null)];
+            if (suitable.Length > 1)
+                throw new CompileException($"Several types are possible for this list: {string.Join(" and ", suitable.Select(NameOf))}. "
+                    + "Write '@name: type' first.", pattern.Position);
+            return suitable.FirstOrDefault();
         }
 
         /// <summary>
