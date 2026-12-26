@@ -62,7 +62,7 @@ namespace Append
             {
                 TypeId.Void => VoidTypeDef.VoidLitteral,
                 TypeId.Bool => BoolTypeDef.BoolLitterals[Data.Bool ? 1 : 0],
-                TypeId.Int => Data.Int.ToString(CultureInfo.InvariantCulture),
+                TypeId.Int => IntTypeDef.Format(Data.Int),
                 TypeId.Float => FloatTypeDef.Format(Data.Float),
                 TypeId.String => (string)Object!,
                 TypeId.Range => Object!.ToString()!,

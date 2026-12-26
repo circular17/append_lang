@@ -7,18 +7,18 @@ namespace Append.AST
     {
         public static readonly BinaryIntrinsic[] BinaryIntrinsics =
             [
-                new BinaryIntrinsic("+", TypeId.Int, TypeId.Int, (l, r) => Value.FromInt(l.Data.Int + r.Data.Int), TypeId.Int),
-                new BinaryIntrinsic("-", TypeId.Int, TypeId.Int, (l, r) => Value.FromInt(l.Data.Int - r.Data.Int), TypeId.Int),
-                new BinaryIntrinsic("*", TypeId.Int, TypeId.Int, (l, r) => Value.FromInt(l.Data.Int * r.Data.Int), TypeId.Int),
-                new BinaryIntrinsic("/", TypeId.Int, TypeId.Int, (l, r) => Value.FromInt(l.Data.Int / r.Data.Int), TypeId.Int),
-                new BinaryIntrinsic("%", TypeId.Int, TypeId.Int, (l, r) => Value.FromInt(l.Data.Int % r.Data.Int), TypeId.Int),
+                new BinaryIntrinsic("+", TypeId.Int, TypeId.Int, (l, r) => Value.FromInt(Number.Add(l.Data.Int, r.Data.Int)), TypeId.Int),
+                new BinaryIntrinsic("-", TypeId.Int, TypeId.Int, (l, r) => Value.FromInt(Number.Subtract(l.Data.Int, r.Data.Int)), TypeId.Int),
+                new BinaryIntrinsic("*", TypeId.Int, TypeId.Int, (l, r) => Value.FromInt(Number.Multiply(l.Data.Int, r.Data.Int)), TypeId.Int),
+                new BinaryIntrinsic("/", TypeId.Int, TypeId.Int, (l, r) => Value.FromInt(Number.Divide(l.Data.Int, r.Data.Int)), TypeId.Int),
+                new BinaryIntrinsic("%", TypeId.Int, TypeId.Int, (l, r) => Value.FromInt(Number.Remainder(l.Data.Int, r.Data.Int)), TypeId.Int),
                 
-                new BinaryIntrinsic("<", TypeId.Int, TypeId.Int, (l, r) => Value.FromBool(l.Data.Int < r.Data.Int), TypeId.Bool),
-                new BinaryIntrinsic("<=", TypeId.Int, TypeId.Int, (l, r) => Value.FromBool(l.Data.Int <= r.Data.Int), TypeId.Bool),
+                new BinaryIntrinsic("<", TypeId.Int, TypeId.Int, (l, r) => Value.FromBool(Number.IsLess(l.Data.Int, r.Data.Int)), TypeId.Bool),
+                new BinaryIntrinsic("<=", TypeId.Int, TypeId.Int, (l, r) => Value.FromBool(Number.IsLessOrEqual(l.Data.Int, r.Data.Int)), TypeId.Bool),
                 new BinaryIntrinsic("=", TypeId.Int, TypeId.Int, (l, r) => Value.FromBool(l.Data.Int == r.Data.Int), TypeId.Bool),
                 new BinaryIntrinsic("!=", TypeId.Int, TypeId.Int, (l, r) => Value.FromBool(l.Data.Int != r.Data.Int), TypeId.Bool),
-                new BinaryIntrinsic(">=", TypeId.Int, TypeId.Int, (l, r) => Value.FromBool(l.Data.Int >= r.Data.Int), TypeId.Bool),
-                new BinaryIntrinsic(">", TypeId.Int, TypeId.Int, (l, r) => Value.FromBool(l.Data.Int > r.Data.Int), TypeId.Bool),
+                new BinaryIntrinsic(">=", TypeId.Int, TypeId.Int, (l, r) => Value.FromBool(Number.IsLessOrEqual(r.Data.Int, l.Data.Int)), TypeId.Bool),
+                new BinaryIntrinsic(">", TypeId.Int, TypeId.Int, (l, r) => Value.FromBool(Number.IsLess(r.Data.Int, l.Data.Int)), TypeId.Bool),
 
                 new BinaryIntrinsic("+", TypeId.Float, TypeId.Float, (l, r) => Value.FromFloat(l.Data.Float + r.Data.Float), TypeId.Float),
                 new BinaryIntrinsic("-", TypeId.Float, TypeId.Float, (l, r) => Value.FromFloat(l.Data.Float - r.Data.Float), TypeId.Float),
@@ -27,10 +27,10 @@ namespace Append.AST
                 new BinaryIntrinsic("%", TypeId.Float, TypeId.Float, (l, r) => Value.FromFloat(l.Data.Float % r.Data.Float), TypeId.Float),
 
                 new BinaryIntrinsic("<", TypeId.Float, TypeId.Float, (l, r) => Value.FromBool(l.Data.Float < r.Data.Float), TypeId.Bool),
-                new BinaryIntrinsic("<=", TypeId.Float, TypeId.Float, (l, r) => Value.FromBool(l.Data.Float <= r.Data.Float), TypeId.Bool),
-                new BinaryIntrinsic("=", TypeId.Float, TypeId.Float, (l, r) => Value.FromBool(l.Data.Float == r.Data.Float), TypeId.Bool),
-                new BinaryIntrinsic("!=", TypeId.Float, TypeId.Float, (l, r) => Value.FromBool(l.Data.Float != r.Data.Float), TypeId.Bool),
-                new BinaryIntrinsic(">=", TypeId.Float, TypeId.Float, (l, r) => Value.FromBool(l.Data.Float >= r.Data.Float), TypeId.Bool),
+                new BinaryIntrinsic("<=", TypeId.Float, TypeId.Float, (l, r) => Value.FromBool(Number.IsLessOrEqual(l.Data.Float, r.Data.Float)), TypeId.Bool),
+                new BinaryIntrinsic("=", TypeId.Float, TypeId.Float, (l, r) => Value.FromBool(Number.AreEqual(l.Data.Float, r.Data.Float)), TypeId.Bool),
+                new BinaryIntrinsic("!=", TypeId.Float, TypeId.Float, (l, r) => Value.FromBool(!Number.AreEqual(l.Data.Float, r.Data.Float)), TypeId.Bool),
+                new BinaryIntrinsic(">=", TypeId.Float, TypeId.Float, (l, r) => Value.FromBool(Number.IsLessOrEqual(r.Data.Float, l.Data.Float)), TypeId.Bool),
                 new BinaryIntrinsic(">", TypeId.Float, TypeId.Float, (l, r) => Value.FromBool(l.Data.Float > r.Data.Float), TypeId.Bool),
 
                 new BinaryIntrinsic("++", TypeId.String, TypeId.String, 

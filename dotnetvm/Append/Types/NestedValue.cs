@@ -54,7 +54,7 @@ namespace Append.Types
             {
                 TypeId.Bool => a.Data.Bool == b.Data.Bool,
                 TypeId.Int => a.Data.Int == b.Data.Int,
-                TypeId.Float => a.Data.Float == b.Data.Float,
+                TypeId.Float => Number.AreEqual(a.Data.Float, b.Data.Float),
                 TypeId.String => StringTypeDef.GetValue(a) == StringTypeDef.GetValue(b),
                 TypeId.Range => RangeValue.Of(a) == RangeValue.Of(b),
                 _ when a.Object is FunctionValue => throw new RunException("Functions cannot be compared."),

@@ -112,6 +112,10 @@ namespace Append
                     node.Type = constant.Value.TypeId;
                     break;
 
+                case ASTSpecialNumber number:
+                    var numberType = FindNumberType(number, expected);
+                    return new ASTConst(Number.FromName(number.Name, numberType)) { Type = numberType, Position = node.Position };
+
                 case ASTTypeDef:
                 case ASTMatchedValue:
                 case ASTCurrentElement:
@@ -274,6 +278,33 @@ namespace Append
             return node;
         }
 
+        private static bool IsNumber(TypeId type) => type is TypeId.Int or TypeId.Float;
+
+        /// <summary>
+        /// Finds if "#inf" or "#undef" is an int or a float
+        /// </summary>
+        private TypeId FindNumberType(ASTSpecialNumber number, IReadOnlyCollection<TypeId>? expected)
+        {
+            // it is not necessary to look into choices when a number is directly possible
+            foreach (var types in new[] { expected, WithPossibilities(expected) })
+                if ((types ?? []).Where(IsNumber).Distinct().ToArray() is [var type])
+                    return type;
+            if (expected is { Count: 1 } && expected.First() is var other && other != TypeId.None && !WithPossibilities(expected)!.Any(IsNumber))
+                throw new CompileException($"{number} is a number but a value of type {NameOf(other)} is needed.", number.Position);
+            throw new CompileException($"{number} can be an int or a float: write for example '{number} float', "
+                + "or store it in a variable with a type.", number.Position);
+        }
+
+        /// <summary>
+        /// Creates the types that are needed for a native function to exist
+        /// </summary>
+        private void CreateTypesFor(string functionName)
+        {
+            if (functionName == NativeTypes.Finite)
+                foreach (var type in new[] { TypeId.Int, TypeId.Float })
+                    FindOutcomeType(type, canFail: false);
+        }
+
         private TypeId CheckSubNode(ASTNode parent, int index, Scope scope, Context context, bool used, bool tail,
             IReadOnlyCollection<TypeId>? expected = null)
         {
@@ -404,13 +435,15 @@ namespace Append
             if (list.SubNodeCount == 0)
                 throw new CompileException("The type of [] is not known here: store it in a variable with a type.", 
                     list.Position);
-            // the first element tells the type
-            var elementType = CheckSubNode(list, 0, scope, context, used: true, tail: false, 
+            // the first element tells the type, except #inf which can have several ones
+            var first = Math.Max(0, Enumerable.Range(0, list.SubNodeCount).ToList().FindIndex(i => list.GetSubNode(i) is not ASTSpecialNumber));
+            var elementType = CheckSubNode(list, first, scope, context, used: true, tail: false, 
                 [.. expectedLists.Select(t => FindList(t)!.ElementType)]);
             if (elementType is TypeId.None or TypeId.Void)
-                throw new CompileException("There is no value to put in the list.", PositionOf(list.GetSubNode(0), list));
-            for (int i = 1; i < list.SubNodeCount; i++)
-                CheckValue(list, i, scope, context, elementType, "element of the list");
+                throw new CompileException("There is no value to put in the list.", PositionOf(list.GetSubNode(first), list));
+            for (int i = 0; i < list.SubNodeCount; i++)
+                if (i != first)
+                    CheckValue(list, i, scope, context, elementType, "element of the list");
             list.Type = FindListType(elementType);
         }
 
@@ -676,8 +709,11 @@ namespace Append
             IReadOnlyCollection<TypeId>? expected)
         {
             CheckValue(node, 0, scope, context, TypeId.Bool, "condition");
-            var yesType = CheckSubNode(node, 1, scope, context, used, tail, expected);
-            var noType = CheckSubNode(node, 2, scope, context, used, tail, expected ?? HintFrom(yesType));
+            // the first value gives an indication for the other one, except #inf which can have several types
+            var (first, second) = node.GetSubNode(1) is ASTSpecialNumber ? (2, 1) : (1, 2);
+            var firstType = CheckSubNode(node, first, scope, context, used, tail, expected);
+            CheckSubNode(node, second, scope, context, used, tail, expected ?? HintFrom(firstType));
+            var (yesType, noType) = (node.GetSubNode(1).Type, node.GetSubNode(2).Type);
             node.Type = MergeTypes(yesType, noType, used, node.Position);
             if (used)
                 for (int i = 1; i <= 2; i++)
@@ -1181,6 +1217,8 @@ namespace Append
                     TuplePattern tuple => choice.Others.FirstOrDefault(t => 
                         Types.GetTypeDef(t) is TupleTypeDef other && other.ElementTypes.Length == tuple.Items.Length),
                     RecordPattern record => FindRecordWith(record, choice),
+                    ComparisonPattern { OperatorName: not "!=", Value: ASTSpecialNumber }
+                        when choice.Others.Where(IsNumber).ToArray() is [var number] => number,
                     ComparisonPattern { OperatorName: not "!=", Value: ASTConst constant } 
                         when choice.Others.Contains(constant.Value.TypeId) => constant.Value.TypeId,
                     _ => TypeId.None
@@ -1399,6 +1437,7 @@ namespace Append
         private ASTMakeFunction ResolveFunctionRef(ASTFunctionRef reference, Scope scope, Context context,
             (TypeId[] Parameters, TypeId ReturnType)[]? expected)
         {
+            CreateTypesFor(reference.FunctionName);
             var functions = scope.FindFunctions(reference.FunctionName).ToArray();
             var generic = scope.FindGenericFunctions(reference.FunctionName).ToArray();
             if (functions.Length == 0 && generic.Length == 0)
@@ -1510,7 +1549,8 @@ namespace Append
                     break;
 
                 case ASTListOperation.Reduce:
-                    resultType = CheckSubNode(call, 1, scope, context, used: true, tail: false);
+                    resultType = CheckSubNode(call, 1, scope, context, used: true, tail: false, 
+                        call.Parameters[1] is ASTSpecialNumber ? [itemType] : null);
                     if (resultType is TypeId.None or TypeId.Void)
                         throw new CompileException("There is no initial value for 'reduce'.", call.Position);
                     CheckFunctionValue(call, 2, scope, context, [resultType, itemType], resultType);
@@ -1565,20 +1605,24 @@ namespace Append
 
             if (call.FunctionName == "list")
                 FindListType(TypeId.Int); // for the conversion of a range
+            CreateTypesFor(call.FunctionName);
             var types = new TypeId[call.Parameters.Length];
 
             // checking a parameter can create types, and thus new functions
-            ASTFunction[] FindCandidates(int knownTypes) 
+            ASTFunction[] FindCandidates() 
                 => [.. scope.FindFunctions(call.FunctionName).Where(f => f.ParameterCount == types.Length
-                    && Enumerable.Range(0, knownTypes).All(i => f.Variables[i].TypeId == types[i]
+                    && Enumerable.Range(0, types.Length).All(i => types[i] == TypeId.None || f.Variables[i].TypeId == types[i]
                         || IsConvertible(types[i], f.Variables[i].TypeId)))];
 
             var generic = scope.FindGenericFunctions(call.FunctionName).Where(f => f.ParameterCount == types.Length)
                 .Select(f => new GenericCall(f)).ToList();
 
-            for (int i = 0; i < types.Length; i++)
+            // in "#inf - x", the second value tells the type
+            int[] order = types.Length == 2 && Operations.IsOperator(call.FunctionName) && call.Parameters[0] is ASTSpecialNumber 
+                ? [1, 0] : [.. Enumerable.Range(0, types.Length)];
+            foreach (var i in order)
             {
-                TypeId[] suitable = [.. FindCandidates(i).Select(f => f.Variables[i].TypeId)
+                TypeId[] suitable = [.. FindCandidates().Select(f => f.Variables[i].TypeId)
                     .Concat(generic.Select(c => FindExpectedType(c, i, call, scope))).Distinct()];
                 // the value can be of another type than the ones that are known
                 suitable = suitable.Contains(TypeId.None) && call.Parameters[i] is not (ASTLambda or ASTFunctionRef) 
@@ -1591,7 +1635,7 @@ namespace Append
                         $"There is no value to give to '{call.FunctionName}'.", call.Position);
                 generic.RemoveAll(c => !Unify(c.Function.Variables[i].TypeId, types[i], c.Choice));
 
-                if (i == 0 && ASTListOperation.ParameterCountOf(call.FunctionName) == types.Length && FindCandidates(1).Length == 0
+                if (i == 0 && ASTListOperation.ParameterCountOf(call.FunctionName) == types.Length && FindCandidates().Length == 0
                     && generic.Count == 0)
                 {
                     if (types[0] != TypeId.Range && FindList(types[0]) == null)
@@ -1601,7 +1645,7 @@ namespace Append
                 }
             }
 
-            var function = ChooseFunction(FindCandidates(types.Length), types, call)
+            var function = ChooseFunction(FindCandidates(), types, call)
                 ?? ChooseGeneric(generic, types, call.FunctionName, call.Position);
             if (function == null)
             {

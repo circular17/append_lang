@@ -160,7 +160,9 @@ namespace Append.AST
         /// </summary>
         private IEnumerator<Value[]> RunSort(Progress progress, IEnumerable<Value> items)
         {
-            var source = items.ToArray();
+            // #undef cannot be compared, so it is put at the end
+            var all = items.ToArray();
+            var source = all.Where(i => !Number.IsUndefined(i)).ToArray();
             var target = new Value[source.Length];
             for (long width = 1; width < source.Length; width *= 2)
             {
@@ -183,7 +185,7 @@ namespace Append.AST
                 }
                 (source, target) = (target, source);
             }
-            progress.Result = Value.FromObject(new ListValue([.. source]), Type);
+            progress.Result = Value.FromObject(new ListValue([.. source, .. all.Where(Number.IsUndefined)]), Type);
         }
 
         internal override string ToString(int surroundingPriority)

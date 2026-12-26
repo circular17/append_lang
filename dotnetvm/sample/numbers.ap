@@ -1,0 +1,30 @@
+// A calculation always gives a number, that can be a special one
+[5 / 0, -5 / 0, 0 / 0] print
+9000000000000000000 * 2 \ print
+1.0 / 0.0 \ print
+
+// Special numbers are kept until the result, where they can be handled
+func list: [int] 'average' => (list reduce 0; '+') / list count
+
+func list: [int] 'report' => list average
+  | #undef -> "no value"
+  | #inf, -#inf -> "too large"
+  | @n -> "average: {n}"
+
+[1, 2, 3] report \ print
+[] report \ print
+
+// "finite" gives an optional value
+[1, 2, 3] average \ finite \ print
+5 / 0 \ finite \ fill 100 \ print
+
+// The type of #inf comes from what is around
+var minimum: float = #inf
+[2.5, 1.5, 3.5] loop @x { x < minimum ? minimum := x }
+minimum print
+
+// A range can be infinite
+1..=#inf loop @n {
+  n * n > 50 ? break
+  n * n \ print
+}

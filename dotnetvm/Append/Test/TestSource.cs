@@ -40,6 +40,7 @@ namespace Append.Test
             TestRecords();
             TestPatternsOutsideOfCases();
             TestGenerics();
+            TestSpecialNumbers();
             TestMatch();
             TestTagErrors();
             TestLogic();
@@ -70,7 +71,7 @@ namespace Append.Test
             Gives("var n = 5\n-n", "-5");
             Gives("1 +\n2", "3");
             Gives("(\n1 + 2\n)", "3");
-            Gives("-9223372036854775808", "-9223372036854775808");
+            Gives("-9223372036854775806", "-9223372036854775806");
             Gives("1.5 + 2.5", "4.0");
             Gives(".5 * 2.0", "1.0");
             Gives("1e3", "1000.0");
@@ -84,7 +85,7 @@ namespace Append.Test
             Gives("\"say \"\"hi\"\" {{x}}\"", "\"say \"\"hi\"\" {{x}}\"");
             Gives("3.9 int", "3");
             Gives("-3.9 int", "-3");
-            Gives("1e30 int", "9223372036854775807");
+            Gives("1e30 int", "#inf");
             Gives("3 float / 2.0", "1.5");
             Gives("1 < 2 ? 10 else 20", "10");
             Gives("1 > 2 ? 10 else 2 > 1 ? 20 else 30", "20");
@@ -380,7 +381,7 @@ namespace Append.Test
             Fails("[1] map @a; @b => a", "line 1, column 9: 'map' needs a function of type (int => ...).");
             Fails("[1] map 'print'", "line 1, column 5: There is no value to put in the list, use 'loop' instead of 'map'.");
             Fails("[\"a\"] sort '+'", "line 1, column 12: There is no function '+' of type (string; string => bool).");
-            Fails("[1, 0] map @x => 10 / x", "Division by zero.");
+            Gives("[1, 0] map @x => 10 / x", "[10, #inf]");
         }
 
         private void TestLists()
@@ -479,8 +480,8 @@ namespace Append.Test
             Prints("var i = 7\n[1] loop @i { i print }\ni print", "1\n7\n");
             Gives("func l: [int] 'find' x: int -> int? {\n 0..<l count loop @i { l[i] = x ? return i }\n #none\n}\n\"{[5, 6] find 6} {[5, 6] find 7}\"", "\"#ok 1 #none\"");
             Gives("func n: int 'f' -> int {\n var s = 0\n 1..=n loop @i { s += i + (i - 1) f }\n s\n}\n4 f", "26");
-            Gives("9223372036854775806..=9223372036854775807 \\ count", "2");
-            Prints("9223372036854775806..=9223372036854775807 loop @i { i print }", "9223372036854775806\n9223372036854775807\n");
+            Gives("9223372036854775805..=9223372036854775806 \\ count", "2");
+            Prints("9223372036854775805..=9223372036854775806 loop @i { i print }", "9223372036854775805\n9223372036854775806\n");
             // ranges are values
             Gives("var r = 1..=4\nr", "1..=4");
             Gives("0..<4 \\ count", "4");
@@ -1082,6 +1083,57 @@ namespace Append.Test
             Warns("any T func x: T 'f' {\n 5\n x\n}\n(1 f, \"a\" f)", "(1, \"a\")", "line 2, column 2: This has no effect, as its value is not used.");
         }
 
+        private void TestSpecialNumbers()
+        {
+            Gives("[5 / 0, -5 / 0, 0 / 0, 5 % 0]", "[#inf, -#inf, #undef, #undef]");
+            Gives("[9223372036854775806 + 1, -9223372036854775806 - 1, 9223372036854775806 + 9223372036854775806, 4611686018427387904 * 2, -4611686018427387904 * 2]", "[#inf, -#inf, #inf, #inf, -#inf]");
+            Gives("[9223372036854775805 + 1, 0 - 9223372036854775806, 4611686018427387903 * 2, 3037000500 * 3037000500, -4611686018427387904 * -2]", "[9223372036854775806, -9223372036854775806, 9223372036854775806, #inf, #inf]");
+            Gives("[5.0 / 0.0, -5.0 / 0.0, 0.0 / 0.0]", "[#inf, -#inf, #undef]");
+            Gives("var x: int = #inf\n[x - x, x + 1, x * -2, x / 5, 5 / x, 5 % x, x % 5, -x, x * 0, x / 0, x / x]", "[#undef, #inf, -#inf, #inf, 0, 5, #undef, -#inf, #undef, #inf, #undef]");
+            Gives("var x: float = #inf\n[x - x, x + 1.0, x * -2.0, x / 5.0, 5.0 / x, 5.0 % x, x % 5.0, -x, x * 0.0, x / 0.0, x / x]", "[#undef, #inf, -#inf, #inf, 0.0, 5.0, #undef, -#inf, #undef, #inf, #undef]");
+            Gives("var x: int = #undef\n[x + 1, x - x, x * 0, 1 / x, x % 2, -x]", "[#undef, #undef, #undef, #undef, #undef, #undef]");
+            Gives("var x: int = #undef\n[x = x, x != x, x < 5, x > 5, x <= x, x >= x, x = 5, x < #inf, x > -#inf]", "[yes, no, no, no, yes, yes, no, no, no]");
+            Gives("var x: float = #undef\n[x = x, x != x, x < 5.0, x > 5.0, x <= x, x >= x, [x] = [x]]", "[yes, no, no, no, yes, yes, yes]");
+            Gives("[5 + #inf, #inf + 5, 5 - -#inf]", "[#inf, #inf, #inf]");
+            Gives("[1.5 < #inf, #inf < 1.5, -#inf < 1.5]", "[yes, no, yes]");
+            Gives("(-#inf float, #undef float, #inf int)", "(-#inf, #undef, #inf)");
+            Gives("var maximum: float = -#inf\nmaximum < -1e300", "yes");
+            Gives("([#inf, 5], [#inf, 5.5, -#inf])", "([#inf, 5], [#inf, 5.5, -#inf])");
+            Gives("func n: int 'f' => n = 0 ? #inf else n\n[0 f, 3 f]", "[#inf, 3]");
+            Gives("func n: int 'g' -> string\n | #undef -> \"undef\"\n | -#inf -> \"small\"\n | < 0 -> \"negative\"\n | #inf -> \"big\"\n | _ -> \"number\"\n[#undef, -#inf, -4, #inf, 4] map 'g'", "[\"undef\", \"small\", \"negative\", \"big\", \"number\"]");
+            Gives("type value = int | string\nfunc n: value 'h' -> string\n | #inf -> \"inf\"\n | _ -> \"x\"\n(#inf h, \"a\" h, 5 h)", "(\"inf\", \"x\", \"x\")");
+            Gives("type number = int | float\nfunc n: number 'h' -> string\n | @i: int -> i = #inf ? \"big int\" else \"int\"\n | @f: float -> f = #inf ? \"big float\" else \"float\"\n[(#inf int) h, (#inf float) h, 5 h]", "[\"big int\", \"big float\", \"int\"]");
+            Gives("type number = int | float\nfunc n: number 'h' => 1\n5 = #inf", "no");
+            Gives("[3, 9, 2] reduce (-#inf); @a; @b => a > b ? a else b", "9");
+            Gives("([3, #undef, 1, #inf, -#inf, 2] sort '<', [3.0, #undef, 1.0] sort '>')", "([-#inf, 1, 2, 3, #inf, #undef], [3.0, 1.0, #undef])");
+            Gives("[5 finite, (5 / 0) finite, (0 / 0) finite]", "[#ok 5, #none, #none]");
+            Gives("((1.0 / 0.0) finite, [1, #inf] map 'finite')", "(#none, [#ok 1, #none])");
+            Gives("let v: int? = #ok (-#inf)\nv | #ok -#inf -> \"min\" | _ -> \"other\"", "\"min\"");
+            Gives("[1, 2] at #inf", "#none");
+            Gives("1..=#inf", "1..=#inf");
+            Gives("[1..=#inf \\ count, 1..<#inf \\ count, 5..=-#inf \\ count]", "[#inf, #inf, 0]");
+            Gives("var s = 0\n1..=#inf loop @i { i > 3 ? break\n s += i }\ns", "6");
+            Gives("any T like int func l: [T] 'max' -> T {\n var m: T = -#inf\n l loop @x { x > m ? m := x }\n m\n}\n([1, 5] max, [1.5] max)", "(5, 1.5)");
+            Gives("func l: [int] 'average' => (l reduce 0; '+') / l count\n([1, 2, 3] average, [] average)", "(2, #undef)");
+            Gives("(1e30 int, -1e30 int, (0.0 / 0.0) int, (5 / 0) float, (-5 / 0) float, (0 / 0) float)", "(#inf, -#inf, #undef, #inf, -#inf, #undef)");
+            Gives("\"{1 / 0} {-1.0 / 0.0}\"", "\"#inf -#inf\"");
+            Gives("{. x = 5 } = {. x = #inf }", "no");
+            IsFormatted("var x: int = #undef\nx = (-#inf) ? -#inf else 5 - #inf\nx f (-#inf)");
+            IsFormatted("func n: int 'g' -> string\n  | #undef -> \"undef\"\n  | -#inf -> \"small\"\n  | < 0 -> \"negative\"\n  | #inf -> \"big\"\n  | _ -> \"number\"");
+            Fails("var m = #inf", "line 1, column 9: #inf can be an int or a float: write for example '#inf float', or store it in a variable with a type.");
+            Fails("#inf print", "line 1, column 1: #inf can be an int or a float: write for example '#inf float', or store it in a variable with a type.");
+            Fails("let s: string = #inf", "line 1, column 17: #inf is a number but a value of type string is needed.");
+            Fails("type number = int | float\nfunc n: number 'h' -> int\n | #inf -> 1\n | _ -> 2", "line 3, column 4: #inf can be an int or a float: write for example '#inf float', or store it in a variable with a type.");
+            Fails("type t = #inf | #a", "line 1, column 10: '#inf' is a number, so it cannot be the name of a tag.");
+            Fails("type t = #undef int", "line 1, column 10: '#undef' is a number, so it cannot be the name of a tag.");
+            Fails("[1, 2][5 / 0]", "line 1, column 7: There is no element #inf: the list goes from 0 to 1.");
+            Fails("#undef..=5", "A range cannot start with #undef.");
+            Fails("1..=#undef", "A range cannot end with #undef.");
+            Fails("9223372036854775807", "line 1, column 1: Number out of range: 9223372036854775807");
+            Fails("-9223372036854775807", "line 1, column 1: Number out of range: -9223372036854775807");
+            Fails("func n: int 'g' -> string\n | #undef -> \"undef\"\n | -#inf -> \"small\"\n | < 0 -> \"negative\"\n | #inf -> \"big\"\n", null);
+        }
+
         private void TestMatch()
         {
             const string opt = "type opt = #some int | #none\n";
@@ -1351,7 +1403,6 @@ namespace Append.Test
             Fails("1 ? 2", "line 1, column 1: The condition is of type bool but the value is of type int.");
             Fails("break", "line 1, column 1: 'break' is outside of a loop.");
             Fails("return 1", "line 1, column 1: 'return' is outside of a function.");
-            Fails("1 / 0", "Division by zero.");
             Fails("func n: int 'f' -> int => n f + 1\n1 f", "Too many nested calls.");
         }
 

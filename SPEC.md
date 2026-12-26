@@ -10,13 +10,39 @@ A program is a sequence of instructions, one per line. Comments are `// ...` and
 
 | Type | Literals | |
 |---|---|---|
-| `int` | `42`, `-3` | 64 bits, wraps around on overflow |
+| `int` | `42`, `-3` | 64 bits |
 | `float` | `1.5`, `4.0`, `1e3` | 64 bits |
 | `bool` | `yes`, `no` | |
 | `string` | `"hello"` | see [Strings](#strings) |
 | `void` | `()` | absence of value |
 
 There is no implicit conversion. `2 float`, `2.9 int` (which truncates) and `2 string` convert explicitly.
+
+### Special numbers
+
+Both `int` and `float` contain `#inf`, `-#inf` and `#undef`, so a calculation never stops the program nor gives a wrong number:
+
+| | |
+|---|---|
+| `#inf`, `-#inf` | the result is too large, or a division by zero: `5 / 0`, `-5 / 0` |
+| `#undef` | there is no result: `0 / 0`, `#inf - #inf`, `5 % 0` |
+
+```
+n = 0 ? "no value" else "{total / n}"    // before the calculation
+
+total / n                                // or after
+| #undef -> "no value"
+| #inf, -#inf -> "too large"
+| @average -> "{average}"
+
+total / n \ finite                       // #ok 5, or #none if it is not a usual number
+```
+
+- They are kept by the following calculations: `#inf + 1` is `#inf`, and `#undef + 1` is `#undef`. However, `5 / #inf` is `0`.
+- `#undef = #undef` is true, but it is neither less nor greater than another number. `sort` puts it at the end.
+- Their type comes from what is around: `5 + #inf`, `1.5 < #inf`, `var maximum: float = -#inf`. Otherwise, write `#inf float`.
+- A usual number is needed for an index of a list and the start of a range. The end can be infinite: `1..=#inf`.
+- `#inf` and `#undef` cannot be used as tags.
 
 ## Strings
 
@@ -537,7 +563,7 @@ Each branch is an instruction or a block `{ ... }`. The `else` can be on the nex
 
 ## Errors
 
-Syntax, name and type errors are reported with line and column before running anything. While running, a division by zero, an index outside of a list or too many nested calls stop the program. For errors that the program handles, see [Missing values and errors](#missing-values-and-errors).
+Syntax, name and type errors are reported with line and column before running anything. While running, an index outside of a list or too many nested calls stop the program. For errors that the program handles, see [Missing values and errors](#missing-values-and-errors).
 
 ## Warnings
 

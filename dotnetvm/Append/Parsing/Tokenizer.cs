@@ -38,7 +38,9 @@
                     var startPos = pos;
                     pos++;
                     IdentifierToken(input, ref pos);
-                    tokens.Add(new Token(c == '#' ? TokenKind.Tag : TokenKind.Capture, startPos, pos - startPos, input));
+                    var kind = input[startPos..pos] is Types.Number.InfinityName or Types.Number.UndefinedName ? TokenKind.SpecialNumber
+                        : c == '#' ? TokenKind.Tag : TokenKind.Capture;
+                    tokens.Add(new Token(kind, startPos, pos - startPos, input));
                 }
                 else if (Operations.IsOperatorChar(c) && c != '_')
                 {

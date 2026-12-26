@@ -12,6 +12,8 @@
         {
             get
             {
+                if (End == Number.Infinity)
+                    return Number.Infinity;
                 var count = (Int128)End - Start + (IsEndIncluded ? 1 : 0);
                 return count <= 0 ? 0 : count > long.MaxValue ? long.MaxValue : (long)count;
             }
@@ -30,7 +32,7 @@
             return Value.FromObject(new ListValue(items), listType);
         }
 
-        public override string ToString() => $"{Start}{(IsEndIncluded ? Included : Excluded)}{End}";
+        public override string ToString() => $"{Start}{(IsEndIncluded ? Included : Excluded)}{IntTypeDef.Format(End)}";
     }
 
     public class RangeTypeDef() : TypeDef("range", [])
