@@ -1137,6 +1137,22 @@ namespace Append.Test
 
         private void TestDictionaries()
         {
+            Gives("var c: [string -> int] = []\n[\"a\", \"b\", \"a\"] loop @w { c[w] fill 0 += 1 }\nc", "[\"a\" -> 2, \"b\" -> 1]");
+            Gives("var g: [int -> [int]]\n1..=5 loop @n { g[n % 2] fill [] ++= [n] }\ng", "[1 -> [1, 3, 5], 0 -> [2, 4]]");
+            Gives("var c = [1 -> 5]\nc[1] \\ fill 0 *= 2\nc[2] fill (-3) -= 2\nc", "[1 -> 10, 2 -> -5]");
+            Gives("var c: [string -> bool]\nc[\"a\"] fill yes &= no\nc[\"b\"] fill yes &= yes\nc", "[\"a\" -> no, \"b\" -> yes]");
+            Gives("var n = 0\nvar c: [int -> int]\nfunc () 'following' -> int {\n n += 1\n n\n}\nc[() following] fill 10 += 1\n(n, c)", "(1, [1 -> 11])");
+            Gives("var l = [[\"a\" -> 1], [\"b\" -> 2]]\nl[1][\"b\"] fill 0 += 1\nl[0][\"b\"] fill 0 += 1\nl", "[[\"a\" -> 1, \"b\" -> 1], [\"b\" -> 3]]");
+            Gives("var p = {. names = [\"a\" -> 1.5] }\np.names[\"b\"] fill 0.0 += 2.0\np", "{. names = [\"a\" -> 1.5, \"b\" -> 2.0] }");
+            Gives("var a = [\"x\" -> 1]\nvar b = a\nb[\"x\"] fill 0 += 1\n(a, b)", "([\"x\" -> 1], [\"x\" -> 2])");
+            Gives("any K func l: [K] 'counts' -> [K -> int] {\n var r: [K -> int]\n l loop @x { r[x] fill 0 += 1 }\n r\n}\n([1, 2, 1] counts, [\"a\"] counts)", "([1 -> 2, 2 -> 1], [\"a\" -> 1])");
+            Fails("var c = [\"a\" -> 1]\nc[\"a\"] fill 0 := 2", "line 2, column 15: ':=' replaces the value, so 'fill' is not needed.");
+            Fails("var c = [1]\nc[0] fill 0 += 2", "line 2, column 13: 'fill' is only useful here for a key that can be missing in a dictionary.");
+            Fails("var c = [\"a\" -> 1]\nc[\"a\"] fill \"x\" += 2", null);
+            Fails("var c = [\"a\" -> 1]\nc[\"a\"] fill 0 += \"x\"", null);
+            Fails("let c = [\"a\" -> 1]\nc[\"a\"] fill 0 += 1", null);
+            Fails("var c = 5\nc fill 0 += 1", null);
+            IsFormatted("c[\"a\"] fill (-3) += 1\nc[1] fill [] ++= [x]");
             Gives("let a = [\"Ada\" -> 36, \"Tim\" -> 12]\n(a[\"Ada\"], a[\"Zoe\"], a count, a keys, a values, a has \"Tim\", a has \"x\")", "(#ok 36, #none, 2, [\"Ada\", \"Tim\"], [36, 12], yes, no)");
             Gives("var a: [string -> int] = []\na[\"x\"] := 1\na[\"y\"] := 2\na[\"x\"] := 3\na", "[\"x\" -> 3, \"y\" -> 2]");
             Gives("var a: [string -> int]\nlet b = a\na ++= [\"a\" -> 1, \"b\" -> 2]\na ++= [\"a\" -> 5]\n(a, a without \"a\", a without \"c\", b)", "([\"a\" -> 5, \"b\" -> 2], [\"b\" -> 2], [\"a\" -> 5, \"b\" -> 2], [])");
@@ -1176,8 +1192,8 @@ namespace Append.Test
             Gives("var d: [int -> int] = []\n0..<50000 loop @i { d ++= [i -> i]\n d[i % 10] := i }\n(d count, d[3])", "(50000, #ok 49993)");
             Gives("\"{[\"a\" -> 1]}\"", "\"[\"\"a\"\" -> 1]\"");
             IsFormatted("let a: [string -> int] = [\"Ada\" -> 30 + 6, \"Tim\" -> 12]\nvar b: [(int | string) -> [int -> int]] = []\na[\"Ada\"] fill 0 + 1\na loop (@name, @age) {\n  name print\n}");
-            Fails("var c = [\"a\" -> 1]\nc[\"a\"] += 1", "line 2, column 8: There may be no value for this key. Tell what to use in this case, for example: c[\"a\"] := c[\"a\"] fill 0 + 1");
-            Fails("var c = [\"a\" -> \"x\"]\nc[\"a\"] ++= \"y\"", "line 2, column 8: There may be no value for this key. Tell what to use in this case, for example: c[\"a\"] := c[\"a\"] fill \"\" ++ \"y\"");
+            Fails("var c = [\"a\" -> 1]\nc[\"a\"] += 1", "line 2, column 8: There may be no value for this key. Tell what to use in this case, for example: c[\"a\"] fill 0 += 1");
+            Fails("var c = [\"a\" -> \"x\"]\nc[\"a\"] ++= \"y\"", "line 2, column 8: There may be no value for this key. Tell what to use in this case, for example: c[\"a\"] fill \"\" ++= \"y\"");
             Fails("var c = [\"a\" -> [1, 2]]\nc[\"a\"][0] := 1", null);
             Fails("[\"a\" -> 1, \"a\" -> 2]", "line 1, column 12: The key \"a\" is several times in the dictionary.");
             Fails("var d: [(int => int) -> int]", "line 1, column 1: A function cannot be the key of a dictionary, as functions cannot be compared.");

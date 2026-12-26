@@ -1,4 +1,5 @@
-﻿using Append.Types;
+﻿using Append.Parsing;
+using Append.Types;
 
 namespace Append.AST
 {
@@ -38,6 +39,16 @@ namespace Append.AST
         /// ":=" or an operation followed by "="
         /// </summary>
         public string Assignment { get; } = Assignment;
+        /// <summary>
+        /// Value to use for the operation if the key is missing in a dictionary: "a[key] fill 0 += 1"
+        /// </summary>
+        public ASTNode? Fallback { get; init; }
+
+        /// <summary>
+        /// Type of what is read in the dictionary when there is a fallback
+        /// </summary>
+        internal OutcomeTypeDef? Outcome { get; set; }
+
         public Variable? Variable { get; set; }
         internal int ParentHops { get; set; }
 
@@ -115,14 +126,17 @@ namespace Append.AST
         }
 
         /// <summary>
-        /// Current value of what is about to be changed
+        /// Current value of what is about to be changed. It is optional in a dictionary.
         /// </summary>
-        internal Value ReadElement(VMThread context)
+        internal Value ReadElement(VMThread context, TypeId type)
         {
             var value = context.ReadVariable(Variable!, ParentHops);
             foreach (var access in Path)
                 if (access.FieldName != null)
                     value = RecordValue.Of(value).Items[access.FieldIndex];
+                else if (value.Object is DictionaryValue dictionary)
+                    return Value.FromObject(dictionary.TryGet(context.ReadVariable(access.IndexVariable!, 0), out var found)
+                        ? new TagValue(Outcome!.Ok, found.Share()) : new TagValue(Outcome!.Missing, Value.Void), type);
                 else
                 {
                     var list = ListValue.Of(value);
@@ -132,7 +146,8 @@ namespace Append.AST
         }
 
         internal override string ToString(int surroundingPriority)
-            => VarName + string.Concat<ElementAccess>(Path) + $" {Assignment} {NewValue.ToString(surroundingPriority)}";
+            => VarName + string.Concat<ElementAccess>(Path) 
+                + (Fallback == null ? "" : $" fill {Operations.ArgumentToString(Fallback)}") + $" {Assignment} {NewValue.ToString(surroundingPriority)}";
     }
 
     /// <summary>
@@ -151,7 +166,7 @@ namespace Append.AST
 
         internal override (ASTSignal, ASTNode?) Step(VMThread context, ref int step)
         {
-            context.Value = _change.ReadElement(context).Share();
+            context.Value = _change.ReadElement(context, Type).Share();
             return (ASTSignal.Done, null);
         }
 

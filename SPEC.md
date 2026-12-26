@@ -540,10 +540,11 @@ ages := ages without "Bob"
 ages loop (@name, @age) { "{name}: {age}" print }
 ```
 
-Contrary to the index of a list, a key is often missing, so the value is optional. For example, to count words:
+Contrary to the index of a list, a key is often missing, so the value is optional. To change it according to its current value, `fill` tells what to start with when it is missing:
 
 ```
-words loop @w { counts[w] := counts[w] fill 0 + 1 }
+words loop @w { counts[w] fill 0 += 1 }     // counts the words
+groups[key] fill [] ++= [x]
 ```
 
 - Like a list, it behaves like a number: after `var b = a`, changing `b` does not change `a`.

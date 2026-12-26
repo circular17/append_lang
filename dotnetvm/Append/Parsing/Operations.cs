@@ -142,6 +142,8 @@
             return Brackets($"#{tagName} {text}".TrimEnd(), _functionCallPriority, surroundingPriority);
         }
 
+        internal static string ArgumentToString(AST.ASTNode argument) => ArgumentToString(argument, _functionCallPriority);
+
         private static string ArgumentToString(AST.ASTNode argument, int priority)
         {
             if (argument is AST.ASTTag { SubNodeCount: 0 })

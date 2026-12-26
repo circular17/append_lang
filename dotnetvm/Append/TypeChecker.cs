@@ -545,6 +545,7 @@ namespace Append
             var type = write.Variable.TypeId;
             ChangeVariable(write.Variable, context, write.Position);
             var indexCount = 0;
+            var isKey = false;
             foreach (var access in write.Path)
                 if (access.FieldName != null)
                     (type, access.FieldIndex) = FindField(type, access.FieldName, write.Position);
@@ -553,13 +554,14 @@ namespace Append
                     CheckValue(write, indexCount++, scope, context, dictionary.KeyType, "key");
                     access.IndexVariable = context.Container.AddLocalVariable("", "", dictionary.KeyType);
                     type = dictionary.ValueType;
+                    isKey = true;
                     var element = write.VarName + string.Concat<ElementAccess>(write.Path.TakeWhile(p => p != access).Append(access));
                     if (access != write.Path[^1])
                         throw new CompileException($"There may be no value for this key, so what it contains cannot be directly changed. "
                             + $"Take the value of {element} first, and then store the new one.", write.Position);
-                    if (write.Assignment != ":=")
+                    if (write.Assignment != ":=" && write.Fallback == null)
                         throw new CompileException($"There may be no value for this key. Tell what to use in this case, for example: "
-                            + $"{element} := {element} fill {ExampleOf(type)} {write.Assignment[..^1]} {write.GetSubNode(indexCount)}", write.Position);
+                            + $"{element} fill {ExampleOf(type)} {write.Assignment} {write.GetSubNode(indexCount)}", write.Position);
                 }
                 else
                 {
@@ -575,7 +577,15 @@ namespace Append
                 CheckValue(write, indexCount, scope, context, type, target);
                 return;
             }
-            var current = new ASTCurrentElement(write, type);
+            ASTNode current = new ASTCurrentElement(write, type);
+            if (write.Fallback != null)
+            {
+                if (!isKey)
+                    throw new CompileException("'fill' is only useful here for a key that can be missing in a dictionary.", write.Position);
+                var optional = FindOutcomeType(type, canFail: false);
+                write.Outcome = FindOutcome(optional);
+                current = new ASTCall("fill", [new ASTCurrentElement(write, optional), write.Fallback]) { Position = write.Position };
+            }
             var newValue = write.GetSubNode(indexCount);
             var operation = write.Assignment[..^1];
             ASTNode combined = operation == Operations.BitAnd ? new ASTLogical(current, newValue, IsAnd: true) 
