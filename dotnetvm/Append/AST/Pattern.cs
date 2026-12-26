@@ -124,6 +124,33 @@ namespace Append.AST
     }
 
     /// <summary>
+    /// List, with the elements at the start and at the end: "[pattern, pattern]", "[pattern, ...@rest]", "[..., pattern]"
+    /// </summary>
+    public class ListPattern(Pattern[] items, int restIndex, string? restName) : Pattern
+    {
+        internal override Pattern[] Items { get; } = items;
+
+        /// <summary>
+        /// Position of the other elements, or -1 if there cannot be other ones
+        /// </summary>
+        public int RestIndex { get; } = restIndex;
+
+        /// <summary>
+        /// Name of the list of the other elements, or null if they are not used
+        /// </summary>
+        public string? RestName { get; } = restName;
+        public bool HasRest => RestIndex >= 0;
+
+        public override string ToString()
+        {
+            var texts = Items.Select(i => i.ToString()!).ToList();
+            if (HasRest)
+                texts.Insert(RestIndex, "..." + (RestName == null ? "" : "@" + RestName));
+            return $"[{string.Join(", ", texts)}]";
+        }
+    }
+
+    /// <summary>
     /// Record, only with the fields that matter: "{. name = pattern, name > value }"
     /// </summary>
     public class RecordPattern((string Name, Pattern Pattern)[] fields) : Pattern

@@ -413,11 +413,15 @@ func s: shape 'area' -> float
 | `@name: int`, `_: int` | any value of this type, which can also be a part of a choice |
 | `{. name = @n, age > 18 }` | a record with these values, the other fields being ignored |
 | `(@x, 0)` | a tuple, if its values are accepted by the patterns |
+| `[]`, `[@a, @b]` | a list with this number of elements |
+| `[@first, ...@rest]` | a list with at least one element, `rest` being the list of the other ones |
+| `[..., 0]`, `[@a, ..., @b]` | elements at the end, the other ones being ignored |
 | `#circle @r`, `#empty` | the tag, if its content is accepted by the pattern |
 | `#node (#node (_, @x, _), _, _)` | patterns can be nested |
 | `0, 1` | one of the patterns, without captures |
 
 - **All values must be handled**, otherwise it is an error that gives an example of a missing value. For numbers and strings, this requires a case with `_` or `@name`.
+- For a list, all the lengths must be handled, for example with `[]` and `[@first, ...@rest]`.
 - A case that can never be reached is an error, so `| _` comes last.
 - Each case is an instruction or a block `{ ... }`. Another match inside a case needs brackets or a block, otherwise the next `|` would be ambiguous.
 

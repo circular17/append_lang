@@ -375,6 +375,8 @@ namespace Append.Parsing
                 ExpectToken(TokenKind.CloseBracket);
                 pattern = new TuplePattern([.. items]);
             }
+            else if (IsListPattern())
+                pattern = ParseListPattern();
             else if (IsToken(TokenKind.OpenRecord))
                 pattern = new RecordPattern([.. ParseFields(() =>
                 {
@@ -408,6 +410,57 @@ namespace Append.Parsing
             }
             pattern!.Position = position;
             return true;
+        }
+
+        /// <summary>
+        /// Whether there is a list in square brackets, rather than a dictionary or an expression starting with a list
+        /// </summary>
+        private bool IsListPattern()
+        {
+            if (!IsToken(TokenKind.OpenSquareBracket))
+                return false;
+            var depth = 0;
+            for (var index = _index; index < Tokens.Count; index++)
+            {
+                if (IsOpening(Tokens[index].Kind))
+                    depth++;
+                else if (IsClosing(Tokens[index].Kind) && --depth == 0)
+                    return !IsToken(TokenKind.OpenSquareBracket, index + 1) && !IsToken(TokenKind.Identifier, index + 1)
+                        && (!IsToken(TokenKind.Operator, index + 1) || Tokens[index + 1].ToString() == "=");
+                else if (depth == 1 && Tokens[index].Kind == TokenKind.SingleArrow)
+                    return false;
+            }
+            return false;
+        }
+
+        private ListPattern ParseListPattern()
+        {
+            ExpectToken(TokenKind.OpenSquareBracket);
+            List<Pattern> items = [];
+            var restIndex = -1;
+            string? restName = null;
+            SkipEOL();
+            if (!IsToken(TokenKind.CloseSquareBracket))
+                do
+                {
+                    SkipEOL();
+                    var position = CurrentPosition;
+                    if (TryToken(TokenKind.ThreeDots))
+                    {
+                        if (restIndex >= 0)
+                            throw new ParsingException("There can be only one '...' in a list.", position);
+                        restIndex = items.Count;
+                        if (TryToken(TokenKind.Capture, out string capture))
+                            restName = capture[1..];
+                        else if (!IsToken(TokenKind.Comma) && !IsToken(TokenKind.CloseSquareBracket) && !IsToken(TokenKind.EndOfLine))
+                            throw new ParsingException("Expecting '...' alone or followed by a name, for example '...@rest'.", position);
+                    }
+                    else
+                        items.Add(TryPattern(out var item) ? item : throw new ParsingException("Pattern expected."));
+                    SkipEOL();
+                } while (TryToken(TokenKind.Comma));
+            ExpectToken(TokenKind.CloseSquareBracket);
+            return new ListPattern([.. items], restIndex, restName);
         }
 
         /// <summary>
@@ -501,7 +554,7 @@ namespace Append.Parsing
                 return false;
             }
 
-            if (SkipPattern(_index) != null)
+            if (SkipPattern(_index) != null || IsToken(TokenKind.OpenSquareBracket))
             {
                 if (!isConstant)
                     throw new ParsingException("Use 'let' to name the values that a value contains.");
