@@ -3,7 +3,7 @@ var tasks = ["wash the car", "buy bread", "call Tim"]
 tasks \= sort '<'
 tasks print
 
-tasks \= drop_at 0
+tasks \= dropAt 0
 tasks \= without "call Tim"
 tasks print
 tasks has "call Tim" \ print
@@ -16,5 +16,5 @@ numbers print
 // It also applies to what is inside of a value
 var game = {. name = "Ada", cards = [7, 3, 9] }
 game.cards \= sort '<'
-game.cards \= drop_at 0
+game.cards \= dropAt 0
 game print

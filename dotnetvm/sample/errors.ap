@@ -3,15 +3,15 @@ func a: int 'divide' b: int -> int?
   => b = 0 ? #none else a / b
 
 // int! is an int, or an error with a message: #ok value or #err message
-func age: int 'ticket_price' -> int! {
+func age: int 'ticketPrice' -> int! {
   age < 0 ? return #err "negative age: {age}"
   age < 12 ? 5 else 10
 }
 
 // "require" takes the value, or leaves the function with the error
-func a: int 'family_price' b: int -> int! {
-  var x = a ticket_price \ require
-  var y = b ticket_price \ require
+func a: int 'familyPrice' b: int -> int! {
+  var x = a ticketPrice \ require
+  var y = b ticketPrice \ require
   x + y
 }
 
@@ -22,9 +22,9 @@ func result: int! 'show' -> void
   | #ok @price -> "price: {price}" print
   | #err @message -> "error: {message}" print
 
-40 family_price 8 \ show
-40 family_price (-3) \ show
+40 familyPrice 8 \ show
+40 familyPrice (-3) \ show
 12 average 4 \ show
 12 average 0 \ show
 
-"or else: {10 divide 0 \ fill 0} and {(-1) ticket_price \ recover 10}" print
+"or else: {10 divide 0 \ fill 0} and {(-1) ticketPrice \ recover 10}" print

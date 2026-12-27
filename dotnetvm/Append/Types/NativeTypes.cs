@@ -79,7 +79,7 @@ namespace Append.Types
             AddBinary(typeManager, scope, new("at", type, TypeId.Int, (l, i) => GetItem(l, i.Data.Int), optional));
             AddBinary(typeManager, scope, new("has", type, element, ListValue.Has, TypeId.Bool));
             AddBinary(typeManager, scope, new("without", type, element, ListValue.Without, type));
-            AddBinary(typeManager, scope, new("drop_at", type, TypeId.Int, ListValue.DropAt, type));
+            AddBinary(typeManager, scope, new("dropAt", type, TypeId.Int, ListValue.DropAt, type));
             AddBinary(typeManager, scope, new("++", type, type, ListValue.Concat, type));
             if (element == TypeId.Int)
                 AddUnary(typeManager, scope, new("list", TypeId.Range, r => RangeValue.ToList(r, type), type));

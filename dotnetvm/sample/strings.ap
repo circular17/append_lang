@@ -9,11 +9,5 @@ i <= 5 loop {
 }
 
 // "++" joins strings
-func text: string 'times' count: int {
-  var result = ""
-  1..=count loop { result ++= text }
-  result
-}
-
-func value: int 'bar' => "[" ++ "#" times value ++ "]"
+func value: int 'bar' => "[" ++ "#" repeat value ++ "]"
 "{3 bar} {5 bar}" print

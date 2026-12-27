@@ -35,18 +35,9 @@ func (@day: int, @label: string, @kind: string, @amount: float) 'check' -> expen
 
 // Text
 
-func text: string 'times' count: int {
-  var result = ""
-  1..=count loop { result ++= text }
-  result
-}
-
-func text: string 'left' width: int => text ++ " " times (width - text count)
-func text: string 'right' width: int => " " times (width - text count) ++ text
-
 func cents: int 'euros' {
   let rest = cents % 100 \ string
-  "{cents / 100}.{"0" times (2 - rest count)}{rest} €"
+  "{cents / 100}.{"0" repeat (2 - rest count)}{rest} €"
 }
 
 // Calculations
@@ -55,7 +46,7 @@ func expenses: [expense] 'total' => expenses map @e => e.cents \ reduce 0; '+'
 
 func expenses: [expense] 'largest' => expenses sort @a; @b => a.cents > b.cents \ first
 
-func budget: int? 'left_after' spent: int
+func budget: int? 'leftAfter' spent: int
   | #none -> "no budget"
   | #ok @limit -> spent > limit ? "{spent - limit \ euros} too much" else "{limit - spent \ euros} left"
 
@@ -76,7 +67,7 @@ expenses loop {. day = @day, label = @label, cents = @cents } {
 "By category" print
 categories loop (@name, @category) {
   let spent = expenses where @e => e.category = category \ total
-  "  {name left 12}{spent euros \ right 10}   {budgets[category] left_after spent}" print
+  "  {name left 12}{spent euros \ right 10}   {budgets[category] leftAfter spent}" print
 }
 
 "" print

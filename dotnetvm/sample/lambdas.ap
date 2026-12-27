@@ -13,17 +13,17 @@ func x: int 'square' => x * x
 [3, 1, 2] sort '>' \ print
 
 // A function can receive another one
-func l: [int] 'count_if' test: (int => bool) -> int {
+func l: [int] 'countIf' test: (int => bool) -> int {
   var n = 0
   l loop @x { x test ? n += 1 }
   n
 }
-[1, 5, 8] count_if @x => x > 4 \ print
+[1, 5, 8] countIf @x => x > 4 \ print
 
 // ... or return one. It keeps the variables as they were when it was created.
 func n: int 'adder' -> (int => int) => @x => x + n
-let add_ten = 10 adder
-5 add_ten \ print
+let addTen = 10 adder
+5 addTen \ print
 
 // Sort by a value contained in a tag
 func #person (_: string, @age: int) 'age' => age

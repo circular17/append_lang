@@ -33,14 +33,14 @@ any T like int func t: T-tree 'insert' x: T -> T-tree
     #node (left insert x, value, right)
     else #node (left, value, right insert x)
 
-any T func _: T-tree 'to_list' -> [T]
+any T func _: T-tree 'toList' -> [T]
   | #empty -> []
-  | #node (@left, @value, @right) -> left to_list ++ [value] ++ (right to_list)
+  | #node (@left, @value, @right) -> left toList ++ [value] ++ (right toList)
 
 var numbers: int-tree = #empty
 [5, 3, 8] loop @n { numbers := numbers insert n }
-numbers to_list \ print
+numbers toList \ print
 
 var names: string-tree = #empty
 ["Grace", "Ada", "Alan"] loop @n { names := names insert n }
-names to_list \ print
+names toList \ print
