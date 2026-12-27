@@ -1,0 +1,83 @@
+// An expense book: checks the entries, then writes a report
+
+type category = #food | #transport | #home | #leisure
+type expense = {. day: int, label: string, category: category, cents: int }
+
+let categories: [string -> category] = [
+  "food" -> #food
+  "transport" -> #transport
+  "home" -> #home
+  "leisure" -> #leisure
+]
+let budgets: [category -> int] = [#food -> 6000, #transport -> 6000, #leisure -> 4000]
+
+let entries = [
+  (1, "market", "food", 23.40)
+  (2, "train to Lyon", "transport", 45.0)
+  (3, "cinema", "leisure", 11.5)
+  (5, "restaurant", "food", 38.9)
+  (8, "bus", "transprot", 1.9)
+  (9, "light bulbs", "home", 12.35)
+  (12, "concert", "leisure", 34.0)
+  (15, "market", "food", -5.0)
+  (31, "bakery", "food", 6.2)
+  (40, "paint", "home", 27.0)
+]
+
+// Checking
+
+func (@day: int, @label: string, @kind: string, @amount: float) 'check' -> expense! {
+  day < 1 or day > 31 ? return #err "{label}: there is no day {day}"
+  amount <= 0.0 ? return #err "{label}: the amount must be positive"
+  let category = categories[kind] require "{label}: unknown category ""{kind}"""
+  {. day = day, label = label, category = category, cents = (amount * 100.0 + 0.5) int }
+}
+
+// Text
+
+func cents: int 'euros' {
+  let rest = cents % 100 \ string
+  "{cents / 100}.{"0" repeat (2 - rest count)}{rest} €"
+}
+
+// Calculations
+
+func expenses: [expense] 'total' => expenses map @e => e.cents \ reduce 0; '+'
+
+func expenses: [expense] 'largest' => expenses sort @a; @b => a.cents > b.cents \ first
+
+func budget: int? 'leftAfter' spent: int
+  | #none -> "no budget"
+  | #ok @limit -> spent > limit ? "{spent - limit \ euros} too much" else "{limit - spent \ euros} left"
+
+// Report
+
+var expenses: [expense]
+var errors: [string]
+entries map 'check' \ loop
+| #ok @expense -> expenses ++= [expense]
+| #err @message -> errors ++= [message]
+
+"Day  Expense" print
+expenses loop {. day = @day, label = @label, cents = @cents } {
+  "{day string \ right 3}  {label left 15}{cents euros \ right 10}" print
+}
+
+"" print
+"By category" print
+categories loop (@name, @category) {
+  let spent = expenses where @e => e.category = category \ total
+  "  {name left 12}{spent euros \ right 10}   {budgets[category] leftAfter spent}" print
+}
+
+"" print
+"Total: {expenses total \ euros}" print
+expenses largest
+| #ok @e -> "Largest: {e.label}, {e.cents euros}" print
+| #none -> "Nothing was spent" print
+
+errors count > 0 ? {
+  "" print
+  "Ignored" print
+  errors loop @e { "  {e}" print }
+}

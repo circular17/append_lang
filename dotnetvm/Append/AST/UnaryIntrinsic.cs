@@ -20,6 +20,8 @@ namespace Append.AST
                 new UnaryIntrinsic("string", TypeId.Int, ToText, TypeId.String),
                 new UnaryIntrinsic("string", TypeId.Float, ToText, TypeId.String),
 
+                new UnaryIntrinsic("count", TypeId.String, TextFunctions.Count, TypeId.Int),
+
                 new UnaryIntrinsic("print", TypeId.Bool, Print, TypeId.Void),
                 new UnaryIntrinsic("print", TypeId.Int, Print, TypeId.Void),
                 new UnaryIntrinsic("print", TypeId.Float, Print, TypeId.Void),

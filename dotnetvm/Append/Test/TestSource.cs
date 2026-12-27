@@ -44,6 +44,8 @@ namespace Append.Test
             TestDictionaries();
             TestListPatterns();
             TestPipeAssignment();
+            TestSeveralLines();
+            TestMissingPipe();
             TestMatch();
             TestTagErrors();
             TestLogic();
@@ -226,7 +228,7 @@ namespace Append.Test
             Prints("var show = @x: int => 7 print\nfunc x: int 'show' { x print }\n[1] loop 'show'\n[1] loop show", "1\n7\n");
             // called directly, so it can modify variables
             Gives("var s = 0\nfunc x: int 'add' { s += x }\n[1, 2, 3] loop 'add'\ns", "6");
-            Gives("var n = 0\nfunc x: int 'next_one' -> int {\n n += x\n n\n}\n[1, 2] loop 'next_one'\nn", "3");
+            Gives("var n = 0\nfunc x: int 'nextOne' -> int {\n n += x\n n\n}\n[1, 2] loop 'nextOne'\nn", "3");
             // the function is chosen before the loop
             Prints("var f = @x: int => x print\nfunc x: int 'change' { f := @y => 0 print }\n[1, 2] loop f\n1 change\n[1] loop f", "1\n2\n0\n");
             IsFormatted("[1] loop 'print'\n[1] loop (@x => x print)\n[1] loop @x {\n  x print\n}");
@@ -508,7 +510,8 @@ namespace Append.Test
             Fails("var a: [foo]", "line 1, column 1: Unknown type 'foo'.");
             Fails("var a: []", null);
             Fails("[1, 2", null);
-            Fails("[1, ]", null);
+            Fails("[1, , 2]", null);
+            Fails("[, ]", null);
             Fails("var a = [1]\na[]", "line 2, column 2: Expecting one index.");
             Fails("var a = [1]\na[0, 0]", "line 2, column 2: Expecting one index.");
             Fails("var a = [1]\na[\"a\"]", "line 2, column 3: The index is of type int but the value is of type string.");
@@ -1243,7 +1246,7 @@ namespace Append.Test
             Gives("[[1], []] | [[@a], []] -> a | _ -> 0", "1");
             Gives("[1, 2] | [1, -2] -> 1 | [1, < 5] -> 2 | _ -> 3", "2");
             Gives("[(1, \"a\"), (2, \"b\")] | [(@n, _), (_, @s)] -> \"{n}{s}\" | _ -> \"\"", "\"1b\"");
-            Gives("func w: [string] 'last_one' -> string?\n | [] -> #none\n | [@first, ...@rest] -> rest reduce first; @a; @b => b > a ? b else a\n([\"b\", \"c\", \"a\"] last_one, [] last_one)", "(#ok \"c\", #none)");
+            Gives("func w: [string] 'lastOne' -> string?\n | [] -> #none\n | [@first, ...@rest] -> rest reduce first; @a; @b => b > a ? b else a\n([\"b\", \"c\", \"a\"] lastOne, [] lastOne)", "(#ok \"c\", #none)");
             Gives("any T func l: [T] 'reverse' -> [T]\n | [] -> []\n | [@a, ...@r] -> (r reverse) ++ [a]\n([1, 2, 3] reverse, [\"a\", \"b\"] reverse)", "([3, 2, 1], [\"b\", \"a\"])");
             Gives("[1, 2] | [\n 1,\n ...@r\n ] -> r | _ -> []", "[2]");
             Gives("#ok [1, 2] | #ok [@a, ...] -> a | _ -> 0", "1");
@@ -1264,31 +1267,88 @@ namespace Append.Test
 
         private void TestPipeAssignment()
         {
-            Gives("var l = [3, 1, 2]\nl \\= sort '<'\nl \\= drop_at 0\nl \\= map @x => x * 10\nl \\= without 30\nl", "[20]");
-            Gives("var l = [3, 1, 2, 5]\nl \\= where @x => x > 1 \\ sort '<' \\ drop_at 0\nl", "[3, 5]");
-            Gives("var l = [1, 2, 3]\nl \\=\n  without 1 \\\n  drop_at 0\nl", "[3]");
+            Gives("var l = [3, 1, 2]\nl \\= sort '<'\nl \\= dropAt 0\nl \\= map @x => x * 10\nl \\= without 30\nl", "[20]");
+            Gives("var l = [3, 1, 2, 5]\nl \\= where @x => x > 1 \\ sort '<' \\ dropAt 0\nl", "[3, 5]");
+            Gives("var l = [1, 2, 3]\nl \\=\n  without 1 \\\n  dropAt 0\nl", "[3]");
             Gives("var l = [[3, 1], [2]]\nl[0] \\= sort '<'\nl[0] \\= without 1 \\ without 7\nl", "[[3], [2]]");
-            Gives("var g = [{. cards = [1, 2], name = \"a\" }]\ng[0].cards \\= drop_at 1\ng", "[{. cards = [1], name = \"a\" }]");
-            Gives("var d: [int -> [int]]\nd[1] fill [3, 1] \\= sort '<'\nd[1] require \\= drop_at 0\nd", "[1 -> [3]]");
+            Gives("var g = [{. cards = [1, 2], name = \"a\" }]\ng[0].cards \\= dropAt 1\ng", "[{. cards = [1], name = \"a\" }]");
+            Gives("var d: [int -> [int]]\nd[1] fill [3, 1] \\= sort '<'\nd[1] require \\= dropAt 0\nd", "[1 -> [3]]");
             Gives("var d = [\"a\" -> 1, \"b\" -> 2]\nd \\= without \"a\"\nd", "[\"b\" -> 2]");
             Gives("var x = 5\nfunc n: int 'double' => n * 2\nx \\= double \\ double\nx", "20");
-            Gives("var a = [1, 2]\nvar b = a\nb \\= drop_at 0\n(a, b)", "([1, 2], [2])");
+            Gives("var a = [1, 2]\nvar b = a\nb \\= dropAt 0\n(a, b)", "([1, 2], [2])");
             Gives("var l = [1, 2, 3]\n1..=2 loop @x { l \\= without x }\nl", "[3]");
-            Gives("var l = [1, 2, 3]\n(l count) > 2 ? l \\= drop_at 0 else l \\= without 1\nl", "[2, 3]");
+            Gives("var l = [1, 2, 3]\n(l count) > 2 ? l \\= dropAt 0 else l \\= without 1\nl", "[2, 3]");
             Gives("([1, 2, 1] has 2, [1] has 2, [1, 2, 1] without 1, [1] without 5)", "(yes, no, [2], [1])");
-            Gives("([\"a\", \"b\", \"c\"] drop_at 1, [(1, \"a\")] has (1, \"a\"), [[1], [2]] without [1])", "([\"a\", \"c\"], yes, [[2]])");
+            Gives("([\"a\", \"b\", \"c\"] dropAt 1, [(1, \"a\")] has (1, \"a\"), [[1], [2]] without [1])", "([\"a\", \"c\"], yes, [[2]])");
             Gives("([1] at 0, [\"a\"] at 0, [1.5] first, [(1, 2)] last, [[1]] first)", "(#ok 1, #ok \"a\", #ok 1.5, #ok (1, 2), #ok [1])");
             Gives("([1.5, #undef] without #undef, [#inf, 1] has #inf)", "([1.5], yes)");
-            Fails("var d = [1 -> [1]]\nd[1] \\= drop_at 0", "line 2, column 6: There may be no value for this key. Tell what to use in this case, for example: d[1] fill [] \\= ...");
+            Fails("var d = [1 -> [1]]\nd[1] \\= dropAt 0", "line 2, column 6: There may be no value for this key. Tell what to use in this case, for example: d[1] fill [] \\= ...");
             Fails("var l = [1, 2]\nl \\= count", "line 2, column 6: The variable 'l' is of type [int] but the value is of type int.");
             Fails("var l = [[1, 2]]\nl[0] \\= count", "line 2, column 6: The element of 'l' is of type [int] but the value is of type int.");
             Fails("let l = [1, 2]\nl \\= without 1", "line 2, column 1: 'l' cannot be modified, as it is defined with 'let'.");
-            Fails("var l = [1, 2]\nl \\= drop_at 2", "line 2, column 6: There is no element 2: the list goes from 0 to 1.");
-            Fails("var l: [int]\nl \\= drop_at 0", "line 2, column 6: There is no element 0: the list is empty.");
+            Fails("var l = [1, 2]\nl \\= dropAt 2", "line 2, column 6: There is no element 2: the list goes from 0 to 1.");
+            Fails("var l: [int]\nl \\= dropAt 0", "line 2, column 6: There is no element 0: the list is empty.");
             Fails("var l = [1, 2]\nl \\= 5", "line 2, column 6: Function name between single quotes expected.");
             Fails("5 \\= string", null);
             Fails("func l: [int] 'f' => l\n[\"a\"] f", null);
             Warns("var l = [1]\nl without 1\nl", "[1]", "line 2, column 3: This has no effect, as its value is not used.");
+        }
+
+        private void TestSeveralLines()
+        {
+            Gives("[1\n2\n3]", "[1, 2, 3]");
+            Gives("[\n  1\n\n  2, // two\n  3,\n]", "[1, 2, 3]");
+            Gives("[1, ]", "[1]");
+            Gives("[(1, 2)\n(3, 4)]", "[(1, 2), (3, 4)]");
+            Gives("[1\n-2]", "[1, -2]");
+            Gives("[1 +\n2]", "[3]");
+            Gives("[4\n\\ string]", "[\"4\"]");
+            Gives("[\"a\" -> 1\n\"b\" -> 2\n]", "[\"a\" -> 1, \"b\" -> 2]");
+            Gives("[\"a\" ->\n1]", "[\"a\" -> 1]");
+            Gives("[[1\n2]\n[3]]", "[[1, 2], [3]]");
+            Fails("[1 2]", "line 1, column 4: Expecting ] token.");
+
+            Gives("\"\" count", "0");
+            Gives("\"hello\" count", "5");
+            Gives("\"5 \u20AC\" count", "3");
+            Gives("\"e\u0301t\u00E9\" count", "4"); // the first accent is separate
+            Gives("\"\U0001F600!\" count", "2");
+            Gives("[\"a\", \"bcd\"] map 'count'", "[1, 3]");
+
+            Gives("\"ab\" repeat 3", "\"ababab\"");
+            Gives("\"ab\" repeat 0", "\"\"");
+            Gives("\"ab\" repeat (-1)", "\"\"");
+            Fails("\"ab\" repeat #inf", "line 1, column 6: A string cannot be repeated #inf times.");
+            Fails("\"ab\" repeat 1000000000000", "line 1, column 6: The string would be too long.");
+            Gives("\"ab\" left 4", "\"ab  \"");
+            Gives("\"ab\" right 4", "\"  ab\"");
+            Gives("\"abcde\" left 4", "\"abcde\"");
+            Gives("\"e\u0301\" right 3 \\ count", "4"); // two spaces, as the accent is not seen separately
+            Gives("\"{5 string \\ right 3}|\"", "\"  5|\"");
+            Fails("\"ab\" left #undef", "line 1, column 6: The width of a text cannot be #undef.");
+        }
+
+        private void TestMissingPipe()
+        {
+            const string inc = "func a: int 'inc' => a + 1\nfunc a: int 'plus' b: int => a + b\nfunc a: int 'half' -> int? => a / 2\n";
+            const string hint = "To apply 'inc' to the result of 'inc', write '\\' between them: 'inc \\ inc'.";
+            const string quotes = " To use it as a value, write it between quotes.";
+            Fails(inc + "5 inc inc", "line 4, column 7: " + hint + quotes);
+            Fails(inc + "5 inc inc print", "line 4, column 7: " + hint + quotes);
+            Fails(inc + "\"{5 inc inc}\"", "line 4, column 9: " + hint + quotes);
+            Fails(inc + "5 inc plus 3", "line 4, column 7: To apply 'plus' to the result of 'inc', write '\\' between them: 'inc \\ plus'.");
+            Fails(inc + "5 half require", "line 4, column 8: To apply 'require' to the result of 'half', write '\\' between them: 'half \\ require'.");
+            Fails("[2, 1] sorted map @x => x", "line 1, column 15: To apply 'map' to the result of 'sorted', write '\\' between them: 'sorted \\ map'.");
+            Gives(inc + "5 inc \\ inc", "7");
+            Gives(inc + "5 plus 3 inc", "9");
+            Gives(inc + "let inc = 3\n5 plus inc", "8");
+            Gives(inc + "5 half \\ require \\ plus 3", "5");
+
+            // a record is described with the name that the program gives to it
+            const string point = "type point = {. x: int, y: int }\ntype line = {. start: point, end: point }\n";
+            Fails(point + "{. x = 1, y = 2 } f", "line 3, column 19: There is no function 'f' for (point).");
+            Fails(point + "var l: [line] = [5]", "line 3, column 18: The element of the list is of type line but the value is of type int.");
+            Fails(point + "{. x = 1 } f", "line 3, column 12: There is no function 'f' for ({. x: int }).");
         }
 
         private void TestMatch()

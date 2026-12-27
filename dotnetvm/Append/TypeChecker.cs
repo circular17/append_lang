@@ -70,10 +70,32 @@ namespace Append
         public void Check(ASTMain main)
         {
             main.Depth = 0;
-            DefineTypes([.. main.Instructions.OfType<ASTTypeDef>()]);
-            CheckInstructions(main, new Scope("main", GlobalScope), new Context(main), used: true, tail: false);
-            foreach (var function in _functionValues)
-                FindCapturedVariables(function);
+            ASTTypeDef[] definitions = [.. main.Instructions.OfType<ASTTypeDef>()];
+            DefineTypes(definitions);
+            try
+            {
+                CheckInstructions(main, new Scope("main", GlobalScope), new Context(main), used: true, tail: false);
+                foreach (var function in _functionValues)
+                    FindCapturedVariables(function);
+            }
+            catch (CompileException e)
+            {
+                throw new CompileException(UseNamesOfRecords(e.Message, definitions), e.Position);
+            }
+        }
+
+        /// <summary>
+        /// Writes "person" instead of "{. name: string, age: int }" when the program gives a name to this record
+        /// </summary>
+        private string UseNamesOfRecords(string message, ASTTypeDef[] definitions)
+        {
+            var records = definitions.Where(d => d.FreeNames.Length == 0)
+                .Select(d => (d.Name, Content: NameOf(FindType(d.Name, d))))
+                .Where(r => r.Content.StartsWith("{."))
+                .OrderByDescending(r => r.Content.Length); // a record can contain another one
+            foreach (var (name, content) in records)
+                message = message.Replace(content, name);
+            return message;
         }
 
         /// <summary>
@@ -1760,12 +1782,26 @@ namespace Append
             };
         }
 
+        /// <summary>
+        /// Number of possibilities shown when there is no function for the given types
+        /// </summary>
+        private const int MaxSignatures = 4;
+
         private ASTNode ResolveCall(ASTCall call, Scope scope, Context context, bool tail)
         {
             // a function in a variable hides the other ones with the same name
             if (!call.IsQuoted && scope.TryFindVariable(call.FunctionName, out var functionVariable) 
                 && Types.GetTypeDef(functionVariable.TypeId) is FunctionTypeDef functionType)
                 return CheckCallValue(call, functionType, scope, context);
+
+            // "a f g" is "a f (g)", and "a f g h" is "a f (g h)"
+            var argument = call.Parameters is [_, var second] && !Operations.IsOperator(call.FunctionName) ? second : null;
+            while (argument is ASTCall { Parameters.Length: > 0 } inner && !Operations.IsOperator(inner.FunctionName))
+                argument = inner.Parameters[0];
+            if (argument is ASTReadVar next && !scope.TryFindVariable(next.VarName, out _) 
+                && scope.FindFunctions(next.VarName).Any())
+                throw new CompileException(Parser.DescribeMissingPipe(call.FunctionName, next.VarName)
+                    + " To use it as a value, write it between quotes.", next.Position);
 
             if (call.FunctionName == "list")
                 FindListType(TypeId.Int); // for the conversion of a range
@@ -1834,7 +1870,8 @@ namespace Append
                         _ => $" Write for example: a {call.FunctionName} @x => ..."
                     };
                 else if (functions.Length > 0)
-                    message += $" It exists for {string.Join(" or ", functions.Select(Signature))}.";
+                    message += $" It exists for {string.Join(" or ", functions.Take(MaxSignatures).Select(Signature))}"
+                        + (functions.Length > MaxSignatures ? " or other types." : ".");
                 throw new CompileException(message, call.Position);
             }
             if (function.ReturnType == TypeId.None)

@@ -55,6 +55,14 @@ s ++= "c"
 
 Any expression giving an `int`, `float`, `bool` or `string` can be in braces, including one with strings. `++` only takes strings.
 
+| Function | |
+|---|---|
+| `s count` | number of Unicode code points |
+| `"ab" repeat 3` | `"ababab"` |
+| `s left 10`, `s right 10` | adds spaces to reach this width, with the text on the left or on the right: `"{name left 10}{price string \ right 8}"` |
+
+The length of `a ++ b` is the sum of the lengths of `a` and `b`. An accent can be a separate code point, and some emojis are made of several ones. `left` and `right` count what is seen as one character.
+
 ## Variables and constants
 
 ```
@@ -75,7 +83,7 @@ let list = [1, 2]  // neither can its elements
 Only what is defined with `var` can be modified. This is not the case of `let`, of the parameters of functions, and of the values named with `@x` in a loop, a pattern or a lambda. As values are copied, it is always possible to have a variable with the same value:
 
 ```
-func l: [int] 'with_zero' {
+func l: [int] 'withZero' {
   var copy = l
   copy[0] := 0
   copy
@@ -115,6 +123,8 @@ An argument can be a call, so calls group **to the right**. The pipe `\` applies
 2 add 3 squared      // 2 add (3 squared)
 2 add 3 \ squared    // (2 add 3) squared
 ```
+
+After another function, the pipe is needed: `5 inc \ inc`, because `5 inc inc` would give `inc` to the function `inc`.
 
 Other expressions need brackets, including negative numbers: `n f (a + 1)`, `n f (-1)`. `n f - 1` is a subtraction.
 
@@ -193,12 +203,12 @@ The type of a function is written like a lambda: `int => bool`, `int; int => int
 It is in brackets, unless it is already between delimiters, like in a list `[int => bool]` or in a tuple:
 
 ```
-func l: [int] 'count_if' test: (int => bool) -> int {
+func l: [int] 'countIf' test: (int => bool) -> int {
   var n = 0
   l loop @x { x test ? n += 1 }
   n
 }
-[1, 5, 8] count_if @x => x > 4
+[1, 5, 8] countIf @x => x > 4
 ```
 
 - **The body of a lambda stops before `\` and `|`**, so `a map @x => x * 2 \ print` prints the whole list. To have a pipe or cases inside the lambda, put brackets or braces: `a map @x => (x | 0 -> "zero" | _ -> "other")`.
@@ -468,7 +478,7 @@ It applies to any type, including the ones with tags. There can be only one `?` 
 func a: int 'divide' b: int -> int?
   => b = 0 ? #none else a / b
 
-func age: int 'ticket_price' -> int! {
+func age: int 'ticketPrice' -> int! {
   age < 0 ? return #err "negative age"
   age < 12 ? 5 else 10
 }
@@ -479,15 +489,15 @@ When returning, `#ok` can be left out if the return type is declared. It is need
 An `int?` or an `int!` is not an `int`. To get the value:
 
 ```
-age ticket_price                     // cases
+age ticketPrice                     // cases
 | #ok @price -> "{price}" print
 | #err @message -> message print
 
 10 divide n \ fill 0                 // for "?": other value if it is missing
-age ticket_price \ recover 10        // for "!": other value if there is an error
+age ticketPrice \ recover 10        // for "!": other value if there is an error
 
 10 divide n \ require                // leaves the function with #none
-age ticket_price \ require           // leaves the function with the same #err
+age ticketPrice \ require           // leaves the function with the same #err
 10 divide n \ require "n is zero"    // leaves the function with #err "n is zero"
 ```
 
@@ -509,7 +519,7 @@ a[0]                             // the first index is 0
 a[0] := 10
 a[1] += 5
 a ++= [4, 5]                     // adds elements
-a \= drop_at 0                   // removes the first one
+a \= dropAt 0                   // removes the first one
 a \= without 5                   // removes a value
 [1, 2] ++ [3]                    // [1, 2, 3]
 var grid = [[1, 2], [3, 4]]
@@ -518,7 +528,7 @@ grid[1][0] := 9
 
 - **A list behaves like a number**: after `var b = a`, changing `b` does not change `a`. In the same way, a function cannot change the list of the caller. The content is only copied when it is needed.
 - An index outside of the list stops the program. `a at 5` gives an optional value instead.
-- The elements can be on several lines.
+- The elements are separated by a comma or an end of line, like the fields of a record.
 
 | Function | |
 |---|---|
@@ -526,7 +536,7 @@ grid[1][0] := 9
 | `a first`, `a last`, `a at 5` | optional value: `#ok` or `#none` |
 | `a has 5` | whether this value is in the list |
 | `a without 5` | same list without this value, wherever it is |
-| `a drop_at 0` | same list without the element at this index, which must exist |
+| `a dropAt 0` | same list without the element at this index, which must exist |
 | `=`, `!=`, `string`, `print` | |
 | `a map @x => x * 2` | list of the results |
 | `a where @x => x > 1` | elements for which it is true |

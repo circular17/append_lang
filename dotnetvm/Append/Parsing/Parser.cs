@@ -1399,7 +1399,11 @@ namespace Append.Parsing
             if (!TryUnary(out expr))
                 return false;
             if (TryCalledFunction(out var called))
-                expr = MakeCall(called, [expr, .. ParseArguments()]);
+            {
+                var arguments = ParseArguments();
+                CheckMissingPipe(called.Name, arguments);
+                expr = MakeCall(called, [expr, .. arguments]);
+            }
             return true;
         }
 
@@ -1472,6 +1476,25 @@ namespace Append.Parsing
                 ? At(function.Position, new ASTCall(Operations.BitNegationStrong, [call])) 
                 : call;
         }
+
+        /// <summary>
+        /// Gives a clear error for "a f g 5" or "a f require", instead of "a f \ g 5" and "a f \ require"
+        /// </summary>
+        private void CheckMissingPipe(string functionName, ASTNode[] arguments)
+        {
+            if (arguments.Length == 0 && IsToken(TokenKind.Keyword) && Tokens[_index].ToString() == ASTRequire.Name)
+                throw MissingPipe(functionName, ASTRequire.Name, CurrentPosition);
+            if (arguments is [ASTReadVar next] && !Finished && Tokens[_index].Kind is TokenKind.Number or TokenKind.String 
+                or TokenKind.Tag or TokenKind.SpecialNumber or TokenKind.Capture or TokenKind.SingleQuote 
+                or TokenKind.OpenBracket or TokenKind.OpenRecord or TokenKind.Void)
+                throw MissingPipe(functionName, next.VarName, next.Position);
+        }
+
+        internal static string DescribeMissingPipe(string functionName, string nextName)
+            => $"To apply '{nextName}' to the result of '{functionName}', write '\\' between them: '{functionName} \\ {nextName}'.";
+
+        private static ParsingException MissingPipe(string functionName, string nextName, int position)
+            => new(DescribeMissingPipe(functionName, nextName), position);
 
         private ASTNode[] ParseArguments()
         {
@@ -1574,7 +1597,7 @@ namespace Append.Parsing
         private ASTNode[] ParseItems() => ParseItems(isKeyAllowed: false, out _);
 
         /// <summary>
-        /// Parses expressions in square brackets, separated by commas
+        /// Parses expressions in square brackets, separated by commas or ends of line
         /// </summary>
         /// <param name="isKeyAllowed">Whether each value can be preceded by a key and "->"</param>
         private ASTNode[] ParseItems(bool isKeyAllowed, out bool hasKeys)
@@ -1589,6 +1612,8 @@ namespace Append.Parsing
                 do
                 {
                     SkipEOL();
+                    if (IsToken(TokenKind.CloseSquareBracket) && items.Count > 0)
+                        break;
                     if (!TryExpression(out var item))
                         throw new ExpressionExpectedException();
                     var position = CurrentPosition;
@@ -1604,8 +1629,7 @@ namespace Append.Parsing
                             throw new ExpressionExpectedException();
                         items.Add(value);
                     }
-                    SkipEOL();
-                } while (TryToken(TokenKind.Comma));
+                } while (TryToken(TokenKind.Comma) || IsToken(TokenKind.EndOfLine));
             ExpectToken(TokenKind.CloseSquareBracket);
             (_casesAllowed, _pipeAllowed, _isElse) = allowed;
             return [.. items];
