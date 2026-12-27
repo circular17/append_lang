@@ -7,6 +7,9 @@ if (args.Length == 0)
     return 0;
 }
 
+// characters like the euro sign are otherwise replaced on Windows
+Console.OutputEncoding = new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
+
 string source;
 try
 {

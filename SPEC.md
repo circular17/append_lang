@@ -55,6 +55,8 @@ s ++= "c"
 
 Any expression giving an `int`, `float`, `bool` or `string` can be in braces, including one with strings. `++` only takes strings.
 
+`s count` is the number of characters. An accent or an emoji is not counted separately.
+
 ## Variables and constants
 
 ```
@@ -115,6 +117,8 @@ An argument can be a call, so calls group **to the right**. The pipe `\` applies
 2 add 3 squared      // 2 add (3 squared)
 2 add 3 \ squared    // (2 add 3) squared
 ```
+
+After another function, the pipe is needed: `5 inc \ inc`, because `5 inc inc` would give `inc` to the function `inc`.
 
 Other expressions need brackets, including negative numbers: `n f (a + 1)`, `n f (-1)`. `n f - 1` is a subtraction.
 
@@ -518,7 +522,7 @@ grid[1][0] := 9
 
 - **A list behaves like a number**: after `var b = a`, changing `b` does not change `a`. In the same way, a function cannot change the list of the caller. The content is only copied when it is needed.
 - An index outside of the list stops the program. `a at 5` gives an optional value instead.
-- The elements can be on several lines.
+- The elements are separated by a comma or an end of line, like the fields of a record.
 
 | Function | |
 |---|---|

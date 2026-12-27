@@ -44,6 +44,8 @@ namespace Append.Test
             TestDictionaries();
             TestListPatterns();
             TestPipeAssignment();
+            TestSeveralLines();
+            TestMissingPipe();
             TestMatch();
             TestTagErrors();
             TestLogic();
@@ -508,7 +510,8 @@ namespace Append.Test
             Fails("var a: [foo]", "line 1, column 1: Unknown type 'foo'.");
             Fails("var a: []", null);
             Fails("[1, 2", null);
-            Fails("[1, ]", null);
+            Fails("[1, , 2]", null);
+            Fails("[, ]", null);
             Fails("var a = [1]\na[]", "line 2, column 2: Expecting one index.");
             Fails("var a = [1]\na[0, 0]", "line 2, column 2: Expecting one index.");
             Fails("var a = [1]\na[\"a\"]", "line 2, column 3: The index is of type int but the value is of type string.");
@@ -1289,6 +1292,51 @@ namespace Append.Test
             Fails("5 \\= string", null);
             Fails("func l: [int] 'f' => l\n[\"a\"] f", null);
             Warns("var l = [1]\nl without 1\nl", "[1]", "line 2, column 3: This has no effect, as its value is not used.");
+        }
+
+        private void TestSeveralLines()
+        {
+            Gives("[1\n2\n3]", "[1, 2, 3]");
+            Gives("[\n  1\n\n  2, // two\n  3,\n]", "[1, 2, 3]");
+            Gives("[1, ]", "[1]");
+            Gives("[(1, 2)\n(3, 4)]", "[(1, 2), (3, 4)]");
+            Gives("[1\n-2]", "[1, -2]");
+            Gives("[1 +\n2]", "[3]");
+            Gives("[4\n\\ string]", "[\"4\"]");
+            Gives("[\"a\" -> 1\n\"b\" -> 2\n]", "[\"a\" -> 1, \"b\" -> 2]");
+            Gives("[\"a\" ->\n1]", "[\"a\" -> 1]");
+            Gives("[[1\n2]\n[3]]", "[[1, 2], [3]]");
+            Fails("[1 2]", "line 1, column 4: Expecting ] token.");
+
+            Gives("\"\" count", "0");
+            Gives("\"hello\" count", "5");
+            Gives("\"5 \u20AC\" count", "3");
+            Gives("\"e\u0301t\u00E9\" count", "3"); // accents
+            Gives("\"\U0001F600!\" count", "2");
+            Gives("[\"a\", \"bcd\"] map 'count'", "[1, 3]");
+        }
+
+        private void TestMissingPipe()
+        {
+            const string inc = "func a: int 'inc' => a + 1\nfunc a: int 'plus' b: int => a + b\nfunc a: int 'half' -> int? => a / 2\n";
+            const string hint = "To apply 'inc' to the result of 'inc', write '\\' between them: 'inc \\ inc'.";
+            const string quotes = " To use it as a value, write it between quotes.";
+            Fails(inc + "5 inc inc", "line 4, column 7: " + hint + quotes);
+            Fails(inc + "5 inc inc print", "line 4, column 7: " + hint + quotes);
+            Fails(inc + "\"{5 inc inc}\"", "line 4, column 9: " + hint + quotes);
+            Fails(inc + "5 inc plus 3", "line 4, column 7: To apply 'plus' to the result of 'inc', write '\\' between them: 'inc \\ plus'.");
+            Fails(inc + "5 half require", "line 4, column 8: To apply 'require' to the result of 'half', write '\\' between them: 'half \\ require'.");
+            Fails("[2, 1] sorted map @x => x", "line 1, column 15: To apply 'map' to the result of 'sorted', write '\\' between them: 'sorted \\ map'.");
+            Gives(inc + "5 inc \\ inc", "7");
+            Gives(inc + "5 plus 3 inc", "9");
+            Gives(inc + "let inc = 3\n5 plus inc", "8");
+            Gives(inc + "5 half \\ require \\ plus 3", "5");
+
+            // a record is described with the name that the program gives to it
+            const string point = "type point = {. x: int, y: int }\ntype line = {. start: point, end: point }\n";
+            Fails(point + "{. x = 1, y = 2 } f", "line 3, column 19: There is no function 'f' for (point).");
+            Fails(point + "var l: [line] = [5]", "line 3, column 18: The element of the list is of type line but the value is of type int.");
+            Fails(point + "{. x = 1 } f", "line 3, column 12: There is no function 'f' for ({. x: int }).");
         }
 
         private void TestMatch()
