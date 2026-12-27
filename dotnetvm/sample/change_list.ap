@@ -1,0 +1,20 @@
+// "\=" applies a function to a variable and stores the result
+var tasks = ["wash the car", "buy bread", "call Tim"]
+tasks \= sort '<'
+tasks print
+
+tasks \= drop_at 0
+tasks \= without "call Tim"
+tasks print
+tasks has "call Tim" \ print
+
+// Several functions can follow each other
+var numbers = 1..=10 \ list
+numbers \= where @n => n % 3 != 0 \ sort '>'
+numbers print
+
+// It also applies to what is inside of a value
+var game = {. name = "Ada", cards = [7, 3, 9] }
+game.cards \= sort '<'
+game.cards \= drop_at 0
+game print

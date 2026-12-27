@@ -380,7 +380,7 @@
                 return TokenKind.EndOfLine;
             else
             {
-                if (c2 == '=' && "*/%^&".Contains(c))
+                if (c2 == '=' && "*/%^&\\".Contains(c))
                 {
                     pos++;
                     return TokenKind.Assignment;

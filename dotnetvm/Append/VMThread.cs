@@ -336,20 +336,28 @@
         public void Run(AST.ASTNode program, bool verbose = false)
         {
             Start(program);
-            while (true)
+            try
             {
-                bool stepResult;
-                if (verbose)
+                while (true)
                 {
-                    var debugInfo = GetStateDebugInfo();
-                    stepResult = Step();
-                    Console.WriteLine($"{debugInfo} -> value {DebugValue(Value)}");
-                }
-                else
-                    stepResult = Step();
+                    bool stepResult;
+                    if (verbose)
+                    {
+                        var debugInfo = GetStateDebugInfo();
+                        stepResult = Step();
+                        Console.WriteLine($"{debugInfo} -> value {DebugValue(Value)}");
+                    }
+                    else
+                        stepResult = Step();
 
-                if (!stepResult)
-                    break;
+                    if (!stepResult)
+                        break;
+                }
+            }
+            catch (RunException e) when (e.Position < 0 && _currentNode != null)
+            {
+                e.Position = _currentNode.Position;
+                throw;
             }
         }
 
