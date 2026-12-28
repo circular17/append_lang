@@ -698,7 +698,9 @@ lines where !isEmpty \ writeLines "copy.txt" \ require
 | `lines writeLines path` | `void!` | writes each line. The file is replaced if it already exists. |
 | `text writeText path` | `void!` | the same with a string |
 
-A problem with a file is an error that must be handled, as there can be one even if the program is right. A path starts from the folder where the program is run. The files are in UTF-8.
+A problem with a file is an error that must be handled, as there can be one even if the program is right. The files are in UTF-8.
+
+A path starts from the current folder, which is where the program is run from. For a file that goes with the program, `() programFolder` is the folder containing the program, wherever it is run from: `"{() programFolder}/expenses.txt" readLines`.
 
 ## Warnings
 

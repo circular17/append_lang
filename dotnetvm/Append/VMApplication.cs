@@ -13,6 +13,12 @@ namespace Append
         /// </summary>
         public Action<CompileWarning>? OnWarning { get; set; }
 
+        /// <summary>
+        /// Folder of the source file, or of the executable once compiled. 
+        /// It is the current folder if the program is not in a file.
+        /// </summary>
+        public string? ProgramFolder { get; set; }
+
         public VMApplication()
         { 
             Reset();
@@ -22,7 +28,7 @@ namespace Append
         {
             _globalScope.Clear();
             _types.Clear();
-            Types.NativeTypes.AddNativeTypes(_types, _globalScope);
+            Types.NativeTypes.AddNativeTypes(_types, _globalScope, () => ProgramFolder ?? Environment.CurrentDirectory);
         }
 
         /// <summary>

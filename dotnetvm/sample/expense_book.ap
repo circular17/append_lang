@@ -47,8 +47,8 @@ func budget: int? 'leftAfter' spent: int
 
 // Report
 
-// the path starts from the folder where the program is run
-let lines = "../sample/expenses.txt" readLines \ require
+// the file is beside the program
+let lines = "{() programFolder}/expenses.txt" readLines \ require
 var expenses: [expense]
 var errors: [string]
 lines without "" \ map readExpense \ loop

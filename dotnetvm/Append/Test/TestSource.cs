@@ -1614,6 +1614,10 @@ namespace Append.Test
                 Gives($"\"{folder}/c/b.txt\" readText", $"#err \"The folder of '{folder}/c/b.txt' does not exist.\"");
                 Gives($"\"a\" writeText \"{folder}/c/b.txt\"", $"#err \"The folder of '{folder}/c/b.txt' does not exist.\"");
                 Gives($"\"{folder}\" readText", $"#err \"'{folder}' is a folder.\"");
+                Gives("() programFolder != \"\"", "yes");
+                Gives("\"{() programFolder}/unknown/a.txt\" readText \\ recover \"?\"", "\"?\"");
+                var application = new VMApplication { ProgramFolder = folder };
+                Compare("() programFolder", folder, StringTypeDef.GetValue(application.RunSource("() programFolder")));
                 Gives("\"\" readText", "#err \"The name of the file is empty.\"");
                 Gives($"\"{folder}/b.txt\" readText \\ recover \"?\"", "\"?\"");
                 Fails($"\"a\" writeText {file}\n1", "line 1, column 5: This can be an error, which is ignored: use 'require' or cases.");

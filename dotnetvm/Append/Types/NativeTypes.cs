@@ -4,7 +4,7 @@ namespace Append.Types
 {
     internal class NativeTypes
     {
-        public static void AddNativeTypes(TypeManager typeManager, Scope scope)
+        public static void AddNativeTypes(TypeManager typeManager, Scope scope, Func<string> getProgramFolder)
         {
             var voidType = new VoidTypeDef();
             var boolType = new BoolTypeDef();
@@ -34,6 +34,9 @@ namespace Append.Types
 
             const string currentCulture = "currentCulture";
             AddIntrinsic(typeManager, scope, currentCulture, [], TypeId.String, _ => new ASTNativeValue(currentCulture, CultureFormat.Current));
+            const string programFolder = "programFolder";
+            AddIntrinsic(typeManager, scope, programFolder, [], TypeId.String, 
+                _ => new ASTNativeValue(programFolder, () => Value.FromString(getProgramFolder())));
 
             AddCommonFunctions(typeManager, scope, TypeId.Range);
             AddUnary(typeManager, scope, new("count", TypeId.Range, r => Value.FromInt(RangeValue.Of(r).Count), TypeId.Int));
