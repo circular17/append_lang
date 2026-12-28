@@ -382,7 +382,11 @@ namespace Append
                 FindOutcomeType(TypeId.Codepoint, canFail: false);
             else if (functionName == "codes")
                 FindListType(TypeId.Codepoint);
-            else if (functionName is "chars" or "join")
+            else if (functionName == "parseInt")
+                FindOutcomeType(TypeId.Int, canFail: false);
+            else if (functionName == "parseFloat")
+                FindOutcomeType(TypeId.Float, canFail: false);
+            else if (functionName is "chars" or "join" or "split")
                 FindListType(TypeId.String);
         }
 

@@ -1,4 +1,4 @@
-// An expense book: checks the entries, then writes a report
+// An expense book: reads lines of text, then writes a report
 
 type category = #food | #transport | #home | #leisure
 type expense = {. day: int, label: string, category: category, cents: int }
@@ -11,26 +11,36 @@ let categories: [string -> category] = [
 ]
 let budgets: [category -> int] = [#food -> 6000, #transport -> 6000, #leisure -> 4000]
 
-let entries = [
-  (1, "market", "food", 23.40)
-  (2, "train to Lyon", "transport", 45.0)
-  (3, "cinema", "leisure", 11.5)
-  (5, "restaurant", "food", 38.9)
-  (8, "bus", "transprot", 1.9)
-  (9, "light bulbs", "home", 12.35)
-  (12, "concert", "leisure", 34.0)
-  (15, "market", "food", -5.0)
-  (31, "bakery", "food", 6.2)
-  (40, "paint", "home", 27.0)
+let lines = [
+  "1; market; food; 23.40"
+  "2; train to Lyon; transport; 45"
+  "3; cinema; leisure; 11.5"
+  "5; restaurant; food; 38.9"
+  "8; bus; transprot; 1.9"
+  "9; light bulbs; home; 12.35"
+  "12; concert; leisure; 34"
+  "15; market; food; -5"
+  "20; book; leisure"
+  "31; bakery; food; 6.2"
+  "40; paint; home; 27"
+  "?; flowers; home; 8.50"
 ]
 
-// Checking
+// Reading
 
-func (@day: int, @label: string, @kind: string, @amount: float) 'check' -> expense! {
-  day < 1 or day > 31 ? return #err "{label}: there is no day {day}"
-  amount <= 0.0 ? return #err "{label}: the amount must be positive"
+func line: string 'readExpense' -> expense! {
+  line split ";" \ map 'trim'
+  | [@day, @label, @kind, @amount] -> (day, label, kind, amount) check
+  | _ -> #err "expecting 4 values: {line}"
+}
+
+func (@day: string, @label: string, @kind: string, @amount: string) 'check' -> expense! {
+  let number = day parseInt \ require "{label}: unknown day ""{day}"""
+  number < 1 or number > 31 ? return #err "{label}: there is no day {number}"
+  let price = amount parseFloat \ require "{label}: unknown amount ""{amount}"""
+  price <= 0.0 ? return #err "{label}: the amount must be positive"
   let category = categories[kind] require "{label}: unknown category ""{kind}"""
-  {. day = day, label = label, category = category, cents = (amount * 100.0 + 0.5) int }
+  {. day = number, label = label, category = category, cents = (price * 100.0 + 0.5) int }
 }
 
 // Text
@@ -54,7 +64,7 @@ func budget: int? 'leftAfter' spent: int
 
 var expenses: [expense]
 var errors: [string]
-entries map 'check' \ loop
+lines map 'readExpense' \ loop
 | #ok @expense -> expenses ++= [expense]
 | #err @message -> errors ++= [message]
 
@@ -76,7 +86,7 @@ expenses largest
 | #ok @e -> "Largest: {e.label}, {e.cents euros}" print
 | #none -> "Nothing was spent" print
 
-errors count > 0 ? {
+errors !isEmpty ? {
   "" print
   "Ignored" print
   errors loop @e { "  {e}" print }

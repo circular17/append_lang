@@ -68,6 +68,23 @@ Any expression giving an `int`, `float`, `bool` or `string` can be in braces, in
 | `s codes` | `[codepoint]` |
 | `s chars` | `[string]`, what is seen as characters |
 | `["a", "b"] join ", "` | `"a, b"`, also with a `[codepoint]` |
+| `"a;;b" split ";"` | `["a", "", "b"]`, the empty strings being kept |
+| `s trim` | without the spaces around |
+| `s isEmpty` | whether it is `""` |
+| `"12" parseInt` | `int?`: `#ok 12`, or `#none` if it is not a number |
+| `"1.5" parseFloat` | `float?`: `#ok 1.5` |
+
+`parseInt` and `parseFloat` accept spaces around the number. The decimal separator is a point, whatever the language of the system. An integer is also accepted by `parseFloat`.
+
+A culture can be given to read or write a number as in a country:
+
+```
+"1 234,50" parseFloat "fr-FR"         // #ok 1234.5
+23.4 string "fr-FR"                   // "23,4"
+text parseFloat () currentCulture     // the culture of the system, for example "fr-FR"
+```
+
+The separators of thousands are then accepted, if they are at the right place. They are not written by `string`.
 
 The length of `a ++ b` is the sum of the lengths of `a` and `b`. An accent can be a separate code point, and some emojis are made of several ones. `left` and `right` count what is seen as one character. For the other functions, use `chars`: `s chars \ take 3 \ join ""`.
 
@@ -558,7 +575,7 @@ grid[1][0] := 9
 
 | Function | |
 |---|---|
-| `a count` | number of elements |
+| `a count`, `a isEmpty` | number of elements, whether there is none |
 | `a first`, `a last`, `a at 5` | optional value: `#ok` or `#none` |
 | `a take 3`, `a takeLast 3` | the first or last elements, or all of them if there are fewer |
 | `a skip 3`, `a skipLast 3` | the other ones |
@@ -609,7 +626,7 @@ stock[item] require "unknown item" -= 1
 
 | Function | |
 |---|---|
-| `a count` | number of keys |
+| `a count`, `a isEmpty` | number of keys, whether there is none |
 | `a has "Ada"` | whether there is this key |
 | `a keys`, `a values` | lists |
 | `a without "Ada"` | same dictionary without this key |
@@ -619,7 +636,7 @@ stock[item] require "unknown item" -= 1
 
 ## Ranges
 
-`1..=10` goes from 1 to 10 included, `0..<10` from 0 to 9. The type is `range`. If the end is before the start, it is empty. `r count` is the number of values and `r list` makes a list of them. `map`, `where`, `sort` and `reduce` can be used directly and give a list.
+`1..=10` goes from 1 to 10 included, `0..<10` from 0 to 9. The type is `range`. If the end is before the start, it is empty. `r count` is the number of values, `r isEmpty` tells if there is none and `r list` makes a list of them. `map`, `where`, `sort` and `reduce` can be used directly and give a list.
 
 A range has a lower priority than calculations, so `0..<n + 1` is `0..<(n + 1)` but `(1..=3) list` needs brackets, or `1..=3 \ list`.
 
