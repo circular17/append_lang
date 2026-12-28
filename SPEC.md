@@ -95,7 +95,7 @@ A string is a sequence of Unicode code points. A `codepoint` is written like a s
 ```
 var c: codepoint = "a"
 c >= "a" & c <= "z"
-"été" codes \ map 'ordinal'              // [233, 116, 233]
+"été" codes \ map ordinal              // [233, 116, 233]
 
 func c: codepoint 'digit' -> int?
   => c >= "0" & c <= "9" ? c ordinal - "0" ordinal else #none
@@ -233,13 +233,16 @@ var h = () => 42
 () h
 ```
 
-An existing function is used as a value by writing its name between single quotes, as in its definition. It works with operators as well:
+Where a function is needed, write the name of an existing one. With `!`, the result is the opposite. An operator is written between single quotes:
 
 ```
-[1, 2, 3] map 'square'
+[1, 2, 3] map square
+names where !isEmpty
 names sort '<'
 [1, 2, 3] reduce 0; '+'
 ```
+
+The quotes are also needed when nothing tells that it is a function, as in `let f = 'square'`, or if there is a variable with the same name. In this case, the name without quotes is the variable.
 
 The type of a function is written like a lambda: `int => bool`, `int; int => int`, `() => int`, `string => void`.
 
@@ -386,7 +389,7 @@ type json = int | string | [json] | #null
 
 func j: json 'sum' -> int
   | @n: int -> n
-  | @l: [json] -> l map 'sum' \ reduce 0; '+'
+  | @l: [json] -> l map sum \ reduce 0; '+'
   | _ -> 0
 
 var j: json = [1, "a", [2, 3]]
@@ -656,14 +659,14 @@ loop { ... }                         // until break or return
 a loop @x { x print }                // for each value of a list
 1..=10 loop @i { i print }           // or of a range
 1..=3 loop { "hip" print }           // three times
-a where @x => x > 1 \ loop 'print'   // a function called with each value
+a where @x => x > 1 \ loop print   // a function called with each value
 
 results loop                         // the cases apply to each value
 | #ok @x -> x print
 | #err @message -> message print
 ```
 
-The instructions of a loop are always between braces. An expression after `loop` is a function, which is called with each value: `a loop 'print'`, `a loop @x => x print`, `a loop f`. What it returns is ignored. `a loop @x { ... }` is not a lambda but a part of the code around it, so it can modify its variables and use `break`, `next` and `return`. A function named between quotes is called directly, so it can modify the variables outside of it as usual.
+The instructions of a loop are always between braces. An expression after `loop` is a function, which is called with each value: `a loop print`, `a loop @x => x print`, `a loop f`. What it returns is ignored. `a loop @x { ... }` is not a lambda but a part of the code around it, so it can modify its variables and use `break`, `next` and `return`. An existing function is called directly, so it can modify the variables outside of it as usual.
 
 `break` and `next` work the same way in all loops. The list is evaluated once, so changing it during the loop does not change what the loop goes through.
 

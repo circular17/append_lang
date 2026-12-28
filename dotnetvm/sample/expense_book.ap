@@ -29,7 +29,7 @@ let lines = [
 // Reading
 
 func line: string 'readExpense' -> expense! {
-  line split ";" \ map 'trim'
+  line split ";" \ map trim
   | [@day, @label, @kind, @amount] -> (day, label, kind, amount) check
   | _ -> #err "expecting 4 values: {line}"
 }
@@ -64,7 +64,7 @@ func budget: int? 'leftAfter' spent: int
 
 var expenses: [expense]
 var errors: [string]
-lines map 'readExpense' \ loop
+lines map readExpense \ loop
 | #ok @expense -> expenses ++= [expense]
 | #err @message -> errors ++= [message]
 

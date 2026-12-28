@@ -24,7 +24,7 @@ namespace Append.AST
         /// Function to call with each value, or null if there is a block or cases. 
         /// The type checker replaces the body by the call.
         /// </summary>
-        public ASTNode? Function { get; init; }
+        public ASTNode? Function { get; set; }
 
         /// <summary>
         /// Whether the body consists of cases for the current value

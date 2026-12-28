@@ -12,7 +12,7 @@ func p: person 'describe' -> string
   | {. name = @n } -> "{n} is an adult"
 
 let people = [ada, {. name = "Tom", age = 12 }]
-people map 'describe' \ loop 'print'
+people map describe \ loop print
 
 // A tag is useful when there is something to distinguish
 type contact = #relative person | #star person
