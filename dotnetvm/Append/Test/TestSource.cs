@@ -1542,8 +1542,8 @@ namespace Append.Test
             Gives("4.0 string \"fr-FR\"", "\"4,0\"");
             Gives("1234 string \"fr-FR\"", "\"1234\"");
             Gives("(1.0 / 0.0) string \"fr-FR\"", "\"#inf\"");
-            Gives("let c = () currentCulture\n(\"1.5\" parseFloat c) = (\"1.5\" parseFloat () currentCulture)", "yes");
-            Gives("func s: string 'parseLocal' => s parseFloat () currentCulture\n\"12\" parseLocal", "#ok 12.0");
+            Gives("let c = app.culture\n(\"1.5\" parseFloat c) = (\"1.5\" parseFloat app.culture)", "yes");
+            Gives("func s: string 'parseLocal' => s parseFloat app.culture\n\"12\" parseLocal", "#ok 12.0");
             Fails("\"1\" parseFloat \"french\"", "line 1, column 5: There is no culture 'french'. Write for example \"en-US\" or \"fr-FR\".");
         }
 
@@ -1614,6 +1614,21 @@ namespace Append.Test
                 Gives($"\"{folder}/c/b.txt\" readText", $"#err \"The folder of '{folder}/c/b.txt' does not exist.\"");
                 Gives($"\"a\" writeText \"{folder}/c/b.txt\"", $"#err \"The folder of '{folder}/c/b.txt' does not exist.\"");
                 Gives($"\"{folder}\" readText", $"#err \"'{folder}' is a folder.\"");
+                Gives("app.folder != \"\"", "yes");
+                Gives("\"{app.folder}/unknown/a.txt\" readText \\ recover \"?\"", "\"?\"");
+                var application = new VMApplication { ProgramFolder = folder };
+                Compare("app.folder", folder, StringTypeDef.GetValue(application.RunSource("app.folder")));
+                Gives("let app = 5\napp + 1", "6");
+                application = new VMApplication { ProgramFolder = folder };
+                Compare("combinePath", Path.Combine(folder, "b", "a.txt"), 
+                    StringTypeDef.GetValue(application.RunSource("[app.folder, \"b\", \"a.txt\"] combinePath")));
+                Gives($"[\"b\", \"{folder}\"] combinePath", $"\"{folder}\"");
+                Gives("[\"a.txt\"] combinePath", "\"a.txt\"");
+                Gives("var parts: [string]\nparts combinePath", "\"\"");
+                Gives("let a = app\na.folder = app.folder", "yes");
+                Fails("app.folder := \"x\"", "line 1, column 12: 'app' describes the program that runs, so it cannot be modified.");
+                Fails("app.size", "line 1, column 4: There is no field 'size' in {. folder: string, culture: string }.");
+                Warns("app\n1", "1", "line 1, column 1: This has no effect, as its value is not used.");
                 Gives("\"\" readText", "#err \"The name of the file is empty.\"");
                 Gives($"\"{folder}/b.txt\" readText \\ recover \"?\"", "\"?\"");
                 Fails($"\"a\" writeText {file}\n1", "line 1, column 5: This can be an error, which is ignored: use 'require' or cases.");

@@ -25,6 +25,7 @@ try
 {
     var application = new Append.VMApplication
     {
+        ProgramFolder = Path.GetDirectoryName(Path.GetFullPath(args[0])),
         OnWarning = warning => Console.Error.WriteLine($"{args[0]}: warning: {warning.Describe(source)}")
     };
     var error = application.FindError(application.RunSource(source));

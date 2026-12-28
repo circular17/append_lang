@@ -228,6 +228,9 @@ namespace Append
                     }
                     break;
 
+                case ASTReadVar { VarName: AppName } when !scope.TryFindVariable(AppName, out _):
+                    return MakeApp(node.Position);
+
                 case ASTReadVar read:
                     read.Variable = FindVariable(read.VarName, node, scope);
                     read.ParentHops = context.Container.Depth - read.Variable.Container.Depth;
@@ -388,7 +391,7 @@ namespace Append
                 FindOutcomeType(TypeId.Int, canFail: false);
             else if (functionName == "parseFloat")
                 FindOutcomeType(TypeId.Float, canFail: false);
-            else if (functionName is "chars" or "join" or "split")
+            else if (functionName is "chars" or "join" or "split" or "combinePath")
                 FindListType(TypeId.String);
             else if (functionName is "writeText" or "writeLines")
                 FindOutcomeType(TypeId.Void, canFail: true);
@@ -732,7 +735,7 @@ namespace Append
         /// Whether evaluating the node cannot modify any variable
         /// </summary>
         private static bool IsPure(ASTNode node)
-            => node is ASTConst or ASTReadVar or ASTMatchedValue or ASTCurrentElement or ASTMakeFunction
+            => node is ASTConst or ASTNativeValue or ASTReadVar or ASTMatchedValue or ASTCurrentElement or ASTMakeFunction
                 || node is ASTCallValue or ASTListOperation // functions used as values do not modify variables
                     or ASTUnaryIntrinsic or ASTBinaryIntrinsic or ASTLogical or ASTIndex or ASTField
                     or ASTInterpolation or ASTList or ASTDictionary or ASTTuple or ASTRecord or ASTTag or ASTConvert
@@ -742,7 +745,7 @@ namespace Append
         /// Whether the node only gives a value. Calling a function, even in a variable, may have an effect.
         /// </summary>
         private static bool HasNoEffect(ASTNode node)
-            => node is ASTConst or ASTReadVar or ASTMatchedValue or ASTCurrentElement or ASTMakeFunction
+            => node is ASTConst or ASTNativeValue or ASTReadVar or ASTMatchedValue or ASTCurrentElement or ASTMakeFunction
                 || node is ASTUnaryIntrinsic or ASTBinaryIntrinsic or ASTLogical or ASTIndex or ASTField
                     or ASTInterpolation or ASTList or ASTDictionary or ASTTuple or ASTRecord or ASTTag or ASTConvert
                 && Enumerable.Range(0, node.SubNodeCount).All(i => HasNoEffect(node.GetSubNode(i)));
@@ -2056,10 +2059,27 @@ namespace Append
             => functions.FirstOrDefault(f => f.SameParameterTypes(types))
                 ?? functions.FirstOrDefault(f => functions.All(other => AreAccepted(ParameterTypes(f), ParameterTypes(other))));
 
+        private const string AppName = "app";
+
+        /// <summary>
+        /// What is known about the program that runs, given by the record "app"
+        /// </summary>
+        public (string Name, string Value)[] AppProperties { get; init; } = [];
+
+        private ASTNativeValue MakeApp(int position)
+        {
+            var type = FindRecordType([.. AppProperties.Select(p => (p.Name, TypeId.String))]);
+            var names = ((RecordTypeDef)Types.GetTypeDef(type)).FieldNames;
+            var record = new RecordValue(names, [.. names.Select(n => Value.FromString(AppProperties.First(p => p.Name == n).Value))]);
+            return new ASTNativeValue(AppName, Value.FromObject(record, type)) { Type = type, Position = position };
+        }
+
         private static Variable FindVariable(string name, ASTNode node, Scope scope)
         {
             if (scope.TryFindVariable(name, out var variable))
                 return variable;
+            if (name == AppName)
+                throw new CompileException($"'{AppName}' describes the program that runs, so it cannot be modified.", node.Position);
             var hint = scope.FindFunctions(name).Any() ? $" To call the function, write '() {name}' or 'value {name}'."
                 + $" To use it as a value, write it between quotes." : "";
             throw new CompileException($"There is no variable '{name}' here.{hint}", node.Position);

@@ -1,4 +1,5 @@
-﻿using Append.AST;
+﻿using System.Globalization;
+using Append.AST;
 
 namespace Append
 {
@@ -12,6 +13,12 @@ namespace Append
         /// Called for each warning, before running the program
         /// </summary>
         public Action<CompileWarning>? OnWarning { get; set; }
+
+        /// <summary>
+        /// Folder of the source file, or of the executable once compiled. 
+        /// It is the current folder if the program is not in a file.
+        /// </summary>
+        public string? ProgramFolder { get; set; }
 
         public VMApplication()
         { 
@@ -73,7 +80,10 @@ namespace Append
                     Console.WriteLine("No main.");
                 return Value.Void;
             }
-            var checker = new TypeChecker(_globalScope, _types);
+            var checker = new TypeChecker(_globalScope, _types)
+            {
+                AppProperties = [("folder", ProgramFolder ?? Environment.CurrentDirectory), ("culture", CultureInfo.CurrentCulture.Name)]
+            };
             checker.Check(_main);
             foreach (var warning in checker.Warnings)
                 OnWarning?.Invoke(warning);

@@ -32,9 +32,6 @@ namespace Append.Types
                 AddIntrinsic(typeManager, scope, operation.Name, [operation.OperandType],
                     operation.ResultType, p => new ASTUnaryIntrinsic(p[0], operation));
 
-            const string currentCulture = "currentCulture";
-            AddIntrinsic(typeManager, scope, currentCulture, [], TypeId.String, _ => new ASTNativeValue(currentCulture, CultureFormat.Current));
-
             AddCommonFunctions(typeManager, scope, TypeId.Range);
             AddUnary(typeManager, scope, new("count", TypeId.Range, r => Value.FromInt(RangeValue.Of(r).Count), TypeId.Int));
             AddUnary(typeManager, scope, new("isEmpty", TypeId.Range, r => Value.FromBool(RangeValue.Of(r).Count == 0), TypeId.Bool));
@@ -101,6 +98,8 @@ namespace Append.Types
                 AddBinary(typeManager, scope, new("split", TypeId.String, TypeId.String, (s, by) => TextFunctions.Split(s, by, type), type));
                 AddBinary(typeManager, scope, new("split", TypeId.String, TypeId.Codepoint, (s, by) => TextFunctions.Split(s, by, type), type));
             }
+            if (element == TypeId.String)
+                AddUnary(typeManager, scope, new("combinePath", type, TextFile.CombinePath, TypeId.String));
             if (element is TypeId.Codepoint or TypeId.String)
                 AddBinary(typeManager, scope, new("join", type, TypeId.String, TextFunctions.Join, TypeId.String));
         }
