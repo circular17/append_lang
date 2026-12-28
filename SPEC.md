@@ -83,7 +83,7 @@ A culture can be given to read or write a number as in a country:
 ```
 "1 234,50" parseFloat "fr-FR"         // #ok 1234.5
 23.4 string "fr-FR"                   // "23,4"
-text parseFloat () currentCulture     // the culture of the system, for example "fr-FR"
+text parseFloat app.culture          // the culture of the system, for example "fr-FR"
 ```
 
 The separators of thousands are then accepted, if they are at the right place. They are not written by `string`.
@@ -682,6 +682,17 @@ Each branch is an instruction or a block `{ ... }`. The `else` can be on the nex
 
 Syntax, name and type errors are reported with line and column before running anything. While running, an index outside of a list or too many nested calls stop the program. For errors that the program handles, see [Missing values and errors](#missing-values-and-errors).
 
+## The program itself
+
+The record `app` tells what is known about the program that runs. It does not change while running.
+
+| | |
+|---|---|
+| `app.folder` | folder containing the program |
+| `app.culture` | culture of the system, for example `"fr-FR"` |
+
+It is not a reserved word: a variable named `app` hides it.
+
 ## Files
 
 ```
@@ -700,7 +711,9 @@ lines where !isEmpty \ writeLines "copy.txt" \ require
 | `lines writeLines path` | `void!` | writes each line. The file is replaced if it already exists. |
 | `text writeText path` | `void!` | the same with a string |
 
-A problem with a file is an error that must be handled, as there can be one even if the program is right. A path starts from the folder where the program is run. The files are in UTF-8.
+A problem with a file is an error that must be handled, as there can be one even if the program is right. The files are in UTF-8.
+
+A path starts from the current folder, which is where the program is run from. For a file that goes with the program, `app.folder` is the folder containing the program, wherever it is run from: `"{app.folder}/expenses.txt" readLines`.
 
 ## Warnings
 

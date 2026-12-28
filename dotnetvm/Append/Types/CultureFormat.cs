@@ -7,7 +7,6 @@ namespace Append.Types
     /// </summary>
     internal static class CultureFormat
     {
-        public static Value Current() => Value.FromString(CultureInfo.CurrentCulture.Name);
 
         private static CultureInfo Find(Value name)
         {

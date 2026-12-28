@@ -32,9 +32,6 @@ namespace Append.Types
                 AddIntrinsic(typeManager, scope, operation.Name, [operation.OperandType],
                     operation.ResultType, p => new ASTUnaryIntrinsic(p[0], operation));
 
-            const string currentCulture = "currentCulture";
-            AddIntrinsic(typeManager, scope, currentCulture, [], TypeId.String, _ => new ASTNativeValue(currentCulture, CultureFormat.Current));
-
             AddCommonFunctions(typeManager, scope, TypeId.Range);
             AddUnary(typeManager, scope, new("count", TypeId.Range, r => Value.FromInt(RangeValue.Of(r).Count), TypeId.Int));
             AddUnary(typeManager, scope, new("isEmpty", TypeId.Range, r => Value.FromBool(RangeValue.Of(r).Count == 0), TypeId.Bool));
