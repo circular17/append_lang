@@ -28,6 +28,10 @@ namespace Append.Types
             => ToInvariant(StringTypeDef.GetValue(text), Find(culture).NumberFormat) is string number 
                 ? TextFunctions.ParseFloat(Value.FromString(number)) : null;
 
+        public static Value? ParseDecimal(Value text, Value culture)
+            => ToInvariant(StringTypeDef.GetValue(text), Find(culture).NumberFormat) is string number 
+                ? DecimalNumber.Parse(Value.FromString(number)) : null;
+
         public static Value ToText(Value number, Value culture)
         {
             var format = Find(culture).NumberFormat;

@@ -25,6 +25,12 @@ namespace Append
         public static Value FromFloat(double value)
             => new(TypeId.Float, new Data64 { Float = value });
 
+        /// <summary>
+        /// Special values like #inf are in the data, and there is then no object
+        /// </summary>
+        public static Value FromDecimal(decimal value)
+            => new(TypeId.Decimal, new Data64(), value);
+
         public static Value FromCodepoint(long code)
             => new(TypeId.Codepoint, new Data64 { Int = code });
 
@@ -38,7 +44,7 @@ namespace Append
         /// Value of a variable before it is defined. There is none for a type with tags, a tuple or a record.
         /// </summary>
         public static Value DefaultFor(TypeId Type)
-            => Type == TypeId.String ? FromString("") : new(Type, new Data64());
+            => Type == TypeId.String ? FromString("") : Type == TypeId.Decimal ? FromDecimal(0) : new(Type, new Data64());
 
         /// <summary>
         /// Tells that the value is going to be used in several places
@@ -67,6 +73,7 @@ namespace Append
                 TypeId.Bool => BoolTypeDef.BoolLitterals[Data.Bool ? 1 : 0],
                 TypeId.Int => IntTypeDef.Format(Data.Int),
                 TypeId.Float => FloatTypeDef.Format(Data.Float),
+                TypeId.Decimal => DecimalNumber.Format(this),
                 TypeId.Codepoint => CodepointTypeDef.Format(Data.Int),
                 TypeId.String => (string)Object!,
                 TypeId.Range => Object!.ToString()!,

@@ -6,6 +6,11 @@ namespace Append.AST
     {
         public Value Value { get; } = Value;
 
+        /// <summary>
+        /// Number as it is written in the program. A float does not always contain it exactly.
+        /// </summary>
+        public string? Literal { get; init; }
+
         internal override (ASTSignal, ASTNode?) Step(VMThread context, ref int step)
         {
             context.Value = Value;
@@ -13,6 +18,8 @@ namespace Append.AST
         }
 
         internal override string ToString(int surroundingPriority) 
-            => Value.TypeId is TypeId.String or TypeId.Codepoint ? StringTypeDef.Escape(Value.ToString()) : Value.ToString();
+            => Value.TypeId == TypeId.Decimal && Value.ToString() is var number && !number.Contains('.') && !long.TryParse(number, out _) && !number.Contains('#')
+                ? number + ".0" // too large to be written as an integer
+                : Value.TypeId is TypeId.String or TypeId.Codepoint ? StringTypeDef.Escape(Value.ToString()) : Value.ToString();
     }
 }
