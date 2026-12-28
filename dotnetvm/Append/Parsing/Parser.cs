@@ -1010,8 +1010,8 @@ namespace Append.Parsing
         private bool TryOperator([NotNullWhen(true)] out string? opName,
             string[]? possibilities = null)
         {
-            if (_index < Tokens.Count &&
-                Tokens[_index].Kind == TokenKind.Operator)
+            if (_index < Tokens.Count && (Tokens[_index].Kind == TokenKind.Operator
+                || Tokens[_index].Kind == TokenKind.Keyword && Tokens[_index].ToString() is Operations.IntDivision or Operations.Modulo))
             {
                 opName = Tokens[_index].ToString();
                 if (possibilities == null ||

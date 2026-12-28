@@ -1,10 +1,12 @@
 // A calculation always gives a number, that can be a special one
-[5 / 0, -5 / 0, 0 / 0] print
+[5 div 0, -5 div 0, 0 div 0] print
+7 / 2 \ print
+[7 div 2, 7 mod 2] print
 9000000000000000000 * 2 \ print
 1.0 / 0.0 \ print
 
 // Special numbers are kept until the result, where they can be handled
-func list: [int] 'average' => (list reduce 0; '+') / list count
+func list: [int] 'average' => (list reduce 0; '+') div list count
 
 func list: [int] 'report' => list average
   | #undef -> "no value"
@@ -16,7 +18,7 @@ func list: [int] 'report' => list average
 
 // "finite" gives an optional value
 [1, 2, 3] average \ finite \ print
-5 / 0 \ finite \ fill 100 \ print
+5 div 0 \ finite \ fill 100 \ print
 
 // The type of #inf comes from what is around
 var minimum: float = #inf

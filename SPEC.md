@@ -41,6 +41,16 @@ price * quantity \ decimals 2     // "70.20"
 - `x decimals 2` gives a string with this number of decimals, also for a `float`. `x round 2` gives a `decimal`. A half is rounded away from zero: `2.5 round 0` is `3`.
 - A division that has no end is rounded to 28 digits.
 
+### Divisions
+
+| | |
+|---|---|
+| `7 / 2` | `3.5`: dividing two integers gives a `float` |
+| `7 div 2` | `3`: division of integers without decimals |
+| `7 mod 2` | `1`: what remains. It can also be written `7 % 2`. |
+
+`div` and `mod` are reserved words, with the same priority as `*` and `/`. They truncate towards zero: `-7 div 2` is `-3` and `-7 mod 2` is `-1`. A `float` contains exactly the integers up to 9007199254740992, so use `div` for larger ones.
+
 ### Special numbers
 
 The types `int`, `float` and `decimal` contain `#inf`, `-#inf` and `#undef`, so a calculation never stops the program nor gives a wrong number:
@@ -58,10 +68,10 @@ total / n                                // or after
 | #inf, -#inf -> "too large"
 | @average -> "{average}"
 
-total / n \ finite                       // #ok 5, or #none if it is not a usual number
+total / n \ finite                       // #ok 5.0, or #none if it is not a usual number
 ```
 
-- They are kept by the following calculations: `#inf + 1` is `#inf`, and `#undef + 1` is `#undef`. However, `5 / #inf` is `0`.
+- They are kept by the following calculations: `#inf + 1` is `#inf`, and `#undef + 1` is `#undef`. However, `5 / #inf` is `0.0`.
 - `#undef = #undef` is true, but it is neither less nor greater than another number. `sort` puts it at the end.
 - Their type comes from what is around: `5 + #inf`, `1.5 < #inf`, `var maximum: float = -#inf`. Otherwise, write `#inf float`.
 - A usual number is needed for an index of a list and the start of a range. The end can be infinite: `1..=#inf`.
@@ -177,7 +187,7 @@ func () 'answer' => 42
 - The return type can be written after the parameters: `func a: int 'inc' -> int => a + 1`. It is **required if the function is called before the end of its definition**, in particular if it is recursive.
 - With a declared return type, a function can be called anywhere in its block. Otherwise, only after its definition.
 - Several functions can have the same name with different parameter types.
-- The operators `* / % + - ++ < <= = != >= >` can be defined for other types: `func a: int '+' b: float => a float + b`.
+- The operators `* / div % mod + - ++ < <= = != >= >` can be defined for other types: `func a: int '+' b: float => a float + b`.
 - A nested function has access to the variables of the enclosing functions.
 - A function calling itself as its last action does not use more memory.
 
@@ -201,7 +211,7 @@ From the strongest to the weakest:
 1. literals, variables, brackets, `a[i]`
 2. `-a !a`
 3. function calls: `a f b; c`, `a !f b`, and tags: `#tag a`
-4. `* / %`
+4. `* / div % mod`
 5. `+ -`
 6. `..= ..<`
 7. `++`
@@ -295,7 +305,7 @@ var p = (2, 3)                         // (int, int)
 var item: (string, int) = ("a", 5)
 var v: int^3 = (1, 2, 3)               // the same as (int, int, int)
 
-func a: int 'divide' b: int => (a / b, a % b)
+func a: int 'divide' b: int => (a div b, a mod b)
 17 divide 5 | (@quotient, @rest) -> "{quotient}, rest {rest}" print
 ```
 
@@ -545,7 +555,7 @@ It applies to any type, including the ones with tags. There can be only one `?` 
 
 ```
 func a: int 'divide' b: int -> int?
-  => b = 0 ? #none else a / b
+  => b = 0 ? #none else a div b
 
 func age: int 'ticketPrice' -> int! {
   age < 0 ? return #err "negative age"

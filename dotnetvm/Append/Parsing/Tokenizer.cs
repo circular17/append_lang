@@ -174,7 +174,7 @@
 
         public static readonly string[] Keywords = 
             ["type", "func", "var", "let", "loop", "else", "return", "break", "next", "yes", "no", AST.ASTRequire.Name,
-            Operations.BitNegationWeak, Operations.Or, Operations.Xor];
+            Operations.BitNegationWeak, Operations.Or, Operations.Xor, Operations.IntDivision, Operations.Modulo];
 
         private static Token IdentifierToken(string input, ref int pos)
         {
