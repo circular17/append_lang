@@ -22,7 +22,7 @@ namespace Append.AST
 
                 new UnaryIntrinsic("string", TypeId.Codepoint, ToText, TypeId.String),
                 new UnaryIntrinsic("print", TypeId.Codepoint, Print, TypeId.Void),
-                new UnaryIntrinsic("unicode", TypeId.Codepoint, c => Value.FromInt(c.Data.Int), TypeId.Int),
+                new UnaryIntrinsic("ordinal", TypeId.Codepoint, c => Value.FromInt(c.Data.Int), TypeId.Int),
 
                 new UnaryIntrinsic("count", TypeId.String, TextFunctions.Count, TypeId.Int),
 

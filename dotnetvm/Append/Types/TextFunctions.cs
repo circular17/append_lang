@@ -95,6 +95,12 @@
         public static Value Join(Value list, Value separator)
             => Value.FromString(string.Join(StringTypeDef.GetValue(separator), ListValue.Of(list).Items.Select(i => i.ToString())));
 
+        /// <summary>
+        /// Whether the text contains this other text or code point
+        /// </summary>
+        public static Value Has(Value text, Value part)
+            => Value.FromBool(StringTypeDef.GetValue(text).Contains(part.ToString(), StringComparison.Ordinal));
+
         public static Value Repeat(Value text, Value count)
         {
             var repeated = StringTypeDef.GetValue(text);

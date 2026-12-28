@@ -61,6 +61,7 @@ Any expression giving an `int`, `float`, `bool` or `string` can be in braces, in
 | `s count` | number of Unicode code points |
 | `"ab" repeat 3` | `"ababab"` |
 | `s left 10`, `s right 10` | adds spaces to reach this width, with the text on the left or on the right: `"{name left 10}{price string \ right 8}"` |
+| `s has "ab"` | whether it contains this string or `codepoint` |
 | `s take 3`, `s takeLast 3` | the first or last code points |
 | `s skip 3`, `s skipLast 3` | the other ones |
 | `s first`, `s last`, `s at 5` | `codepoint?`, as there may be none |
@@ -77,14 +78,14 @@ A string is a sequence of Unicode code points. A `codepoint` is written like a s
 ```
 var c: codepoint = "a"
 c >= "a" & c <= "z"
-"été" codes \ map 'unicode'              // [233, 116, 233]
+"été" codes \ map 'ordinal'              // [233, 116, 233]
 
 func c: codepoint 'digit' -> int?
-  => c >= "0" & c <= "9" ? c unicode - "0" unicode else #none
+  => c >= "0" & c <= "9" ? c ordinal - "0" ordinal else #none
 ```
 
 - `"a"` is a `string`, unless a `codepoint` is needed. If a function exists for both, it is a `codepoint`. A variable of type `string` is never converted: use `s first`.
-- `c unicode` is its number, and `233 codepoint` gives a `codepoint?`, as some numbers do not correspond to a code point.
+- `c ordinal` is its number, and `233 codepoint` gives a `codepoint?`, as some numbers do not correspond to a code point.
 - `s ++ c` and `c ++ s` give a string. `c string` converts it.
 - There is no default value, so a variable needs an initial value.
 
