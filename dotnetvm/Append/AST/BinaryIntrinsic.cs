@@ -41,6 +41,8 @@ namespace Append.AST
                     (l, r) => Value.FromString(l.ToString() + StringTypeDef.GetValue(r)), TypeId.String),
                 new BinaryIntrinsic("has", TypeId.String, TypeId.String, TextFunctions.Has, TypeId.Bool),
                 new BinaryIntrinsic("has", TypeId.String, TypeId.Codepoint, TextFunctions.Has, TypeId.Bool),
+                new BinaryIntrinsic("string", TypeId.Int, TypeId.String, CultureFormat.ToText, TypeId.String),
+                new BinaryIntrinsic("string", TypeId.Float, TypeId.String, CultureFormat.ToText, TypeId.String),
                 new BinaryIntrinsic("repeat", TypeId.String, TypeId.Int, TextFunctions.Repeat, TypeId.String),
                 new BinaryIntrinsic("left", TypeId.String, TypeId.Int, TextFunctions.AlignLeft, TypeId.String),
                 new BinaryIntrinsic("right", TypeId.String, TypeId.Int, TextFunctions.AlignRight, TypeId.String),

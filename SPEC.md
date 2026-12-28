@@ -76,6 +76,16 @@ Any expression giving an `int`, `float`, `bool` or `string` can be in braces, in
 
 `parseInt` and `parseFloat` accept spaces around the number. The decimal separator is a point, whatever the language of the system. An integer is also accepted by `parseFloat`.
 
+A culture can be given to read or write a number as in a country:
+
+```
+"1 234,50" parseFloat "fr-FR"         // #ok 1234.5
+23.4 string "fr-FR"                   // "23,4"
+text parseFloat () currentCulture     // the culture of the system, for example "fr-FR"
+```
+
+The separators of thousands are then accepted, if they are at the right place. They are not written by `string`.
+
 The length of `a ++ b` is the sum of the lengths of `a` and `b`. An accent can be a separate code point, and some emojis are made of several ones. `left` and `right` count what is seen as one character. For the other functions, use `chars`: `s chars \ take 3 \ join ""`.
 
 ### Code points

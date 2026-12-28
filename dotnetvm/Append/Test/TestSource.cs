@@ -49,6 +49,7 @@ namespace Append.Test
             TestTakeAndSkip();
             TestCodepoints();
             TestParsing();
+            TestCultures();
             TestMatch();
             TestTagErrors();
             TestLogic();
@@ -1509,6 +1510,38 @@ namespace Append.Test
             Gives("var a: [int -> int]\na isEmpty", "yes");
             Gives("(1..<1) isEmpty", "yes");
             Gives("(1..=1) isEmpty", "no");
+        }
+
+        private void TestCultures()
+        {
+            Gives("\"23,40\" parseFloat \"fr-FR\"", "#ok 23.4");
+            Gives("\"1 234,5\" parseFloat \"fr-FR\"", "#ok 1234.5");
+            Gives("\"-1 234 567\" parseFloat \"fr-FR\"", "#ok (-1234567.0)");
+            Gives("\"23.40\" parseFloat \"en-US\"", "#ok 23.4");
+            Gives("\"1,234,567.5\" parseFloat \"en-US\"", "#ok 1234567.5");
+            Gives("\"1.234,5\" parseFloat \"de-DE\"", "#ok 1234.5");
+            Gives("\"12,34,567\" parseFloat \"hi-IN\"", "#ok 1234567.0");
+            Gives("\"12\" parseFloat \"fr-FR\"", "#ok 12.0");
+            Gives("\"23.40\" parseFloat \"\"", "#ok 23.4");
+            Gives("\"23.40\" parseFloat \"fr-FR\"", "#none");
+            Gives("\"1,5\" parseFloat \"en-US\"", "#none");
+            Gives("\"1.5\" parseFloat \"de-DE\"", "#none");
+            Gives("\"1,2345\" parseFloat \"en-US\"", "#none");
+            Gives("\",123\" parseFloat \"en-US\"", "#none");
+            Gives("\"1,5,0\" parseFloat \"fr-FR\"", "#none");
+            Gives("\"1.5,123\" parseFloat \"en-US\"", "#none");
+            Gives("\"\" parseFloat \"fr-FR\"", "#none");
+            Gives("\"1,,234\" parseFloat \"en-US\"", "#none");
+            Gives("\"1 234\" parseInt \"fr-FR\"", "#ok 1234");
+            Gives("\"12,5\" parseInt \"fr-FR\"", "#none");
+            Gives("23.4 string \"fr-FR\"", "\"23,4\"");
+            Gives("-1234.5 string \"en-US\"", "\"-1234.5\"");
+            Gives("4.0 string \"fr-FR\"", "\"4,0\"");
+            Gives("1234 string \"fr-FR\"", "\"1234\"");
+            Gives("(1.0 / 0.0) string \"fr-FR\"", "\"#inf\"");
+            Gives("let c = () currentCulture\n(\"1.5\" parseFloat c) = (\"1.5\" parseFloat () currentCulture)", "yes");
+            Gives("func s: string 'parseLocal' => s parseFloat () currentCulture\n\"12\" parseLocal", "#ok 12.0");
+            Fails("\"1\" parseFloat \"french\"", "line 1, column 5: There is no culture 'french'. Write for example \"en-US\" or \"fr-FR\".");
         }
 
         private void TestMatch()
