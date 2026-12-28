@@ -8,7 +8,7 @@
         public const string Composition = ">>";
         public const string BitNegationStrong = "!";
         public const string FunctionCall = "( )";
-        public const string Multiplication = "* / div % mod";
+        public const string Multiplication = "* / div mod";
         public const string Addition = "+ -";
         public const string Range = Types.RangeValue.Included + " " + Types.RangeValue.Excluded;
         public const string Concat = "++";
@@ -26,7 +26,7 @@
         public const string Ternary = "? else";
         public const string Case = "|";
         public const string Piping = "\\";
-        public const string Assignment = ":= += -= *= /= %= ^= &= ++= \\=";
+        public const string Assignment = ":= += -= *= /= ^= &= ++= \\=";
 
         public static bool IsOperatorChar(char c)
         {

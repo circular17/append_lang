@@ -1,5 +1,5 @@
 // "&" and "or" evaluate the right side only when it is needed
-func n: int 'divides' total: int => n != 0 & total % n = 0
+func n: int 'divides' total: int => n != 0 & total mod n = 0
 
 func year: int 'isLeap'
   => 4 divides year & 100 !divides year or 400 divides year

@@ -47,9 +47,17 @@ price * quantity \ decimals 2     // "70.20"
 |---|---|
 | `7 / 2` | `3.5`: dividing two integers gives a `float` |
 | `7 div 2` | `3`: division of integers without decimals |
-| `7 mod 2` | `1`: what remains. It can also be written `7 % 2`. |
+| `7 mod 2` | `1`: what remains |
 
 `div` and `mod` are reserved words, with the same priority as `*` and `/`. They truncate towards zero: `-7 div 2` is `-3` and `-7 mod 2` is `-1`. A `float` contains exactly the integers up to 9007199254740992, so use `div` for larger ones.
+
+A division of two integers written in the program is a way to write a number, so it can also be a `decimal`:
+
+```
+var d: decimal = 1 / 2      // 0.5
+d := d * (3 / 4)            // 0.375
+d := d * (2 * 4 / 3)        // error: this is a calculation, which gives a float
+```
 
 ### Special numbers
 
@@ -58,7 +66,7 @@ The types `int`, `float` and `decimal` contain `#inf`, `-#inf` and `#undef`, so 
 | | |
 |---|---|
 | `#inf`, `-#inf` | the result is too large, or a division by zero: `5 / 0`, `-5 / 0` |
-| `#undef` | there is no result: `0 / 0`, `#inf - #inf`, `5 % 0` |
+| `#undef` | there is no result: `0 / 0`, `#inf - #inf`, `5 mod 0` |
 
 ```
 n = 0 ? "no value" else "{total / n}"    // before the calculation
@@ -146,7 +154,7 @@ var a: int         // default value: 0, 0.0, no or ""
 var b: int = 5
 var c = 5          // the type is inferred
 a := 1
-a += 2             // also -= *= /= %= ++=
+a += 2             // also -= *= /= ++=
 
 a \= double        // a := a \ double
 
@@ -187,7 +195,7 @@ func () 'answer' => 42
 - The return type can be written after the parameters: `func a: int 'inc' -> int => a + 1`. It is **required if the function is called before the end of its definition**, in particular if it is recursive.
 - With a declared return type, a function can be called anywhere in its block. Otherwise, only after its definition.
 - Several functions can have the same name with different parameter types.
-- The operators `* / div % mod + - ++ < <= = != >= >` can be defined for other types: `func a: int '+' b: float => a float + b`.
+- The operators `* / div mod + - ++ < <= = != >= >` can be defined for other types: `func a: int '+' b: float => a float + b`.
 - A nested function has access to the variables of the enclosing functions.
 - A function calling itself as its last action does not use more memory.
 
@@ -211,7 +219,7 @@ From the strongest to the weakest:
 1. literals, variables, brackets, `a[i]`
 2. `-a !a`
 3. function calls: `a f b; c`, `a !f b`, and tags: `#tag a`
-4. `* / div % mod`
+4. `* / div mod`
 5. `+ -`
 6. `..= ..<`
 7. `++`
@@ -222,7 +230,7 @@ From the strongest to the weakest:
 12. pipe: `a \ f b`
 13. `condition ? a else b`, and a pipe after it
 14. `a | pattern -> b`
-15. `:= += -= *= /= %= ++= &= \=`
+15. `:= += -= *= /= ++= &= \=`
 
 So `6 factorial * 2` is `(6 factorial) * 2`. Operators of the same level group to the left.
 
