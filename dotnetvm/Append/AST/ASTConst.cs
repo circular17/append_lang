@@ -13,6 +13,6 @@ namespace Append.AST
         }
 
         internal override string ToString(int surroundingPriority) 
-            => Value.TypeId == TypeId.String ? StringTypeDef.Escape(Value.ToString()) : Value.ToString();
+            => Value.TypeId is TypeId.String or TypeId.Codepoint ? StringTypeDef.Escape(Value.ToString()) : Value.ToString();
     }
 }

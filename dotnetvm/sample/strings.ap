@@ -11,3 +11,25 @@ i <= 5 loop {
 // "++" joins strings
 func value: int 'bar' => "[" ++ "#" repeat value ++ "]"
 "{3 bar} {5 bar}" print
+
+// Taking a part of a string, or going through it
+"hello" take 1 \ print
+"hello" chars \ sort '<' \ join "-" \ print
+
+// Code points are written like a string, and have a number
+func c: codepoint 'shifted' {
+  c < "a" or c > "z" ? return c
+  (c ordinal - "a" ordinal + 3) % 26 + "a" ordinal \ codepoint \ fill c
+}
+"hello" codes \ map 'ordinal' \ print
+"hello" codes \ map 'shifted' \ join "" \ print
+
+func c: codepoint 'digit' -> int?
+  => c >= "0" & c <= "9" ? c ordinal - "0" ordinal else #none
+
+func text: string 'number' -> int? {
+  var n = 0
+  text codes \ loop @c { n := n * 10 + (c digit \ require) }
+  text count > 0 ? n else #none
+}
+["125" number, "12a" number] print

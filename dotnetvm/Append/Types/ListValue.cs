@@ -82,6 +82,37 @@
             return MakeList(source.Items.Where((_, i) => i != dropped), list.TypeId);
         }
 
+        internal static Value Take(Value list, Value count)
+        {
+            var items = Of(list).Items;
+            return MakeList(items.Take(LimitCount(count, items.Count)), list.TypeId);
+        }
+
+        internal static Value Skip(Value list, Value count)
+        {
+            var items = Of(list).Items;
+            return MakeList(items.Skip(LimitCount(count, items.Count)), list.TypeId);
+        }
+
+        internal static Value TakeLast(Value list, Value count)
+        {
+            var items = Of(list).Items;
+            return MakeList(items.Skip(items.Count - LimitCount(count, items.Count)), list.TypeId);
+        }
+
+        internal static Value SkipLast(Value list, Value count)
+        {
+            var items = Of(list).Items;
+            return MakeList(items.Take(items.Count - LimitCount(count, items.Count)), list.TypeId);
+        }
+
+        /// <summary>
+        /// Number of elements to take or skip, among the ones that exist
+        /// </summary>
+        internal static int LimitCount(Value count, int available)
+            => count.Data.Int != Number.Undefined ? (int)Math.Clamp(count.Data.Int, 0, available)
+                : throw new RunException($"The number of elements cannot be {count}.");
+
         private static Value MakeList(IEnumerable<Value> items, TypeId type)
             => Value.FromObject(new ListValue([.. items.Select(i => i.Share())]), type);
 

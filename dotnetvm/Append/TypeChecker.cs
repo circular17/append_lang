@@ -130,6 +130,9 @@ namespace Append
                 expected = WithPossibilities(expected);
             switch (node)
             {
+                case ASTConst when IsCodepointLiteral(node, out var codepoint) && IsCodepointExpected(expected):
+                    return new ASTConst(codepoint) { Type = TypeId.Codepoint, Position = node.Position };
+
                 case ASTConst constant:
                     node.Type = constant.Value.TypeId;
                     break;
@@ -323,6 +326,36 @@ namespace Append
         private static bool IsNumber(TypeId type) => type is TypeId.Int or TypeId.Float;
 
         /// <summary>
+        /// Whether it is a string literal with only one code point, like "a", which can be a string or a codepoint
+        /// </summary>
+        private static bool IsCodepointLiteral(ASTNode node, out Value codepoint)
+        {
+            codepoint = default;
+            return node is ASTConst { Value.TypeId: TypeId.String } text 
+                && CodepointTypeDef.TryParse(StringTypeDef.GetValue(text.Value), out codepoint);
+        }
+
+        private bool IsCodepointExpected(IReadOnlyCollection<TypeId>? expected)
+            => (expected ?? []).Any(t => t == TypeId.Codepoint || FindOutcome(t)?.ValueType == TypeId.Codepoint
+                || FindTagType(t) is { } choice && choice.Others.Contains(TypeId.Codepoint) && !choice.Others.Contains(TypeId.String));
+
+        /// <summary>
+        /// Whether the type of the value depends on what is around, like #inf and "a"
+        /// </summary>
+        private static bool IsFlexible(ASTNode node)
+            => node is ASTSpecialNumber || IsCodepointLiteral(node, out _)
+                || node is ASTList { SubNodeCount: > 0 } list && Enumerable.Range(0, list.SubNodeCount).All(i => IsFlexible(list.GetSubNode(i)));
+
+        /// <summary>
+        /// Inside of a list or a dictionary, "a" is a string if both are possible
+        /// </summary>
+        private static TypeId[] PreferString(IEnumerable<TypeId> types)
+        {
+            var distinct = types.Distinct().ToArray();
+            return distinct.Contains(TypeId.String) ? [.. distinct.Where(t => t != TypeId.Codepoint)] : distinct;
+        }
+
+        /// <summary>
         /// Finds if "#inf" or "#undef" is an int or a float
         /// </summary>
         private TypeId FindNumberType(ASTSpecialNumber number, IReadOnlyCollection<TypeId>? expected)
@@ -345,6 +378,12 @@ namespace Append
             if (functionName == NativeTypes.Finite)
                 foreach (var type in new[] { TypeId.Int, TypeId.Float })
                     FindOutcomeType(type, canFail: false);
+            else if (functionName is "at" or "first" or "last" or "codepoint")
+                FindOutcomeType(TypeId.Codepoint, canFail: false);
+            else if (functionName == "codes")
+                FindListType(TypeId.Codepoint);
+            else if (functionName is "chars" or "join")
+                FindListType(TypeId.String);
         }
 
         private TypeId CheckSubNode(ASTNode parent, int index, Scope scope, Context context, bool used, bool tail,
@@ -365,6 +404,8 @@ namespace Append
             if (type != expected)
                 throw new CompileException(
                     $"The {target} is of type {NameOf(expected)} but the value is of type {NameOf(type)}."
+                        + (expected == TypeId.Codepoint && parent.GetSubNode(index) is ASTConst { Value.TypeId: TypeId.String } text
+                            ? $" It contains {TextFunctions.Count(text.Value)} code points." : "")
                         + (FindOutcome(expected)?.ValueType == type && type != TypeId.Void 
                             ? $" Write #{OutcomeTypeDef.OkTag} before the value." : DescribeTagDifference(expected, type)),
                     PositionOf(parent.GetSubNode(index), parent));
@@ -408,7 +449,7 @@ namespace Append
                 throw new CompileException($"The variable '{definition.Name}' has no value.", definition.Position);
             definition.IsList = FindList(type) != null;
             definition.IsDictionary = FindDictionary(type) != null;
-            if (definition.InitialValue == null && Types.GetTypeDef(type) is TagTypeDef or TupleTypeDef or RecordTypeDef or FunctionTypeDef)
+            if (definition.InitialValue == null && Types.GetTypeDef(type) is TagTypeDef or TupleTypeDef or RecordTypeDef or FunctionTypeDef or CodepointTypeDef)
                 throw new CompileException($"The variable '{definition.Name}' needs an initial value, "
                     + $"as there is no default value for {NameOf(type)}.", definition.Position);
 
@@ -485,9 +526,9 @@ namespace Append
             {
                 // #inf can have several types
                 var first = i;
-                while (node.GetSubNode(first) is ASTSpecialNumber && first + 2 < node.SubNodeCount)
+                while (IsFlexible(node.GetSubNode(first)) && first + 2 < node.SubNodeCount)
                     first += 2;
-                types[i] = CheckSubNode(node, first, scope, context, used: true, tail: false, [.. suitable.Select(d => d.Parameters[i]).Distinct()]);
+                types[i] = CheckSubNode(node, first, scope, context, used: true, tail: false, PreferString(suitable.Select(d => d.Parameters[i])));
                 if (types[i] is TypeId.None or TypeId.Void)
                     throw new CompileException($"There is no {(i == 0 ? "key" : "value")} to put in the dictionary.", PositionOf(node.GetSubNode(first), node));
                 for (int j = i; j < node.SubNodeCount; j += 2)
@@ -537,9 +578,9 @@ namespace Append
                 throw new CompileException("The type of [] is not known here: store it in a variable with a type.", 
                     list.Position);
             // the first element tells the type, except #inf which can have several ones
-            var first = Math.Max(0, Enumerable.Range(0, list.SubNodeCount).ToList().FindIndex(i => list.GetSubNode(i) is not ASTSpecialNumber));
+            var first = Math.Max(0, Enumerable.Range(0, list.SubNodeCount).ToList().FindIndex(i => !IsFlexible(list.GetSubNode(i))));
             var elementType = CheckSubNode(list, first, scope, context, used: true, tail: false, 
-                [.. expectedLists.Select(t => FindList(t)!.ElementType)]);
+                PreferString(expectedLists.Select(t => FindList(t)!.ElementType)));
             if (elementType is TypeId.None or TypeId.Void)
                 throw new CompileException("There is no value to put in the list.", PositionOf(list.GetSubNode(first), list));
             for (int i = 0; i < list.SubNodeCount; i++)
@@ -840,7 +881,7 @@ namespace Append
         {
             CheckValue(node, 0, scope, context, TypeId.Bool, "condition");
             // the first value gives an indication for the other one, except #inf which can have several types
-            var (first, second) = node.GetSubNode(1) is ASTSpecialNumber ? (2, 1) : (1, 2);
+            var (first, second) = IsFlexible(node.GetSubNode(1)) ? (2, 1) : (1, 2);
             var firstType = CheckSubNode(node, first, scope, context, used, tail, expected);
             CheckSubNode(node, second, scope, context, used, tail, expected ?? HintFrom(firstType));
             var (yesType, noType) = (node.GetSubNode(1).Type, node.GetSubNode(2).Type);
@@ -1353,6 +1394,8 @@ namespace Append
                         when choice.Others.Where(IsNumber).ToArray() is [var number] => number,
                     ComparisonPattern { OperatorName: not "!=", Value: ASTConst constant } 
                         when choice.Others.Contains(constant.Value.TypeId) => constant.Value.TypeId,
+                    ComparisonPattern { OperatorName: not "!=" } comparison when choice.Others.Contains(TypeId.Codepoint)
+                        && IsCodepointLiteral(comparison.Value, out _) => TypeId.Codepoint,
                     _ => TypeId.None
                 };
                 if (pattern.ChosenType != TypeId.None)
@@ -1770,9 +1813,10 @@ namespace Append
         /// </summary>
         private bool CanBe(ASTNode node, TypeId type)
         {
-            var isSimple = type == TypeId.Int || type == TypeId.Float || type == TypeId.Bool || type == TypeId.String;
+            var isSimple = type is TypeId.Int or TypeId.Float or TypeId.Bool or TypeId.String or TypeId.Codepoint;
             return node switch
             {
+                ASTConst when type == TypeId.Codepoint => IsCodepointLiteral(node, out _),
                 ASTConst constant => constant.Value.TypeId == type || IsConvertible(constant.Value.TypeId, type),
                 ASTList { SubNodeCount: > 0 } => FindList(type) is ListTypeDef list 
                     ? Enumerable.Range(0, node.SubNodeCount).All(i => CanBe(node.GetSubNode(i), list.ElementType))
@@ -1818,8 +1862,9 @@ namespace Append
                 .Select(f => new GenericCall(f)).ToList();
 
             // in "#inf - x", the second value tells the type
-            int[] order = types.Length == 2 && Operations.IsOperator(call.FunctionName) && call.Parameters[0] is ASTSpecialNumber 
-                ? [1, 0] : [.. Enumerable.Range(0, types.Length)];
+            IEnumerable<int> order = [.. Enumerable.Range(0, types.Length)];
+            if (ASTListOperation.ParameterCountOf(call.FunctionName) != types.Length && !call.Parameters.Any(p => p is ASTLambda or ASTFunctionRef))
+                order = [.. order.OrderBy(i => IsFlexible(call.Parameters[i]) ? 1 : 0)];
             foreach (var i in order)
             {
                 TypeId[] suitable = [.. FindCandidates().Select(f => f.Variables[i].TypeId)
@@ -1827,6 +1872,10 @@ namespace Append
                 // the value can be of another type than the ones that are known
                 suitable = suitable.Contains(TypeId.None) && call.Parameters[i] is not (ASTLambda or ASTFunctionRef) 
                     ? [] : [.. suitable.Where(t => t != TypeId.None)];
+                // "a" is preferably a codepoint, if the other values are then suitable
+                if (suitable.Contains(TypeId.String) && !FindCandidates().Any(f => f.Variables[i].TypeId == TypeId.Codepoint
+                    && Enumerable.Range(0, types.Length).All(j => types[j] != TypeId.None || CanBe(call.Parameters[j], f.Variables[j].TypeId))))
+                    suitable = [.. suitable.Where(t => t != TypeId.Codepoint)];
                 // the functions of a type of list only exist once it has been used
                 if (generic.Count == 0 && FindCandidates().Any(f => f.Intrinsic != null) && !suitable.Any(t => CanBe(call.Parameters[i], t)))
                     suitable = [];
@@ -2043,6 +2092,8 @@ namespace Append
         /// </summary>
         private TypeId FindListType(TypeId elementType)
         {
+            if (elementType == TypeId.Codepoint)
+                FindListType(TypeId.String); // ["a"] is a list of strings if nothing tells otherwise
             var list = new ListTypeDef(NameOf(elementType), elementType);
             if (GlobalScope.TryFindType(list.Name, out var found))
                 return found.RefTypeId;

@@ -14,6 +14,7 @@ A program is a sequence of instructions, one per line. Comments are `// ...` and
 | `float` | `1.5`, `4.0`, `1e3` | 64 bits |
 | `bool` | `yes`, `no` | |
 | `string` | `"hello"` | see [Strings](#strings) |
+| `codepoint` | `"a"` | one [code point](#code-points) of a string |
 | `void` | `()` | absence of value |
 
 There is no implicit conversion. `2 float`, `2.9 int` (which truncates) and `2 string` convert explicitly.
@@ -60,8 +61,33 @@ Any expression giving an `int`, `float`, `bool` or `string` can be in braces, in
 | `s count` | number of Unicode code points |
 | `"ab" repeat 3` | `"ababab"` |
 | `s left 10`, `s right 10` | adds spaces to reach this width, with the text on the left or on the right: `"{name left 10}{price string \ right 8}"` |
+| `s has "ab"` | whether it contains this string or `codepoint` |
+| `s take 3`, `s takeLast 3` | the first or last code points |
+| `s skip 3`, `s skipLast 3` | the other ones |
+| `s first`, `s last`, `s at 5` | `codepoint?`, as there may be none |
+| `s codes` | `[codepoint]` |
+| `s chars` | `[string]`, what is seen as characters |
+| `["a", "b"] join ", "` | `"a, b"`, also with a `[codepoint]` |
 
-The length of `a ++ b` is the sum of the lengths of `a` and `b`. An accent can be a separate code point, and some emojis are made of several ones. `left` and `right` count what is seen as one character.
+The length of `a ++ b` is the sum of the lengths of `a` and `b`. An accent can be a separate code point, and some emojis are made of several ones. `left` and `right` count what is seen as one character. For the other functions, use `chars`: `s chars \ take 3 \ join ""`.
+
+### Code points
+
+A string is a sequence of Unicode code points. A `codepoint` is written like a string that contains only one:
+
+```
+var c: codepoint = "a"
+c >= "a" & c <= "z"
+"été" codes \ map 'ordinal'              // [233, 116, 233]
+
+func c: codepoint 'digit' -> int?
+  => c >= "0" & c <= "9" ? c ordinal - "0" ordinal else #none
+```
+
+- `"a"` is a `string`, unless a `codepoint` is needed. If a function exists for both, it is a `codepoint`. A variable of type `string` is never converted: use `s first`.
+- `c ordinal` is its number, and `233 codepoint` gives a `codepoint?`, as some numbers do not correspond to a code point.
+- `s ++ c` and `c ++ s` give a string. `c string` converts it.
+- There is no default value, so a variable needs an initial value.
 
 ## Variables and constants
 
@@ -534,6 +560,8 @@ grid[1][0] := 9
 |---|---|
 | `a count` | number of elements |
 | `a first`, `a last`, `a at 5` | optional value: `#ok` or `#none` |
+| `a take 3`, `a takeLast 3` | the first or last elements, or all of them if there are fewer |
+| `a skip 3`, `a skipLast 3` | the other ones |
 | `a has 5` | whether this value is in the list |
 | `a without 5` | same list without this value, wherever it is |
 | `a dropAt 0` | same list without the element at this index, which must exist |
