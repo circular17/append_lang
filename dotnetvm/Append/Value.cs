@@ -25,6 +25,9 @@ namespace Append
         public static Value FromFloat(double value)
             => new(TypeId.Float, new Data64 { Float = value });
 
+        public static Value FromCodepoint(long code)
+            => new(TypeId.Codepoint, new Data64 { Int = code });
+
         public static Value FromString(string value)
             => FromObject(value, TypeId.String);
 
@@ -64,6 +67,7 @@ namespace Append
                 TypeId.Bool => BoolTypeDef.BoolLitterals[Data.Bool ? 1 : 0],
                 TypeId.Int => IntTypeDef.Format(Data.Int),
                 TypeId.Float => FloatTypeDef.Format(Data.Float),
+                TypeId.Codepoint => CodepointTypeDef.Format(Data.Int),
                 TypeId.String => (string)Object!,
                 TypeId.Range => Object!.ToString()!,
                 _ when Object is FunctionValue => "<function>",

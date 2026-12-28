@@ -14,5 +14,22 @@ func value: int 'bar' => "[" ++ "#" repeat value ++ "]"
 
 // Taking a part of a string, or going through it
 "hello" take 1 \ print
-"hello" characters \ sort '<' \ join "-" \ print
-"Hi" codes \ map @c => c + 1 \ fromCodes \ print
+"hello" chars \ sort '<' \ join "-" \ print
+
+// Code points are written like a string, and have a number
+func c: codepoint 'shifted' {
+  c < "a" or c > "z" ? return c
+  (c unicode - "a" unicode + 3) % 26 + "a" unicode \ codepoint \ fill c
+}
+"hello" codes \ map 'unicode' \ print
+"hello" codes \ map 'shifted' \ join "" \ print
+
+func c: codepoint 'digit' -> int?
+  => c >= "0" & c <= "9" ? c unicode - "0" unicode else #none
+
+func text: string 'number' -> int? {
+  var n = 0
+  text codes \ loop @c { n := n * 10 + (c digit \ require) }
+  text count > 0 ? n else #none
+}
+["125" number, "12a" number] print

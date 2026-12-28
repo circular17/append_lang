@@ -109,7 +109,7 @@ namespace Append.Types
             return a.TypeId switch
             {
                 TypeId.Bool => a.Data.Bool == b.Data.Bool,
-                TypeId.Int => a.Data.Int == b.Data.Int,
+                TypeId.Int or TypeId.Codepoint => a.Data.Int == b.Data.Int,
                 TypeId.Float => Number.AreEqual(a.Data.Float, b.Data.Float),
                 TypeId.String => StringTypeDef.GetValue(a) == StringTypeDef.GetValue(b),
                 TypeId.Range => RangeValue.Of(a) == RangeValue.Of(b),
@@ -199,6 +199,6 @@ namespace Append.Types
         }
 
         private static string SimpleValueToText(Value value)
-            => value.TypeId == TypeId.String ? StringTypeDef.Escape(value.ToString()) : value.ToString();
+            => value.TypeId is TypeId.String or TypeId.Codepoint ? StringTypeDef.Escape(value.ToString()) : value.ToString();
     }
 }

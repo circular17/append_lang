@@ -55,30 +55,30 @@
         public static Value SkipLast(Value text, Value count) => Split(text, count, fromEnd: true).Start;
 
         /// <summary>
-        /// Code point at this index, as a string, or null if there is none
+        /// Code point at this index, or null if there is none
         /// </summary>
-        public static string? At(Value text, long index)
+        public static Value? At(Value text, long index)
         {
             var value = StringTypeDef.GetValue(text);
             if (index < 0 || index >= value.Length || index >= CountCodes(value))
                 return null;
-            var position = FindCode(value, (int)index);
-            return value.Substring(position, CodeLength(value, position));
+            return ReadCode(value, FindCode(value, (int)index));
         }
 
-        public static string? Last(Value text) => At(text, CountCodes(StringTypeDef.GetValue(text)) - 1);
+        public static Value? Last(Value text) => At(text, CountCodes(StringTypeDef.GetValue(text)) - 1);
+
+        /// <summary>
+        /// Code point with this number, or null if there is none
+        /// </summary>
+        public static Value? FromNumber(long code)
+            => code is >= 0 and <= 0x10FFFF && System.Text.Rune.IsValid((int)code) ? Value.FromCodepoint(code) : null;
+
+        private static Value ReadCode(string text, int position)
+            => Value.FromCodepoint(System.Text.Rune.TryGetRuneAt(text, position, out var rune) 
+                ? rune.Value : System.Text.Rune.ReplacementChar.Value);
 
         public static Value ToCodes(Value text, TypeId listType)
-            => Value.FromObject(new ListValue([.. StringTypeDef.GetValue(text).EnumerateRunes().Select(r => Value.FromInt(r.Value))]), listType);
-
-        public static Value FromCodes(Value codes)
-        {
-            var text = new System.Text.StringBuilder();
-            foreach (var code in ListValue.Of(codes).Items)
-                text.Append(code.Data.Int is >= 0 and <= 0x10FFFF && System.Text.Rune.TryCreate((int)code.Data.Int, out var rune) 
-                    ? rune.ToString() : throw new RunException($"{code} is not a Unicode code point."));
-            return Value.FromString(text.ToString());
-        }
+            => Value.FromObject(new ListValue([.. StringTypeDef.GetValue(text).EnumerateRunes().Select(r => Value.FromCodepoint(r.Value))]), listType);
 
         /// <summary>
         /// What is seen as characters, each one being a string that can contain several code points
@@ -93,7 +93,7 @@
         }
 
         public static Value Join(Value list, Value separator)
-            => Value.FromString(string.Join(StringTypeDef.GetValue(separator), ListValue.Of(list).Items.Select(StringTypeDef.GetValue)));
+            => Value.FromString(string.Join(StringTypeDef.GetValue(separator), ListValue.Of(list).Items.Select(i => i.ToString())));
 
         public static Value Repeat(Value text, Value count)
         {

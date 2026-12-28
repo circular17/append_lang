@@ -47,6 +47,7 @@ namespace Append.Test
             TestSeveralLines();
             TestMissingPipe();
             TestTakeAndSkip();
+            TestCodepoints();
             TestMatch();
             TestTagErrors();
             TestLogic();
@@ -1380,21 +1381,76 @@ namespace Append.Test
             Gives("\"hello\" at (-1)", "#none");
             Gives(accents + " at 3", "#ok \"\U0001F600\"");
             Gives(accents + " at 4", "#none");
-            Gives("\"hello\" first \\ fill \"\"", "\"h\"");
+            Gives("\"hello\" first \\ fill \"?\"", "\"h\"");
             Gives(accents + " last", "#ok \"\U0001F600\"");
             Gives("\"\" last", "#none");
             Gives("[\"a\"] at 0", "#ok \"a\"");
 
-            Gives(accents + " codes", "[101, 769, 116, 128512]");
-            Gives(accents + " codes \\ fromCodes \\ count", "4");
-            Gives("[72, 105] fromCodes", "\"Hi\"");
-            Fails("[55296] fromCodes", "line 1, column 9: 55296 is not a Unicode code point.");
-            Fails("[-1] fromCodes", "line 1, column 6: -1 is not a Unicode code point.");
-            Gives(accents + " characters \\ count", "3");
-            Gives(accents + " characters \\ take 1 \\ join \"\" \\ count", "2");
+            Gives("\"abc\" codes", "[\"a\", \"b\", \"c\"]");
+            Gives(accents + " codes \\ map 'unicode'", "[101, 769, 116, 128512]");
+            Gives(accents + " codes \\ join \"\" \\ count", "4");
+            Gives(accents + " chars \\ count", "3");
+            Gives(accents + " chars \\ take 1 \\ join \"\" \\ count", "2");
             Gives("[\"a\", \"b\"] join \", \"", "\"a, b\"");
             Gives("var a: [string]\na join \", \"", "\"\"");
-            Gives("\"abc\" characters \\ map @c => c ++ c \\ join \"-\"", "\"aa-bb-cc\"");
+            Gives("\"abc\" chars \\ map @c => c ++ c \\ join \"-\"", "\"aa-bb-cc\"");
+        }
+
+        private void TestCodepoints()
+        {
+            Gives("var c: codepoint = \"a\"\nc", "\"a\"");
+            Gives("\"a\" unicode", "97");
+            Gives("\"{\"a\" unicode}\"", "\"97\"");
+            Gives("233 codepoint", "#ok \"\u00E9\"");
+            Gives("(-1) codepoint", "#none");
+            Gives("55296 codepoint", "#none");
+            Gives("1114112 codepoint", "#none");
+            Gives("#inf codepoint", "#none");
+            Gives("233 codepoint \\ fill \"?\" \\ unicode", "233");
+            Gives("(-1) codepoint \\ fill \"?\"", "\"?\"");
+            Gives("func c: codepoint 'digit' -> int?\n  => c >= \"0\" & c <= \"9\" ? c unicode - \"0\" unicode else #none\nfunc text: string 'number' -> int? {\n  var n = 0\n  text codes \\ loop @c { n := n * 10 + (c digit \\ require) }\n  text count > 0 ? n else #none\n}\n\"125\" number", "#ok 125");
+            Gives("func c: codepoint 'digit' -> int?\n  => c >= \"0\" & c <= \"9\" ? c unicode - \"0\" unicode else #none\nfunc text: string 'number' -> int? {\n  var n = 0\n  text codes \\ loop @c { n := n * 10 + (c digit \\ require) }\n  text count > 0 ? n else #none\n}\n\"12a\" number", "#none");
+            Gives("func c: codepoint 'digit' -> int?\n  => c >= \"0\" & c <= \"9\" ? c unicode - \"0\" unicode else #none\nfunc text: string 'number' -> int? {\n  var n = 0\n  text codes \\ loop @c { n := n * 10 + (c digit \\ require) }\n  text count > 0 ? n else #none\n}\n\"\" number", "#none");
+            Gives("func c: codepoint 'shifted' {\n  c < \"a\" or c > \"z\" ? return c\n  (c unicode - \"a\" unicode + 3) % 26 + \"a\" unicode \\ codepoint \\ fill c\n}\n\"hello xyz\" codes \\ map 'shifted' \\ join \"\"", "\"khoor abc\"");
+            Gives("var counts: [codepoint -> int]\n\"hello\" codes \\ loop @c { counts[c] fill 0 += 1 }\n(counts[\"l\"], counts)", "(#ok 2, [\"h\" -> 1, \"e\" -> 1, \"l\" -> 2, \"o\" -> 1])");
+            // the version for a codepoint is preferred when both are possible
+            Gives("func text: string 'startsWith' c: codepoint => \"{text first = #ok c} codepoint\"\nfunc text: string 'startsWith' start: string => \"{text take (start count) = start} string\"\n\"hello\" startsWith \"h\"", "\"yes codepoint\"");
+            Gives("func text: string 'startsWith' c: codepoint => \"{text first = #ok c} codepoint\"\nfunc text: string 'startsWith' start: string => \"{text take (start count) = start} string\"\n\"hello\" startsWith \"he\"", "\"yes string\"");
+            Gives("func text: string 'startsWith' c: codepoint => \"{text first = #ok c} codepoint\"\nfunc text: string 'startsWith' start: string => \"{text take (start count) = start} string\"\nlet h = \"h\"\n\"hello\" startsWith h", "\"yes string\"");
+            Gives("func c: codepoint 'f' b: int => 1\nfunc c: string 'f' b: string => 2\n\"a\" f \"b\"", "2");
+            Gives("func c: codepoint 'f' b: int => 1\nfunc c: string 'f' b: string => 2\n\"a\" f 5", "1");
+            Gives("func c: codepoint 'kind' -> string\n  | \"a\", \"e\" -> \"vowel\"\n  | > \"z\" -> \"special\"\n  | _ -> \"other\"\n\"aby~\" codes \\ map 'kind'", "[\"vowel\", \"other\", \"other\", \"special\"]");
+            Gives("let cs = \"abc\" codes\nlet c = cs[0]\nc = \"a\"", "yes");
+            Gives("let cs = \"abc\" codes\nlet c = cs[0]\n\"a\" = c", "yes");
+            Gives("let cs = \"abc\" codes\nlet c = cs[0]\n\"b\" > c", "yes");
+            Gives("let cs = \"abc\" codes\nlet c = cs[0]\ncs has \"b\"", "yes");
+            Gives("let cs = \"abc\" codes\nlet c = cs[0]\n[\"c\", \"a\"] = cs", "no");
+            Gives("let cs = \"abc\" codes\nlet c = cs[0]\n\"x\" ++ c", "\"xa\"");
+            Gives("let cs = \"abc\" codes\nlet c = cs[0]\nc ++ \"xy\"", "\"axy\"");
+            Gives("let cs = \"abc\" codes\nlet c = cs[0]\nc string", "\"a\"");
+            Gives("let cs = \"abc\" codes\nlet c = cs[0]\nyes ? \"z\" else c", "\"z\"");
+            Gives("let cs = \"abc\" codes\nlet c = cs[0]\nno ? c else \"z\"", "\"z\"");
+            Gives("let cs = \"abc\" codes\nlet c = cs[0]\n[\"z\", c]", "[\"z\", \"a\"]");
+            Gives("let cs = \"abc\" codes\nlet c = cs[0]\ncs ++ [\"d\"]", "[\"a\", \"b\", \"c\", \"d\"]");
+            Gives("let cs = \"abc\" codes\nlet c = cs[0]\n[\"d\"] ++ cs", "[\"d\", \"a\", \"b\", \"c\"]");
+            Gives("let cs = \"abc\" codes\nlet c = cs[0]\ncs sort '>'", "[\"c\", \"b\", \"a\"]");
+            Gives("let cs = \"abc\" codes\nlet c = cs[0]\ncs join \"-\"", "\"a-b-c\"");
+            Gives("let cs = \"abc\" codes\nlet c = cs[0]\n\"abc\" first = #ok c", "yes");
+            Gives("let cs = \"abc\" codes\nlet c = cs[0]\nvar o: int | codepoint = \"z\"\no\n| \"z\" -> 1\n| _ -> 2", "1");
+            Gives("let cs = \"abc\" codes\nlet c = cs[0]\n(c, \"b\") string", "\"(\"\"a\"\", \"\"b\"\")\"");
+            // otherwise, it is a string
+            Gives("let cs = \"abc\" codes\nlet c = cs[0]\nlet l = [\"a\"]\nl ++ [\"bc\"]", "[\"a\", \"bc\"]");
+            Gives("let cs = \"abc\" codes\nlet c = cs[0]\n[\"a\", \"bc\"] join \"\"", "\"abc\"");
+            Gives("let a = \"a\"\n\"a\" = a", "yes");
+            Gives("\"a\" ++ \"b\"", "\"ab\"");
+            Gives("\"a\" ++ \"bc\"", "\"abc\"");
+            Gives("\"a\" < \"b\"", "yes");
+            Gives("let cs = \"abc\" codes\nlet c = cs[0]\nvar o: string | codepoint = \"z\"\no\n| _: string -> 1\n| _ -> 2", "1");
+            Fails("var c: codepoint = \"ab\"", "line 1, column 20: The variable 'c' is of type codepoint but the value is of type string. It contains 2 code points.");
+            Fails("var c: codepoint = \"\"", "line 1, column 20: The variable 'c' is of type codepoint but the value is of type string. It contains 0 code points.");
+            Fails("let s = \"a\"\nvar c: codepoint = s", "line 2, column 20: The variable 'c' is of type codepoint but the value is of type string.");
+            Fails("var c: codepoint", "line 1, column 1: The variable 'c' needs an initial value, as there is no default value for codepoint.");
+            Fails("let s = \"ab\"\ns unicode", "line 2, column 3: There is no function 'unicode' for (string). It exists for (codepoint).");
         }
 
         private void TestMatch()
@@ -1638,7 +1694,7 @@ namespace Append.Test
             Fails("\"a {1\"", "line 1, column 6: Unterminated string.");
             Fails("\"a {1", "line 1, column 1: Unterminated string.");
             Fails("\"a {1 print}\"", "line 1, column 7: There is no value to write in the string.");
-            Fails("\"a\" ++ 1", "line 1, column 5: There is no function '++' for (string, int). It exists for (string, string).");
+            Fails("\"a\" ++ 1", "line 1, column 5: There is no function '++' for (string, int). It exists for (string, string) or (string, codepoint) or (codepoint, string).");
             Fails("\"a\" ++ 1 + 2 string", "line 1, column 10: There is no function '+' for (int, string). "
                 + "It exists for (int, int) or (float, float).");
             Fails("9223372036854775808", "line 1, column 1: Number out of range: 9223372036854775808");

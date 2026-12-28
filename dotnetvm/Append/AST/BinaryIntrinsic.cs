@@ -35,6 +35,10 @@ namespace Append.AST
 
                 new BinaryIntrinsic("++", TypeId.String, TypeId.String, 
                     (l, r) => Value.FromString(StringTypeDef.GetValue(l) + StringTypeDef.GetValue(r)), TypeId.String),
+                new BinaryIntrinsic("++", TypeId.String, TypeId.Codepoint, 
+                    (l, r) => Value.FromString(StringTypeDef.GetValue(l) + r.ToString()), TypeId.String),
+                new BinaryIntrinsic("++", TypeId.Codepoint, TypeId.String, 
+                    (l, r) => Value.FromString(l.ToString() + StringTypeDef.GetValue(r)), TypeId.String),
                 new BinaryIntrinsic("repeat", TypeId.String, TypeId.Int, TextFunctions.Repeat, TypeId.String),
                 new BinaryIntrinsic("left", TypeId.String, TypeId.Int, TextFunctions.AlignLeft, TypeId.String),
                 new BinaryIntrinsic("right", TypeId.String, TypeId.Int, TextFunctions.AlignRight, TypeId.String),
@@ -53,6 +57,13 @@ namespace Append.AST
                 new BinaryIntrinsic("!=", TypeId.String, TypeId.String, (l, r) => Value.FromBool(Compare(l, r) != 0), TypeId.Bool),
                 new BinaryIntrinsic(">=", TypeId.String, TypeId.String, (l, r) => Value.FromBool(Compare(l, r) >= 0), TypeId.Bool),
                 new BinaryIntrinsic(">", TypeId.String, TypeId.String, (l, r) => Value.FromBool(Compare(l, r) > 0), TypeId.Bool),
+
+                new BinaryIntrinsic("<", TypeId.Codepoint, TypeId.Codepoint, (l, r) => Value.FromBool(l.Data.Int < r.Data.Int), TypeId.Bool),
+                new BinaryIntrinsic("<=", TypeId.Codepoint, TypeId.Codepoint, (l, r) => Value.FromBool(l.Data.Int <= r.Data.Int), TypeId.Bool),
+                new BinaryIntrinsic("=", TypeId.Codepoint, TypeId.Codepoint, (l, r) => Value.FromBool(l.Data.Int == r.Data.Int), TypeId.Bool),
+                new BinaryIntrinsic("!=", TypeId.Codepoint, TypeId.Codepoint, (l, r) => Value.FromBool(l.Data.Int != r.Data.Int), TypeId.Bool),
+                new BinaryIntrinsic(">=", TypeId.Codepoint, TypeId.Codepoint, (l, r) => Value.FromBool(l.Data.Int >= r.Data.Int), TypeId.Bool),
+                new BinaryIntrinsic(">", TypeId.Codepoint, TypeId.Codepoint, (l, r) => Value.FromBool(l.Data.Int > r.Data.Int), TypeId.Bool),
             ];
 
         /// <summary>

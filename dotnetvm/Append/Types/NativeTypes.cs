@@ -16,6 +16,7 @@ namespace Append.Types
             RegisterType(typeManager, scope, TypeId.Bool, boolType);
             RegisterType(typeManager, scope, TypeId.Int, intType);
             RegisterType(typeManager, scope, TypeId.Float, floatType);
+            RegisterType(typeManager, scope, TypeId.Codepoint, new CodepointTypeDef());
 
             RegisterType(typeManager, scope, TypeId.BoxedBool, boolType);
             RegisterType(typeManager, scope, TypeId.BoxedInt, intType);
@@ -86,16 +87,13 @@ namespace Append.Types
             AddBinary(typeManager, scope, new("takeLast", type, TypeId.Int, ListValue.TakeLast, type));
             AddBinary(typeManager, scope, new("skipLast", type, TypeId.Int, ListValue.SkipLast, type));
             if (element == TypeId.Int)
-            {
                 AddUnary(typeManager, scope, new("list", TypeId.Range, r => RangeValue.ToList(r, type), type));
+            else if (element == TypeId.Codepoint)
                 AddUnary(typeManager, scope, new("codes", TypeId.String, s => TextFunctions.ToCodes(s, type), type));
-                AddUnary(typeManager, scope, new("fromCodes", type, TextFunctions.FromCodes, TypeId.String));
-            }
             else if (element == TypeId.String)
-            {
-                AddUnary(typeManager, scope, new("characters", TypeId.String, s => TextFunctions.ToCharacters(s, type), type));
+                AddUnary(typeManager, scope, new("chars", TypeId.String, s => TextFunctions.ToCharacters(s, type), type));
+            if (element is TypeId.Codepoint or TypeId.String)
                 AddBinary(typeManager, scope, new("join", type, TypeId.String, TextFunctions.Join, TypeId.String));
-            }
         }
 
         /// <summary>
@@ -149,13 +147,14 @@ namespace Append.Types
             AddIntrinsic(typeManager, scope, operation.Name, [type, definition.ValueType],
                 operation.ResultType, p => new ASTBinaryIntrinsic(p[0], p[1], operation));
 
-            if (!definition.CanFail && definition.ValueType == TypeId.String)
+            if (!definition.CanFail && definition.ValueType == TypeId.Codepoint)
             {
-                Value ToOptional(string? text) => Value.FromObject(text != null 
-                    ? new TagValue(definition.Ok, Value.FromString(text)) : new TagValue(definition.Missing, Value.Void), type);
+                Value ToOptional(Value? code) => Value.FromObject(code != null 
+                    ? new TagValue(definition.Ok, code.Value) : new TagValue(definition.Missing, Value.Void), type);
                 AddBinary(typeManager, scope, new("at", TypeId.String, TypeId.Int, (s, i) => ToOptional(TextFunctions.At(s, i.Data.Int)), type));
                 AddUnary(typeManager, scope, new("first", TypeId.String, s => ToOptional(TextFunctions.At(s, 0)), type));
                 AddUnary(typeManager, scope, new("last", TypeId.String, s => ToOptional(TextFunctions.Last(s)), type));
+                AddUnary(typeManager, scope, new("codepoint", TypeId.Int, n => ToOptional(TextFunctions.FromNumber(n.Data.Int)), type));
             }
 
             if (!definition.CanFail && definition.ValueType is TypeId.Int or TypeId.Float)
