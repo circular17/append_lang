@@ -449,7 +449,7 @@ namespace Append
                 FindOutcomeType(TypeId.Int, canFail: false);
             else if (functionName == "parseFloat")
                 FindOutcomeType(TypeId.Float, canFail: false);
-            else if (functionName is "chars" or "join" or "split")
+            else if (functionName is "chars" or "join" or "split" or "combinePath")
                 FindListType(TypeId.String);
             else if (functionName is "writeText" or "writeLines")
                 FindOutcomeType(TypeId.Void, canFail: true);
@@ -2084,10 +2084,6 @@ namespace Append
                         ASTListOperation.Reduce => " Write for example: a reduce 0; '+'.",
                         _ => $" Write for example: a {call.FunctionName} @x => ..."
                     };
-                else if (types.Length == 2 && types.Contains(TypeId.Int) && types.Contains(TypeId.Float)
-                    && functions.Any(f => f.SameParameterTypes([TypeId.Float, TypeId.Float])))
-                    message += $" To convert the int, write 'float' after it"
-                        + (call.Parameters.First(p => p.Type == TypeId.Int) is ASTReadVar read ? $": '{read.VarName} float'." : ".");
                 else if (types.Length == 2 && types.Contains(TypeId.Int) && types.Contains(TypeId.Float)
                     && functions.Any(f => f.SameParameterTypes([TypeId.Float, TypeId.Float])))
                     message += $" To convert the int, write 'float' after it"

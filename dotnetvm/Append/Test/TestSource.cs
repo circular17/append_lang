@@ -1620,6 +1620,12 @@ namespace Append.Test
                 var application = new VMApplication { ProgramFolder = folder };
                 Compare("app.folder", folder, StringTypeDef.GetValue(application.RunSource("app.folder")));
                 Gives("let app = 5\napp + 1", "6");
+                application = new VMApplication { ProgramFolder = folder };
+                Compare("combinePath", Path.Combine(folder, "b", "a.txt"), 
+                    StringTypeDef.GetValue(application.RunSource("[app.folder, \"b\", \"a.txt\"] combinePath")));
+                Gives($"[\"b\", \"{folder}\"] combinePath", $"\"{folder}\"");
+                Gives("[\"a.txt\"] combinePath", "\"a.txt\"");
+                Gives("var parts: [string]\nparts combinePath", "\"\"");
                 Gives("let a = app\na.folder = app.folder", "yes");
                 Fails("app.folder := \"x\"", "line 1, column 12: 'app' describes the program that runs, so it cannot be modified.");
                 Fails("app.size", "line 1, column 4: There is no field 'size' in {. folder: string, culture: string }.");

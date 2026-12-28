@@ -713,7 +713,7 @@ lines where !isEmpty \ writeLines "copy.txt" \ require
 
 A problem with a file is an error that must be handled, as there can be one even if the program is right. The files are in UTF-8.
 
-A path starts from the current folder, which is where the program is run from. For a file that goes with the program, `app.folder` is the folder containing the program, wherever it is run from: `"{app.folder}/expenses.txt" readLines`.
+A path starts from the current folder, which is where the program is run from. For a file that goes with the program, `app.folder` is the folder containing the program, wherever it is run from: `[app.folder, "expenses.txt"] combinePath \ readLines`. `combinePath` puts the separator of the system between the parts. If a part is a full path, the ones before it are ignored.
 
 ## Warnings
 

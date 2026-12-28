@@ -98,6 +98,8 @@ namespace Append.Types
                 AddBinary(typeManager, scope, new("split", TypeId.String, TypeId.String, (s, by) => TextFunctions.Split(s, by, type), type));
                 AddBinary(typeManager, scope, new("split", TypeId.String, TypeId.Codepoint, (s, by) => TextFunctions.Split(s, by, type), type));
             }
+            if (element == TypeId.String)
+                AddUnary(typeManager, scope, new("combinePath", type, TextFile.CombinePath, TypeId.String));
             if (element is TypeId.Codepoint or TypeId.String)
                 AddBinary(typeManager, scope, new("join", type, TypeId.String, TextFunctions.Join, TypeId.String));
         }

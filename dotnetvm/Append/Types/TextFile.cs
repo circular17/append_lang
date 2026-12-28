@@ -23,6 +23,12 @@ namespace Append.Types
         public static Value WriteLines(Value lines, Value path, OutcomeTypeDef result, TypeId type)
             => Try(path, "written", result, type, p => Write(p, string.Concat(ListValue.Of(lines).Items.Select(l => l + "\n"))));
 
+        /// <summary>
+        /// Path made of several parts, with the separator of the system. A full path replaces the parts before it.
+        /// </summary>
+        public static Value CombinePath(Value parts)
+            => Value.FromString(Path.Combine([.. ListValue.Of(parts).Items.Select(StringTypeDef.GetValue)]));
+
         private static Value Write(string path, string text)
         {
             File.WriteAllText(path, text, _encoding);
