@@ -1,4 +1,5 @@
-﻿using Append.AST;
+﻿using System.Globalization;
+using Append.AST;
 
 namespace Append
 {
@@ -28,7 +29,7 @@ namespace Append
         {
             _globalScope.Clear();
             _types.Clear();
-            Types.NativeTypes.AddNativeTypes(_types, _globalScope, () => ProgramFolder ?? Environment.CurrentDirectory);
+            Types.NativeTypes.AddNativeTypes(_types, _globalScope);
         }
 
         /// <summary>
@@ -79,7 +80,10 @@ namespace Append
                     Console.WriteLine("No main.");
                 return Value.Void;
             }
-            var checker = new TypeChecker(_globalScope, _types);
+            var checker = new TypeChecker(_globalScope, _types)
+            {
+                AppProperties = [("folder", ProgramFolder ?? Environment.CurrentDirectory), ("culture", CultureInfo.CurrentCulture.Name)]
+            };
             checker.Check(_main);
             foreach (var warning in checker.Warnings)
                 OnWarning?.Invoke(warning);
