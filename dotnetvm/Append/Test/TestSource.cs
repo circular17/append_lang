@@ -46,6 +46,7 @@ namespace Append.Test
             TestPipeAssignment();
             TestSeveralLines();
             TestMissingPipe();
+            TestTakeAndSkip();
             TestMatch();
             TestTagErrors();
             TestLogic();
@@ -1349,6 +1350,51 @@ namespace Append.Test
             Fails(point + "{. x = 1, y = 2 } f", "line 3, column 19: There is no function 'f' for (point).");
             Fails(point + "var l: [line] = [5]", "line 3, column 18: The element of the list is of type line but the value is of type int.");
             Fails(point + "{. x = 1 } f", "line 3, column 12: There is no function 'f' for ({. x: int }).");
+        }
+
+        private void TestTakeAndSkip()
+        {
+            Gives("[1, 2, 3] take 2", "[1, 2]");
+            Gives("[1, 2, 3] skip 2", "[3]");
+            Gives("[1, 2, 3] takeLast 2", "[2, 3]");
+            Gives("[1, 2, 3] skipLast 2", "[1]");
+            Gives("[1, 2, 3] take 5", "[1, 2, 3]");
+            Gives("[1, 2, 3] skip #inf", "[]");
+            Gives("[1, 2, 3] takeLast (-1)", "[]");
+            Gives("[1, 2, 3] skipLast 0", "[1, 2, 3]");
+            Fails("[1, 2] take #undef", "line 1, column 8: The number of elements cannot be #undef.");
+            Gives("var a = [[1], [2]]\nvar b = a take 1\nb[0][0] := 5\na", "[[1], [2]]");
+            Gives("var a = [1, 2, 3]\na \\= skip 1 \\ take 1\na", "[2]");
+
+            const string accents = "\"e\u0301t\U0001F600\""; // e, accent, t, emoji
+            Gives("\"hello\" take 3", "\"hel\"");
+            Gives("\"hello\" skip 3", "\"lo\"");
+            Gives("\"hello\" takeLast 3", "\"llo\"");
+            Gives("\"hello\" skipLast 3", "\"he\"");
+            Gives("\"hello\" take 9", "\"hello\"");
+            Gives("\"\" takeLast 2", "\"\"");
+            Gives(accents + " takeLast 1", "\"\U0001F600\"");
+            Gives(accents + " skipLast 1 \\ count", "3");
+            Gives("\"hello\" at 1", "#ok \"e\"");
+            Gives("\"hello\" at 5", "#none");
+            Gives("\"hello\" at (-1)", "#none");
+            Gives(accents + " at 3", "#ok \"\U0001F600\"");
+            Gives(accents + " at 4", "#none");
+            Gives("\"hello\" first \\ fill \"\"", "\"h\"");
+            Gives(accents + " last", "#ok \"\U0001F600\"");
+            Gives("\"\" last", "#none");
+            Gives("[\"a\"] at 0", "#ok \"a\"");
+
+            Gives(accents + " codes", "[101, 769, 116, 128512]");
+            Gives(accents + " codes \\ fromCodes \\ count", "4");
+            Gives("[72, 105] fromCodes", "\"Hi\"");
+            Fails("[55296] fromCodes", "line 1, column 9: 55296 is not a Unicode code point.");
+            Fails("[-1] fromCodes", "line 1, column 6: -1 is not a Unicode code point.");
+            Gives(accents + " characters \\ count", "3");
+            Gives(accents + " characters \\ take 1 \\ join \"\" \\ count", "2");
+            Gives("[\"a\", \"b\"] join \", \"", "\"a, b\"");
+            Gives("var a: [string]\na join \", \"", "\"\"");
+            Gives("\"abc\" characters \\ map @c => c ++ c \\ join \"-\"", "\"aa-bb-cc\"");
         }
 
         private void TestMatch()

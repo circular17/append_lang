@@ -345,6 +345,12 @@ namespace Append
             if (functionName == NativeTypes.Finite)
                 foreach (var type in new[] { TypeId.Int, TypeId.Float })
                     FindOutcomeType(type, canFail: false);
+            else if (functionName is "at" or "first" or "last")
+                FindOutcomeType(TypeId.String, canFail: false);
+            else if (functionName is "codes" or "fromCodes")
+                FindListType(TypeId.Int);
+            else if (functionName is "characters" or "join")
+                FindListType(TypeId.String);
         }
 
         private TypeId CheckSubNode(ASTNode parent, int index, Scope scope, Context context, bool used, bool tail,

@@ -11,3 +11,8 @@ i <= 5 loop {
 // "++" joins strings
 func value: int 'bar' => "[" ++ "#" repeat value ++ "]"
 "{3 bar} {5 bar}" print
+
+// Taking a part of a string, or going through it
+"hello" take 1 \ print
+"hello" characters \ sort '<' \ join "-" \ print
+"Hi" codes \ map @c => c + 1 \ fromCodes \ print

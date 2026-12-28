@@ -38,6 +38,10 @@ namespace Append.AST
                 new BinaryIntrinsic("repeat", TypeId.String, TypeId.Int, TextFunctions.Repeat, TypeId.String),
                 new BinaryIntrinsic("left", TypeId.String, TypeId.Int, TextFunctions.AlignLeft, TypeId.String),
                 new BinaryIntrinsic("right", TypeId.String, TypeId.Int, TextFunctions.AlignRight, TypeId.String),
+                new BinaryIntrinsic("take", TypeId.String, TypeId.Int, TextFunctions.Take, TypeId.String),
+                new BinaryIntrinsic("skip", TypeId.String, TypeId.Int, TextFunctions.Skip, TypeId.String),
+                new BinaryIntrinsic("takeLast", TypeId.String, TypeId.Int, TextFunctions.TakeLast, TypeId.String),
+                new BinaryIntrinsic("skipLast", TypeId.String, TypeId.Int, TextFunctions.SkipLast, TypeId.String),
 
                 new BinaryIntrinsic("=", TypeId.Bool, TypeId.Bool, (l, r) => Value.FromBool(l.Data.Bool == r.Data.Bool), TypeId.Bool),
                 new BinaryIntrinsic("!=", TypeId.Bool, TypeId.Bool, (l, r) => Value.FromBool(l.Data.Bool != r.Data.Bool), TypeId.Bool),

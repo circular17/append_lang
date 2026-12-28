@@ -60,8 +60,15 @@ Any expression giving an `int`, `float`, `bool` or `string` can be in braces, in
 | `s count` | number of Unicode code points |
 | `"ab" repeat 3` | `"ababab"` |
 | `s left 10`, `s right 10` | adds spaces to reach this width, with the text on the left or on the right: `"{name left 10}{price string \ right 8}"` |
+| `s take 3`, `s takeLast 3` | the first or last code points |
+| `s skip 3`, `s skipLast 3` | the other ones |
+| `s first`, `s last`, `s at 5` | one code point as an optional `string`: `#ok "a"` or `#none` |
+| `s codes` | `[int]`, the code points as numbers |
+| `[72, 105] fromCodes` | `"Hi"` |
+| `s characters` | `[string]`, what is seen as characters |
+| `["a", "b"] join ", "` | `"a, b"` |
 
-The length of `a ++ b` is the sum of the lengths of `a` and `b`. An accent can be a separate code point, and some emojis are made of several ones. `left` and `right` count what is seen as one character.
+The length of `a ++ b` is the sum of the lengths of `a` and `b`. An accent can be a separate code point, and some emojis are made of several ones. `left` and `right` count what is seen as one character. For the other functions, use `characters`: `s characters \ take 3 \ join ""`.
 
 ## Variables and constants
 
@@ -534,6 +541,8 @@ grid[1][0] := 9
 |---|---|
 | `a count` | number of elements |
 | `a first`, `a last`, `a at 5` | optional value: `#ok` or `#none` |
+| `a take 3`, `a takeLast 3` | the first or last elements, or all of them if there are fewer |
+| `a skip 3`, `a skipLast 3` | the other ones |
 | `a has 5` | whether this value is in the list |
 | `a without 5` | same list without this value, wherever it is |
 | `a dropAt 0` | same list without the element at this index, which must exist |
