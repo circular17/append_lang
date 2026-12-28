@@ -8,7 +8,7 @@ names
 
 // An existing function is written between quotes, including operators
 func x: int 'square' => x * x
-1..=5 \ map 'square' \ print
+1..=5 \ map square \ print
 1..=5 \ reduce 0; '+' \ print
 [3, 1, 2] sort '>' \ print
 
@@ -28,7 +28,7 @@ let addTen = 10 adder
 // Sort by a value contained in a tag
 func #person (_: string, @age: int) 'age' => age
 let people = [#person ("Ada", 36), #person ("Alan", 41), #person ("Grace", 25)]
-people sort @a; @b => a age < b age \ loop 'print'
+people sort @a; @b => a age < b age \ loop print
 
 // A lambda or a loop can directly name the values as well
 let sizes = [(3, 4), (10, 2)]

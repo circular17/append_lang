@@ -21,8 +21,8 @@ func c: codepoint 'shifted' {
   c < "a" or c > "z" ? return c
   (c ordinal - "a" ordinal + 3) % 26 + "a" ordinal \ codepoint \ fill c
 }
-"hello" codes \ map 'ordinal' \ print
-"hello" codes \ map 'shifted' \ join "" \ print
+"hello" codes \ map ordinal \ print
+"hello" codes \ map shifted \ join "" \ print
 
 func c: codepoint 'digit' -> int?
   => c >= "0" & c <= "9" ? c ordinal - "0" ordinal else #none

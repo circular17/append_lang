@@ -126,6 +126,8 @@ namespace Append
         {
             if (node is not (ASTMatchedValue or ASTCurrentElement))
                 node.Type = TypeId.Void;
+            if (FindFunctionTypes(expected) is [var wanted, ..])
+                node = ToFunction(node, wanted.Parameters.Length, scope);
             if (node is ASTList or ASTDictionary or ASTTuple or ASTRecord or ASTLambda or ASTFunctionRef)
                 expected = WithPossibilities(expected);
             switch (node)
@@ -693,6 +695,8 @@ namespace Append
             (ASTNode, Variable)? function = null;
             if (loop.Function != null)
             {
+                CreateTypesForNames(loop.Function);
+                loop.Function = ToFunction(loop.Function, 1, scope);
                 var position = loop.Function.Position;
                 ASTNode[] parameters = [new ASTMatchedValue(item, [], itemType) { Position = position }];
                 if (loop.Function is ASTFunctionRef reference)
@@ -1645,6 +1649,35 @@ namespace Append
         }
 
         /// <summary>
+        /// Where a function is needed, "name" is the function if there is no variable with this name,
+        /// and "!name" gives the opposite of its result
+        /// </summary>
+        private static ASTNode ToFunction(ASTNode node, int parameterCount, Scope scope)
+        {
+            if (node is ASTReadVar read && IsFunctionName(read, scope))
+                return new ASTFunctionRef(read.VarName) { Position = node.Position };
+            if (node is ASTCall { FunctionName: Operations.BitNegationStrong, Parameters: [ASTReadVar or ASTFunctionRef] } negation)
+            {
+                var name = negation.Parameters[0] is ASTFunctionRef reference ? reference.FunctionName : ((ASTReadVar)negation.Parameters[0]).VarName;
+                // the function can itself be in a variable, which must not be hidden
+                var prefix = name.StartsWith("value") ? "item" : "value";
+                string[] parameters = [.. Enumerable.Range(1, parameterCount).Select(i => $"{prefix}{i}")];
+                var call = new ASTCall(name, [.. parameters.Select(p => new ASTReadVar(p) { Position = node.Position })])
+                    { Position = negation.Parameters[0].Position, IsQuoted = negation.Parameters[0] is ASTFunctionRef };
+                return new ASTLambda([.. parameters.Select(p => new Parameter(p, ""))], 
+                    new ASTCall(Operations.BitNegationStrong, [call]) { Position = node.Position }) { Position = node.Position };
+            }
+            return node;
+        }
+
+        /// <summary>
+        /// Whether it is the name of a function and not of a variable
+        /// </summary>
+        private static bool IsFunctionName(ASTReadVar read, Scope scope)
+            => !scope.TryFindVariable(read.VarName, out _) 
+                && (scope.FindFunctions(read.VarName).Any() || scope.FindGenericFunctions(read.VarName).Any());
+
+        /// <summary>
         /// Finds the function to use as a value
         /// </summary>
         /// <param name="expected">Types that would be suitable, with None as a result if any is suitable. 
@@ -1791,7 +1824,8 @@ namespace Append
         private FunctionTypeDef CheckFunctionValue(ASTCall call, int index, Scope scope, Context context,
             TypeId[] parameters, TypeId returnType)
         {
-            var node = call.Parameters[index];
+            CreateTypesForNames(call.Parameters[index]);
+            var node = ToFunction(call.Parameters[index], parameters.Length, scope);
             if (node is ASTLambda lambda && lambda.Parameters.Length == parameters.Length)
                 node = CheckLambda(lambda, scope, context, parameters, returnType);
             else if (node is ASTFunctionRef reference)
@@ -1835,6 +1869,27 @@ namespace Append
         /// </summary>
         private const int MaxSignatures = 4;
 
+        /// <summary>
+        /// Whether a parameter can be a function
+        /// </summary>
+        private bool ExpectsFunction(ASTCall call, int index, Scope scope)
+            => index > 0 && (ASTListOperation.ParameterCountOf(call.FunctionName) == call.Parameters.Length && index == call.Parameters.Length - 1
+                || FindParameterCount(call, index, scope) != null);
+
+        /// <summary>
+        /// Number of parameters of the function that is needed, or null if no function of the program needs one
+        /// </summary>
+        private int? FindParameterCount(ASTCall call, int index, Scope scope)
+            => scope.FindFunctions(call.FunctionName).Concat(scope.FindGenericFunctions(call.FunctionName))
+                .Where(f => f.ParameterCount == call.Parameters.Length && f.Variables[index].TypeId != TypeId.None)
+                .Select(f => Types.GetTypeDef(f.Variables[index].TypeId)).OfType<FunctionTypeDef>().FirstOrDefault()?.Parameters.Length;
+
+        private void CreateTypesForNames(ASTNode node)
+        {
+            if (node is ASTReadVar read)
+                CreateTypesFor(read.VarName);
+        }
+
         private ASTNode ResolveCall(ASTCall call, Scope scope, Context context, bool tail)
         {
             // a function in a variable hides the other ones with the same name
@@ -1844,12 +1899,21 @@ namespace Append
 
             // "a f g" is "a f (g)", and "a f g h" is "a f (g h)"
             var argument = call.Parameters is [_, var second] && !Operations.IsOperator(call.FunctionName) ? second : null;
+            var expectsFunction = ExpectsFunction(call, call.Parameters.Length - 1, scope);
+            string? applied = null;
             while (argument is ASTCall { Parameters.Length: > 0 } inner && !Operations.IsOperator(inner.FunctionName))
-                argument = inner.Parameters[0];
-            if (argument is ASTReadVar next && !scope.TryFindVariable(next.VarName, out _) 
-                && scope.FindFunctions(next.VarName).Any())
-                throw new CompileException(Parser.DescribeMissingPipe(call.FunctionName, next.VarName)
-                    + " To use it as a value, write it between quotes.", next.Position);
+                (argument, applied) = (inner.Parameters[0], inner.FunctionName);
+            if (argument is ASTReadVar next && IsFunctionName(next, scope))
+            {
+                if (!expectsFunction)
+                    throw new CompileException(Parser.DescribeMissingPipe(call.FunctionName, next.VarName)
+                        + " To use it as a value, write it between quotes.", next.Position);
+                else if (applied != null)
+                    throw new CompileException(Parser.DescribeMissingPipe(next.VarName, applied), next.Position);
+            }
+            for (int i = 1; i < call.Parameters.Length; i++)
+                if (ExpectsFunction(call, i, scope) && FindParameterCount(call, i, scope) is int count)
+                    call.Parameters[i] = ToFunction(call.Parameters[i], count, scope);
 
             if (call.FunctionName == "list")
                 FindListType(TypeId.Int); // for the conversion of a range

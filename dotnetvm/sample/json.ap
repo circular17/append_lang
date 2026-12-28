@@ -4,7 +4,7 @@ type json = int | bool | string | [json] | #null
 // "@n: int" recognizes the type of the value
 func j: json 'sum' -> int
   | @n: int -> n
-  | @l: [json] -> l map 'sum' \ reduce 0; '+'
+  | @l: [json] -> l map sum \ reduce 0; '+'
   | _ -> 0
 
 func j: json 'describe' -> string
@@ -19,4 +19,4 @@ func j: json 'describe' -> string
 let data: json = [1, "two", [3, yes, #null], ""]
 data print
 "sum: {data sum}" print
-data | @l: [json] -> l map 'describe' \ loop 'print' | _ -> ()
+data | @l: [json] -> l map describe \ loop print | _ -> ()

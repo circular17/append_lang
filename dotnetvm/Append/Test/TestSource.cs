@@ -50,6 +50,8 @@ namespace Append.Test
             TestCodepoints();
             TestParsing();
             TestCultures();
+            TestCallsWithoutParameters();
+            TestFunctionNames();
             TestMatch();
             TestTagErrors();
             TestLogic();
@@ -1542,6 +1544,53 @@ namespace Append.Test
             Gives("let c = () currentCulture\n(\"1.5\" parseFloat c) = (\"1.5\" parseFloat () currentCulture)", "yes");
             Gives("func s: string 'parseLocal' => s parseFloat () currentCulture\n\"12\" parseLocal", "#ok 12.0");
             Fails("\"1\" parseFloat \"french\"", "line 1, column 5: There is no culture 'french'. Write for example \"en-US\" or \"fr-FR\".");
+        }
+
+        private void TestCallsWithoutParameters()
+        {
+            Gives("func () 'three' => 3\nfunc a: int 'add' b: int => a + b\nfunc a: int 'squared' => a * a\n() three squared", "9");
+            Gives("func () 'three' => 3\nfunc a: int 'add' b: int => a + b\nfunc a: int 'squared' => a * a\n() three add 4", "7");
+            Gives("func () 'three' => 3\nfunc a: int 'add' b: int => a + b\nfunc a: int 'squared' => a * a\n() three add () three", "6");
+            Gives("func () 'three' => 3\nfunc a: int 'add' b: int => a + b\nfunc a: int 'squared' => a * a\n2 add () three squared", "11");
+            Gives("func () 'three' => 3\nfunc a: int 'add' b: int => a + b\nfunc a: int 'squared' => a * a\n() three squared + 1", "10");
+            Gives("func () 'three' => 3\nfunc a: int 'add' b: int => a + b\nfunc a: int 'squared' => a * a\n() three squared \\ add 1", "10");
+            Gives("func () 'three' => 3\nfunc a: int 'add' b: int => a + b\nfunc a: int 'squared' => a * a\n() three string", "\"3\"");
+            Gives("func () 'three' => 3\nfunc a: int 'add' b: int => a + b\nfunc a: int 'squared' => a * a\nlet f = () => 5\n() f squared", "25");
+            Fails("func () 'three' => 3\nfunc a: int 'add' b: int => a + b\nfunc a: int 'squared' => a * a\n() three 4", "line 4, column 4: '() three' is a call without parameters.");
+            Fails("func () 'three' => 3\nfunc a: int 'add' b: int => a + b\nfunc a: int 'squared' => a * a\n() three squared add 1", "line 4, column 18: To apply 'add' to the result of 'squared', write '\\' between them: 'squared \\ add'.");
+            Fails("func () 'three' => 3\nfunc a: int 'add' b: int => a + b\nfunc a: int 'squared' => a * a\nlet x = 5\n() three x", "line 5, column 10: There is no function 'x' for (int).");
+        }
+
+        private void TestFunctionNames()
+        {
+            Gives("[\" a\", \"b \"] map trim", "[\"a\", \"b\"]");
+            Gives("[\"1\", \"x\"] map parseInt", "[#ok 1, #none]");
+            Gives("[\"ab\"] map codes", "[[\"a\", \"b\"]]");
+            Gives("\"a;;b\" split \";\" \\ where !isEmpty", "[\"a\", \"b\"]");
+            Gives("\"a;;b\" split \";\" \\ where isEmpty", "[\"\"]");
+            Gives("func a: int 'even' => a % 2 = 0\n[1, 2, 3] where !even \\ map string", "[\"1\", \"3\"]");
+            Gives("func a: int 'even' => a % 2 = 0\n[1, 2, 3] where !'even'", "[1, 3]");
+            Gives("func a: int 'before' b: int => a > b\n[1, 3, 2] sort before", "[3, 2, 1]");
+            Gives("func a: int 'before' b: int => a > b\n[1, 3, 2] sort !before", "[1, 2, 3]");
+            Gives("func a: int 'max' b: int => a > b ? a else b\n[1, 3, 2] reduce 0; max", "3");
+            Gives("let positive = @n: int => n > 0\n[1, -2] where !positive", "[-2]");
+            Gives("let positive = @n: int => n > 0\n[1, -2] where positive", "[1]");
+            Gives("var n = 0\nfunc a: int 'count' { n += a }\n[1, 2] loop count\nn", "3");
+            Gives("var n = 0\nfunc a: int 'record' { n += a }\n1..=3 loop record\nn", "6");
+            Gives("let f: (string => string) = trim\n\" a\" f", "\"a\"");
+            Gives("func s: string 'apply' f: (string => string) => s f\n\" a\" apply trim", "\"a\"");
+            Gives("func s: string 'test' f: (string => bool) => s f\n\" a\" test !isEmpty", "yes");
+            Gives("any T, U func x: T 'apply' f: (T => U) => x f\n\" a\" apply trim", "\"a\"");
+            Gives("func s: string 'get' -> (string => string) => trim\nlet f = \"\" get\n\" a\" f", "\"a\"");
+            Gives("any T func x: T 'same' => x\n[1, 2] map same", "[1, 2]");
+            // a variable comes first
+            Fails("let trim = 5\n[\" a\"] map trim", "line 2, column 12: 'map' needs a function of type (string => ...) but the value is of type int.");
+            Gives("let trim = 5\n[\" a\"] map 'trim'", "[\"a\"]");
+            Fails("[\"a\"] map trim count", "line 1, column 11: To apply 'count' to the result of 'trim', write '\\' between them: 'trim \\ count'.");
+            Fails("func a: int 'inc' => a + 1\n5 inc print", "line 2, column 7: To apply 'print' to the result of 'inc', write '\\' between them: 'inc \\ print'. To use it as a value, write it between quotes.");
+            Fails("[1] map trim", "line 1, column 9: There is no function 'trim' of type (int => ...).");
+            Fails("[1] map unknown", "line 1, column 9: There is no variable 'unknown' here.");
+            Fails("let f = trim", "line 1, column 9: There is no variable 'trim' here. To call the function, write '() trim' or 'value trim'. To use it as a value, write it between quotes.");
         }
 
         private void TestMatch()
