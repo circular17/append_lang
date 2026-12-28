@@ -53,6 +53,7 @@ namespace Append.Test
             TestCallsWithoutParameters();
             TestFunctionNames();
             TestFiles();
+            TestIntAsFloat();
             TestMatch();
             TestTagErrors();
             TestLogic();
@@ -1639,6 +1640,47 @@ namespace Append.Test
             }
         }
 
+        private void TestIntAsFloat()
+        {
+            Gives("2.5 * 2", "5.0");
+            Gives("1 - 2.5", "-1.5");
+            Gives("-1 < 2.5", "yes");
+            Gives("1 / 2", "0");
+            Gives("1 / 2.0", "0.5");
+            Gives("[1, 2.5, 3]", "[1.0, 2.5, 3.0]");
+            Gives("[1, 2]", "[1, 2]");
+            Gives("[[1], [2.5]]", "[[1.0], [2.5]]");
+            Gives("[1, 2] ++ [2.5]", "[1.0, 2.0, 2.5]");
+            Gives("[1] ++ []", "[1]");
+            Gives("[\"a\" -> 1, \"b\" -> 2.5]", "[\"a\" -> 1.0, \"b\" -> 2.5]");
+            Gives("[1 -> \"a\", 2.5 -> \"b\"]", "[1.0 -> \"a\", 2.5 -> \"b\"]");
+            Gives("var x: float = 1\nx += 2\nx", "3.0");
+            Gives("var x: float? = #ok 1\nx", "#ok 1.0");
+            Gives("func a: int 'half' -> float => a = 0 ? 0 else a float / 2\n[0 half, 5 half]", "[0.0, 2.5]");
+            Gives("func a: int 'half' -> float { a = 0 ? return 1\na float / 2 }\n[0 half, 5 half]", "[1.0, 2.5]");
+            Gives("yes ? (no ? 1 else 2) else 2.5", "2.0");
+            Gives("5 | 1 -> 2.5 | 2 -> 3 | _ -> 4", "4.0");
+            Gives("5 | 1 -> 2 | 2 -> 3 | _ -> 4.5", "4.5");
+            Gives("2.0 | 2 -> \"two\" | _ -> \"other\"", "\"two\"");
+            Gives("type t = string | float\nvar v: t = 3\nv | 3 -> \"three\" | _ -> \"other\"", "\"three\"");
+            Gives("type t = int | float\nvar v: t = 3\nv", "3");
+            Gives("func a: int 'f' => \"int\"\nfunc a: float 'f' => \"float\"\n5 f", "\"int\"");
+            Gives("func a: int 'f' b: string => \"int\"\nfunc a: float 'f' b: float => \"float\"\n5 f 6", "\"float\"");
+            Gives("any T func a: T 'pair' b: T => [a, b]\n1 pair 2.5", "[1.0, 2.5]");
+            Gives("[1.5, 2.5] reduce 0; @a; @x => a + x", "4.0");
+            Gives("func n: int 'countOne' x: float => n + 1\n[1.5, 2.5] reduce 0; countOne", "2");
+            Gives("[1.5, 2.5] reduce 0; @n: int; @x => n + 1", "2");
+            Gives("[1.5, 2.5] has 2", "no");
+            Gives("[2.5, 3.5] map @x => x * 2", "[5.0, 7.0]");
+            Gives("{. x = 1, y = 2.5 }", "{. x = 1, y = 2.5 }");
+            Gives("let x: float = 9007199254740992\nx = 9007199254740992.0", "yes");
+            Fails("let n = 5\nn + 2.5", "line 2, column 3: There is no function '+' for (int, float). To convert the int, write 'float' after it: 'n float'.");
+            Fails("2.5 * (1 / 2)", "line 1, column 5: There is no function '*' for (float, int). To convert the int, write 'float' after it.");
+            Fails("let n = 5\nlet x: float = n", "line 2, column 16: The variable 'x' is of type float but the value is of type int.");
+            Fails("var x: float = 9007199254740993", "line 1, column 16: The number 9007199254740993 cannot be exactly a float. To use the nearest one, write '9007199254740993.0'.");
+            Fails("let n: int = 2.0", "line 1, column 14: The variable 'n' is of type int but the value is of type float.");
+        }
+
         private void TestMatch()
         {
             const string opt = "type opt = #some int | #none\n";
@@ -1691,7 +1733,7 @@ namespace Append.Test
             const string shape = "type shape = #circle float | #rectangle (float, float) | #empty\n";
             Fails("var x: foo = #a", "line 1, column 1: Unknown type 'foo'.");
             Fails(shape + "var s: shape = #circle", "line 2, column 16: The variable 's' is of type shape but the value is of type #circle. It accepts #circle with a value of type float.");
-            Fails(shape + "var s: shape = #circle 1", "line 2, column 16: The variable 's' is of type shape but the value is of type #circle int. It accepts #circle with a value of type float.");
+            Gives(shape + "var s: shape = #circle 1\ns", "#circle 1.0");
             Fails(shape + "var s: shape", "line 2, column 1: The variable 's' needs an initial value, as there is no default value for shape.");
             Fails(shape + "() f\nvar s: shape = #empty\nfunc () 'f' -> shape => s", null);
             Fails(shape + "func () 'g' {\n func () 'f' -> shape => s\n () f\n}\nvar s: shape = #empty\n", null);
@@ -1716,7 +1758,7 @@ namespace Append.Test
             Fails(shape + "func s: shape 'f'\n | #square -> 1", "line 3, column 4: There is no tag #square in the type shape.");
             Fails(shape + "func s: shape 'f'\n | #circle -> 1", "line 3, column 4: The tag #circle contains a value of type float, write for example '#circle _'.");
             Fails("5 | \"a\" -> 1 | _ -> 2", null);
-            Fails("5 | 1 -> 1 | _ -> 2.5", "line 1, column 19: The value is of type int or float depending on the condition.");
+            Gives("5 | 1 -> 1 | _ -> 2.5", "2.5");
             Fails("5 | -> 1", "line 1, column 5: Pattern expected.");
         }
 
@@ -1904,7 +1946,7 @@ namespace Append.Test
             Fails("func n: int 'f' -> int => 1.5", "line 1, column 27: The function 'f' returns int but the value is of type float.");
             Fails("func n: int 'f' {\n n > 1 ? return 1\n 2.5\n}", "line 3, column 2: The function 'f' returns int but the value is of type float.");
             Fails("func n: int 'f' -> int {\n n > 1 ? return 1\n}", null);
-            Fails("var a = yes ? 1 else 2.5", "line 1, column 9: The value is of type int or float depending on the condition.");
+            Gives("var a = yes ? 1 else 2.5\na", "1.0");
             Fails("1 ? 2", "line 1, column 1: The condition is of type bool but the value is of type int.");
             Fails("break", "line 1, column 1: 'break' is outside of a loop.");
             Fails("return 1", "line 1, column 1: 'return' is outside of a function.");

@@ -23,9 +23,9 @@ func (@day: string, @label: string, @kind: string, @amount: string) 'check' -> e
   let number = day parseInt \ require "{label}: unknown day ""{day}"""
   number < 1 or number > 31 ? return #err "{label}: there is no day {number}"
   let price = amount parseFloat \ require "{label}: unknown amount ""{amount}"""
-  price <= 0.0 ? return #err "{label}: the amount must be positive"
+  price <= 0 ? return #err "{label}: the amount must be positive"
   let category = categories[kind] require "{label}: unknown category ""{kind}"""
-  {. day = number, label = label, category = category, cents = (price * 100.0 + 0.5) int }
+  {. day = number, label = label, category = category, cents = (price * 100 + 0.5) int }
 }
 
 // Text

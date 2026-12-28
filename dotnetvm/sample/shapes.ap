@@ -6,12 +6,12 @@ type shape = #circle float              // radius
 func s: shape 'area' -> float
   | #circle @r -> 3.14 * r * r
   | #rectangle (@w, @h) -> w * h
-  | #empty -> 0.0
+  | #empty -> 0
 
 func s: shape 'show' => "{s} has an area of {s area}" print
 
-#circle 2.0 \ show
-#rectangle (2.0, 3.5) \ show
+#circle 2 \ show
+#rectangle (2, 3.5) \ show
 #empty \ show
 
 // A choice can include another one
