@@ -1,0 +1,13 @@
+1; market; food; 23.40
+2; train to Lyon; transport; 45
+3; cinema; leisure; 11.5
+
+5; restaurant; food; 38.9
+8; bus; transprot; 1.9
+9; light bulbs; home; 12.35
+12; concert; leisure; 34
+15; market; food; -5
+20; book; leisure
+31; bakery; food; 6.2
+40; paint; home; 27
+?; flowers; home; 8.50
