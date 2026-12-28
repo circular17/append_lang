@@ -391,7 +391,7 @@ namespace Append
                 FindOutcomeType(TypeId.Int, canFail: false);
             else if (functionName == "parseFloat")
                 FindOutcomeType(TypeId.Float, canFail: false);
-            else if (functionName is "chars" or "join" or "split")
+            else if (functionName is "chars" or "join" or "split" or "combinePath")
                 FindListType(TypeId.String);
             else if (functionName is "writeText" or "writeLines")
                 FindOutcomeType(TypeId.Void, canFail: true);

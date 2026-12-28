@@ -48,7 +48,7 @@ func budget: int? 'leftAfter' spent: int
 // Report
 
 // the file is beside the program
-let lines = "{app.folder}/expenses.txt" readLines \ require
+let lines = [app.folder, "expenses.txt"] combinePath \ readLines \ require
 var expenses: [expense]
 var errors: [string]
 lines without "" \ map readExpense \ loop
