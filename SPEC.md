@@ -680,6 +680,26 @@ Each branch is an instruction or a block `{ ... }`. The `else` can be on the nex
 
 Syntax, name and type errors are reported with line and column before running anything. While running, an index outside of a list or too many nested calls stop the program. For errors that the program handles, see [Missing values and errors](#missing-values-and-errors).
 
+## Files
+
+```
+let lines = "expenses.txt" readLines \ require
+lines where !isEmpty \ writeLines "copy.txt" \ require
+
+"notes.txt" readText
+| #ok @text -> "{text count} characters" print
+| #err @message -> message print             // There is no file 'notes.txt'.
+```
+
+| Function | Result | |
+|---|---|---|
+| `path readLines` | `[string]!` | the lines, without the ends of line |
+| `path readText` | `string!` | the whole content |
+| `lines writeLines path` | `void!` | writes each line. The file is replaced if it already exists. |
+| `text writeText path` | `void!` | the same with a string |
+
+A problem with a file is an error that must be handled, as there can be one even if the program is right. A path starts from the folder where the program is run. The files are in UTF-8.
+
 ## Warnings
 
 A warning tells about something that is probably a mistake. It is written before running the program, which runs anyway.

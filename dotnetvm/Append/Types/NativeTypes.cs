@@ -150,6 +150,8 @@ namespace Append.Types
         /// </summary>
         public static void AddOutcomeFunctions(TypeManager typeManager, Scope scope, TypeId type, OutcomeTypeDef definition)
         {
+            if (definition.CanFail)
+                AddFileFunctions(typeManager, scope, type, definition);
             if (definition.ValueType == TypeId.Void)
                 return;
             var operation = new BinaryIntrinsic(definition.CanFail ? "recover" : "fill", type, definition.ValueType,
@@ -182,6 +184,23 @@ namespace Append.Types
                 AddUnary(typeManager, scope, new(Finite, definition.ValueType, 
                     n => Value.FromObject(double.IsFinite(n.TypeId == TypeId.Float ? n.Data.Float : Number.ToFloat(n.Data.Int))
                         ? new TagValue(definition.Ok, n) : new TagValue(definition.Missing, Value.Void), type), type));
+        }
+
+        /// <summary>
+        /// Adds the functions on files giving this type: "string!", "[string]!" or "void!"
+        /// </summary>
+        private static void AddFileFunctions(TypeManager typeManager, Scope scope, TypeId type, OutcomeTypeDef definition)
+        {
+            if (definition.ValueType == TypeId.String)
+                AddUnary(typeManager, scope, new("readText", TypeId.String, p => TextFile.ReadText(p, definition, type), type));
+            else if (definition.ValueType == TypeId.Void)
+            {
+                AddBinary(typeManager, scope, new("writeText", TypeId.String, TypeId.String, (t, p) => TextFile.WriteText(t, p, definition, type), type));
+                if (scope.TryFindType(ListTypeDef.NameFor("string"), out var lines))
+                    AddBinary(typeManager, scope, new("writeLines", lines.RefTypeId, TypeId.String, (l, p) => TextFile.WriteLines(l, p, definition, type), type));
+            }
+            else if (typeManager.GetTypeDef(definition.ValueType) is ListTypeDef { ElementType: TypeId.String })
+                AddUnary(typeManager, scope, new("readLines", TypeId.String, p => TextFile.ReadLines(p, definition, type), type));
         }
 
         internal const string Finite = "finite";

@@ -390,6 +390,12 @@ namespace Append
                 FindOutcomeType(TypeId.Float, canFail: false);
             else if (functionName is "chars" or "join" or "split")
                 FindListType(TypeId.String);
+            else if (functionName is "writeText" or "writeLines")
+                FindOutcomeType(TypeId.Void, canFail: true);
+            else if (functionName == "readText")
+                FindOutcomeType(TypeId.String, canFail: true);
+            else if (functionName == "readLines")
+                FindOutcomeType(FindListType(TypeId.String), canFail: true);
         }
 
         private TypeId CheckSubNode(ASTNode parent, int index, Scope scope, Context context, bool used, bool tail,
@@ -2126,6 +2132,8 @@ namespace Append
         /// </summary>
         private TypeId FindOutcomeType(TypeId valueType, bool canFail)
         {
+            if (valueType == TypeId.Void)
+                FindListType(TypeId.String); // to write lines
             var outcome = new OutcomeTypeDef(Types, NameOf(valueType), valueType, canFail);
             if (GlobalScope.TryFindType(outcome.Name, out var found))
                 return found.RefTypeId;

@@ -52,6 +52,7 @@ namespace Append.Test
             TestCultures();
             TestCallsWithoutParameters();
             TestFunctionNames();
+            TestFiles();
             TestMatch();
             TestTagErrors();
             TestLogic();
@@ -1591,6 +1592,36 @@ namespace Append.Test
             Fails("[1] map trim", "line 1, column 9: There is no function 'trim' of type (int => ...).");
             Fails("[1] map unknown", "line 1, column 9: There is no variable 'unknown' here.");
             Fails("let f = trim", "line 1, column 9: There is no variable 'trim' here. To call the function, write '() trim' or 'value trim'. To use it as a value, write it between quotes.");
+        }
+
+        private void TestFiles()
+        {
+            var folder = Directory.CreateTempSubdirectory("append").FullName.Replace('\\', '/');
+            try
+            {
+                var file = $"\"{folder}/a.txt\"";
+                Gives($"[\"one\", \"\", \"\u00E9t\u00E9\"] writeLines {file} \\ require\n{file} readLines", "#ok [\"one\", \"\", \"\u00E9t\u00E9\"]");
+                Gives($"{file} readText", "#ok \"one\n\n\u00E9t\u00E9\n\"");
+                Gives($"\"a\" writeText {file}", "#ok");
+                Gives($"{file} readText \\ require", "\"a\"");
+                Gives($"var none: [string]\nnone writeLines {file} \\ require\n{file} readLines \\ require", "[]");
+                File.WriteAllText($"{folder}/a.txt", "x\r\ny", System.Text.Encoding.UTF8);
+                Gives($"{file} readLines \\ require \\ map count", "[1, 1]");
+                Gives($"func p: string 'load' -> [string]! => p readLines \\ require \\ map trim\n{file} load", "#ok [\"x\", \"y\"]");
+                File.WriteAllBytes($"{folder}/a.txt", [0xE9, 0x74]);
+                Gives($"{file} readText", $"#err \"The file '{folder}/a.txt' is not a text in UTF-8.\"");
+                Gives($"\"{folder}/b.txt\" readLines", $"#err \"There is no file '{folder}/b.txt'.\"");
+                Gives($"\"{folder}/c/b.txt\" readText", $"#err \"The folder of '{folder}/c/b.txt' does not exist.\"");
+                Gives($"\"a\" writeText \"{folder}/c/b.txt\"", $"#err \"The folder of '{folder}/c/b.txt' does not exist.\"");
+                Gives($"\"{folder}\" readText", $"#err \"'{folder}' is a folder.\"");
+                Gives("\"\" readText", "#err \"The name of the file is empty.\"");
+                Gives($"\"{folder}/b.txt\" readText \\ recover \"?\"", "\"?\"");
+                Fails($"\"a\" writeText {file}\n1", "line 1, column 5: This can be an error, which is ignored: use 'require' or cases.");
+            }
+            finally
+            {
+                Directory.Delete(folder, recursive: true); // created above
+            }
         }
 
         private void TestMatch()

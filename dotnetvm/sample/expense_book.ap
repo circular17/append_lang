@@ -1,4 +1,4 @@
-// An expense book: reads lines of text, then writes a report
+// An expense book: reads a text file, then writes a report
 
 type category = #food | #transport | #home | #leisure
 type expense = {. day: int, label: string, category: category, cents: int }
@@ -10,21 +10,6 @@ let categories: [string -> category] = [
   "leisure" -> #leisure
 ]
 let budgets: [category -> int] = [#food -> 6000, #transport -> 6000, #leisure -> 4000]
-
-let lines = [
-  "1; market; food; 23.40"
-  "2; train to Lyon; transport; 45"
-  "3; cinema; leisure; 11.5"
-  "5; restaurant; food; 38.9"
-  "8; bus; transprot; 1.9"
-  "9; light bulbs; home; 12.35"
-  "12; concert; leisure; 34"
-  "15; market; food; -5"
-  "20; book; leisure"
-  "31; bakery; food; 6.2"
-  "40; paint; home; 27"
-  "?; flowers; home; 8.50"
-]
 
 // Reading
 
@@ -62,9 +47,11 @@ func budget: int? 'leftAfter' spent: int
 
 // Report
 
+// the path starts from the folder where the program is run
+let lines = "../sample/expenses.txt" readLines \ require
 var expenses: [expense]
 var errors: [string]
-lines map readExpense \ loop
+lines without "" \ map readExpense \ loop
 | #ok @expense -> expenses ++= [expense]
 | #err @message -> errors ++= [message]
 
