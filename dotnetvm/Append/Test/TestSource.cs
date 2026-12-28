@@ -48,6 +48,7 @@ namespace Append.Test
             TestMissingPipe();
             TestTakeAndSkip();
             TestCodepoints();
+            TestParsing();
             TestMatch();
             TestTagErrors();
             TestLogic();
@@ -1460,6 +1461,54 @@ namespace Append.Test
             Fails("let s = \"a\"\nvar c: codepoint = s", "line 2, column 20: The variable 'c' is of type codepoint but the value is of type string.");
             Fails("var c: codepoint", "line 1, column 1: The variable 'c' needs an initial value, as there is no default value for codepoint.");
             Fails("let s = \"ab\"\ns ordinal", "line 2, column 3: There is no function 'ordinal' for (string). It exists for (codepoint).");
+        }
+
+        private void TestParsing()
+        {
+            Gives("\"12\" parseInt", "#ok 12");
+            Gives("\" -12 \" parseInt", "#ok (-12)");
+            Gives("\"+5\" parseInt", "#ok 5");
+            Gives("\"\" parseInt", "#none");
+            Gives("\"-\" parseInt", "#none");
+            Gives("\"abc\" parseInt", "#none");
+            Gives("\"12a\" parseInt", "#none");
+            Gives("\"1 2\" parseInt", "#none");
+            Gives("\"1.0\" parseInt", "#none");
+            Gives("\"1e3\" parseInt", "#none");
+            Gives("\"1,234\" parseInt", "#none");
+            Gives("\"9223372036854775807\" parseInt", "#none");
+            Gives("\"99999999999999999999\" parseInt", "#none");
+            Gives("\"#inf\" parseInt", "#none");
+            Gives("\"23.40\" parseFloat", "#ok 23.4");
+            Gives("\"12\" parseFloat", "#ok 12.0");
+            Gives("\" 1.5 \" parseFloat", "#ok 1.5");
+            Gives("\"1e3\" parseFloat", "#ok 1000.0");
+            Gives("\".5\" parseFloat", "#ok 0.5");
+            Gives("\"\" parseFloat", "#none");
+            Gives("\"23,40\" parseFloat", "#none");
+            Gives("\"1,234.5\" parseFloat", "#none");
+            Gives("\"1e999\" parseFloat", "#none");
+            Gives("\"Infinity\" parseFloat", "#none");
+            Gives("\"NaN\" parseFloat", "#none");
+            Gives("\"1.2.3\" parseFloat", "#none");
+            Gives("[\"1\", \"b\", \"3\"] map 'parseInt'", "[#ok 1, #none, #ok 3]");
+            Gives("func t: string 'read' -> int! => t parseInt \\ require \"{t} is not a number\"\n\"x\" read", "#err \"x is not a number\"");
+            Gives("\"a;b;c\" split \";\"", "[\"a\", \"b\", \"c\"]");
+            Gives("\"a;;b;\" split \";\"", "[\"a\", \"\", \"b\", \"\"]");
+            Gives("\"\" split \";\"", "[\"\"]");
+            Gives("\"a, b\" split \", \"", "[\"a\", \"b\"]");
+            Gives("let c = (\"a-b\" codes)[1]\n\"x-y\" split c", "[\"x\", \"y\"]");
+            Gives("\"a;;b\" split \";\" \\ where @s => s !isEmpty", "[\"a\", \"b\"]");
+            Gives("\"a;b\" split \";\" \\ join \";\"", "\"a;b\"");
+            Fails("\"abc\" split \"\"", "line 1, column 7: The separator cannot be empty. Use 'codes' or 'chars' to split everywhere.");
+            Gives("\"  a b \" trim", "\"a b\"");
+            Gives("\"\" isEmpty", "yes");
+            Gives("\" \" isEmpty", "no");
+            Gives("[1] isEmpty", "no");
+            Gives("var a: [int]\na isEmpty", "yes");
+            Gives("var a: [int -> int]\na isEmpty", "yes");
+            Gives("(1..<1) isEmpty", "yes");
+            Gives("(1..=1) isEmpty", "no");
         }
 
         private void TestMatch()

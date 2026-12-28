@@ -25,6 +25,8 @@ namespace Append.AST
                 new UnaryIntrinsic("ordinal", TypeId.Codepoint, c => Value.FromInt(c.Data.Int), TypeId.Int),
 
                 new UnaryIntrinsic("count", TypeId.String, TextFunctions.Count, TypeId.Int),
+                new UnaryIntrinsic("isEmpty", TypeId.String, s => Value.FromBool(StringTypeDef.GetValue(s).Length == 0), TypeId.Bool),
+                new UnaryIntrinsic("trim", TypeId.String, s => Value.FromString(StringTypeDef.GetValue(s).Trim()), TypeId.String),
 
                 new UnaryIntrinsic("print", TypeId.Bool, Print, TypeId.Void),
                 new UnaryIntrinsic("print", TypeId.Int, Print, TypeId.Void),

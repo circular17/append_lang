@@ -1,4 +1,6 @@
-﻿namespace Append.Types
+﻿using System.Globalization;
+
+namespace Append.Types
 {
     /// <summary>
     /// Functions on strings. The length is in Unicode code points, except to align text, where what matters is what is seen.
@@ -86,11 +88,34 @@
         public static Value ToCharacters(Value text, TypeId listType)
         {
             List<Value> characters = [];
-            var elements = System.Globalization.StringInfo.GetTextElementEnumerator(StringTypeDef.GetValue(text));
+            var elements = StringInfo.GetTextElementEnumerator(StringTypeDef.GetValue(text));
             while (elements.MoveNext())
                 characters.Add(Value.FromString(elements.GetTextElement()));
             return Value.FromObject(new ListValue(characters), listType);
         }
+
+        /// <summary>
+        /// Texts between the separators, including the empty ones so that columns are not shifted
+        /// </summary>
+        public static Value Split(Value text, Value separator, TypeId listType)
+        {
+            var by = separator.ToString();
+            if (by == "")
+                throw new RunException("The separator cannot be empty. Use 'codes' or 'chars' to split everywhere.");
+            return Value.FromObject(new ListValue([.. StringTypeDef.GetValue(text).Split(by).Select(Value.FromString)]), listType);
+        }
+
+        /// <summary>
+        /// Number written in a text, or null. It does not depend on the language of the system.
+        /// </summary>
+        public static Value? ParseInt(Value text)
+            => long.TryParse(StringTypeDef.GetValue(text).Trim(), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var number) 
+                && Number.IsFinite(number) ? Value.FromInt(number) : null;
+
+        public static Value? ParseFloat(Value text)
+            => double.TryParse(StringTypeDef.GetValue(text).Trim(), NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint 
+                | NumberStyles.AllowExponent, CultureInfo.InvariantCulture, out var number) 
+                && double.IsFinite(number) ? Value.FromFloat(number) : null;
 
         public static Value Join(Value list, Value separator)
             => Value.FromString(string.Join(StringTypeDef.GetValue(separator), ListValue.Of(list).Items.Select(i => i.ToString())));
@@ -127,7 +152,7 @@
         {
             if (!Number.IsFinite(width.Data.Int))
                 throw new RunException($"The width of a text cannot be {width}.");
-            var missing = width.Data.Int - new System.Globalization.StringInfo(StringTypeDef.GetValue(text)).LengthInTextElements;
+            var missing = width.Data.Int - new StringInfo(StringTypeDef.GetValue(text)).LengthInTextElements;
             if (missing > MaxLength)
                 throw new RunException("The string would be too long.");
             return new string(' ', (int)Math.Max(missing, 0));

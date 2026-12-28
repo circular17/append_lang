@@ -34,6 +34,7 @@ namespace Append.Types
 
             AddCommonFunctions(typeManager, scope, TypeId.Range);
             AddUnary(typeManager, scope, new("count", TypeId.Range, r => Value.FromInt(RangeValue.Of(r).Count), TypeId.Int));
+            AddUnary(typeManager, scope, new("isEmpty", TypeId.Range, r => Value.FromBool(RangeValue.Of(r).Count == 0), TypeId.Bool));
             AddBinary(typeManager, scope, new(RangeValue.Included, TypeId.Int, TypeId.Int, 
                 (start, end) => MakeRange(start, end, true), TypeId.Range));
             AddBinary(typeManager, scope, new(RangeValue.Excluded, TypeId.Int, TypeId.Int, 
@@ -75,6 +76,7 @@ namespace Append.Types
 
             AddCommonFunctions(typeManager, scope, type);
             AddUnary(typeManager, scope, new("count", type, l => Value.FromInt(ListValue.Of(l).Items.Count), TypeId.Int));
+            AddUnary(typeManager, scope, new("isEmpty", type, l => Value.FromBool(ListValue.Of(l).Items.Count == 0), TypeId.Bool));
             AddUnary(typeManager, scope, new("first", type, l => GetItem(l, 0), optional));
             AddUnary(typeManager, scope, new("last", type, l => GetItem(l, ListValue.Of(l).Items.Count - 1), optional));
             AddBinary(typeManager, scope, new("at", type, TypeId.Int, (l, i) => GetItem(l, i.Data.Int), optional));
@@ -91,7 +93,11 @@ namespace Append.Types
             else if (element == TypeId.Codepoint)
                 AddUnary(typeManager, scope, new("codes", TypeId.String, s => TextFunctions.ToCodes(s, type), type));
             else if (element == TypeId.String)
+            {
                 AddUnary(typeManager, scope, new("chars", TypeId.String, s => TextFunctions.ToCharacters(s, type), type));
+                AddBinary(typeManager, scope, new("split", TypeId.String, TypeId.String, (s, by) => TextFunctions.Split(s, by, type), type));
+                AddBinary(typeManager, scope, new("split", TypeId.String, TypeId.Codepoint, (s, by) => TextFunctions.Split(s, by, type), type));
+            }
             if (element is TypeId.Codepoint or TypeId.String)
                 AddBinary(typeManager, scope, new("join", type, TypeId.String, TextFunctions.Join, TypeId.String));
         }
@@ -109,6 +115,7 @@ namespace Append.Types
 
             AddCommonFunctions(typeManager, scope, type);
             AddUnary(typeManager, scope, new("count", type, d => Value.FromInt(DictionaryValue.Of(d).Count), TypeId.Int));
+            AddUnary(typeManager, scope, new("isEmpty", type, d => Value.FromBool(DictionaryValue.Of(d).Count == 0), TypeId.Bool));
             AddUnary(typeManager, scope, new("keys", type, d => MakeList(DictionaryValue.Of(d).Keys, keys), keys));
             AddUnary(typeManager, scope, new("values", type, d => MakeList(DictionaryValue.Of(d).Values, values), values));
             AddBinary(typeManager, scope, new("has", type, definition.KeyType, 
@@ -155,6 +162,14 @@ namespace Append.Types
                 AddUnary(typeManager, scope, new("first", TypeId.String, s => ToOptional(TextFunctions.At(s, 0)), type));
                 AddUnary(typeManager, scope, new("last", TypeId.String, s => ToOptional(TextFunctions.Last(s)), type));
                 AddUnary(typeManager, scope, new("codepoint", TypeId.Int, n => ToOptional(TextFunctions.FromNumber(n.Data.Int)), type));
+            }
+
+            if (!definition.CanFail && definition.ValueType is TypeId.Int or TypeId.Float)
+            {
+                var isInt = definition.ValueType == TypeId.Int;
+                AddUnary(typeManager, scope, new(isInt ? "parseInt" : "parseFloat", TypeId.String, 
+                    s => Value.FromObject((isInt ? TextFunctions.ParseInt(s) : TextFunctions.ParseFloat(s)) is Value number 
+                        ? new TagValue(definition.Ok, number) : new TagValue(definition.Missing, Value.Void), type), type));
             }
 
             if (!definition.CanFail && definition.ValueType is TypeId.Int or TypeId.Float)
