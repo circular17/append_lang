@@ -135,6 +135,9 @@ namespace Append
                 case ASTConst when IsCodepointLiteral(node, out var codepoint) && IsCodepointExpected(expected):
                     return new ASTConst(codepoint) { Type = TypeId.Codepoint, Position = node.Position };
 
+                case ASTConst when IsIntLiteral(node) && IsFloatExpected(expected):
+                    return ToFloatLiteral((ASTConst)node);
+
                 case ASTConst constant:
                     node.Type = constant.Value.TypeId;
                     break;
@@ -342,11 +345,66 @@ namespace Append
                 || FindTagType(t) is { } choice && choice.Others.Contains(TypeId.Codepoint) && !choice.Others.Contains(TypeId.String));
 
         /// <summary>
-        /// Whether the type of the value depends on what is around, like #inf and "a"
+        /// Whether it is an integer written in the program, like 5 or -5, which can also be a float
         /// </summary>
-        private static bool IsFlexible(ASTNode node)
-            => node is ASTSpecialNumber || IsCodepointLiteral(node, out _)
-                || node is ASTList { SubNodeCount: > 0 } list && Enumerable.Range(0, list.SubNodeCount).All(i => IsFlexible(list.GetSubNode(i)));
+        private static bool IsIntLiteral(ASTNode node) => node is ASTConst { Value.TypeId: TypeId.Int };
+
+        /// <summary>
+        /// Whether a float is suitable and an int is not
+        /// </summary>
+        private bool IsFloatExpected(IReadOnlyCollection<TypeId>? expected)
+            => (expected ?? []).Any(t => Accepts(t, TypeId.Float)) && !expected!.Any(t => Accepts(t, TypeId.Int));
+
+        private bool Accepts(TypeId type, TypeId simple)
+            => type == simple || FindOutcome(type)?.ValueType == simple || FindTagType(type)?.Others.Contains(simple) == true;
+
+        private static ASTConst ToFloatLiteral(ASTConst literal)
+        {
+            var number = literal.Value.Data.Int;
+            // the conversion back is limited to the largest integers
+            if ((Int128)(double)number != number)
+                throw new CompileException($"The number {number} cannot be exactly a float. "
+                    + $"To use the nearest one, write '{number}.0'.", literal.Position);
+            return new ASTConst(Value.FromFloat(number)) { Type = TypeId.Float, Position = literal.Position };
+        }
+
+        /// <summary>
+        /// Makes a float of a value already checked as an int, if it is written in the program
+        /// </summary>
+        /// <returns>The same node if it is not possible</returns>
+        private static ASTNode MakeFloat(ASTNode node)
+        {
+            if (node.Type != TypeId.Int)
+                return node;
+            int[] results = node switch
+            {
+                ASTBlock { SubNodeCount: > 0 } => [node.SubNodeCount - 1],
+                ASTIfElse => [1, 2],
+                _ => []
+            };
+            if (IsIntLiteral(node))
+                return ToFloatLiteral((ASTConst)node);
+            var changed = results.Select(i => MakeFloat(node.GetSubNode(i))).ToArray();
+            if (changed.Length == 0 || changed.Any(c => c.Type is not (TypeId.Float or TypeId.None)))
+                return node;
+            for (int i = 0; i < changed.Length; i++)
+                node.SetSubNode(results[i], changed[i]);
+            node.Type = TypeId.Float;
+            return node;
+        }
+
+        /// <summary>
+        /// Tells how much the type of the value depends on what is around. It is 0 if it does not, 
+        /// 1 for an integer as it is preferably an int, and more for #inf, "a" and [].
+        /// </summary>
+        private static int Flexibility(ASTNode node)
+            => node switch
+            {
+                ASTSpecialNumber => 2,
+                ASTList { SubNodeCount: 0 } => 3,
+                ASTList list => Enumerable.Range(0, list.SubNodeCount).Min(i => Flexibility(list.GetSubNode(i))),
+                _ => IsCodepointLiteral(node, out _) ? 2 : IsIntLiteral(node) ? 1 : 0
+            };
 
         /// <summary>
         /// Inside of a list or a dictionary, "a" is a string if both are possible
@@ -537,9 +595,7 @@ namespace Append
             for (int i = 0; i < 2 && !isKnown; i++)
             {
                 // #inf can have several types
-                var first = i;
-                while (IsFlexible(node.GetSubNode(first)) && first + 2 < node.SubNodeCount)
-                    first += 2;
+                var first = Enumerable.Range(0, node.SubNodeCount / 2).Select(n => n * 2 + i).MinBy(n => Flexibility(node.GetSubNode(n)));
                 types[i] = CheckSubNode(node, first, scope, context, used: true, tail: false, PreferString(suitable.Select(d => d.Parameters[i])));
                 if (types[i] is TypeId.None or TypeId.Void)
                     throw new CompileException($"There is no {(i == 0 ? "key" : "value")} to put in the dictionary.", PositionOf(node.GetSubNode(first), node));
@@ -590,7 +646,7 @@ namespace Append
                 throw new CompileException("The type of [] is not known here: store it in a variable with a type.", 
                     list.Position);
             // the first element tells the type, except #inf which can have several ones
-            var first = Math.Max(0, Enumerable.Range(0, list.SubNodeCount).ToList().FindIndex(i => !IsFlexible(list.GetSubNode(i))));
+            var first = Enumerable.Range(0, list.SubNodeCount).MinBy(i => Flexibility(list.GetSubNode(i)));
             var elementType = CheckSubNode(list, first, scope, context, used: true, tail: false, 
                 PreferString(expectedLists.Select(t => FindList(t)!.ElementType)));
             if (elementType is TypeId.None or TypeId.Void)
@@ -895,9 +951,13 @@ namespace Append
         {
             CheckValue(node, 0, scope, context, TypeId.Bool, "condition");
             // the first value gives an indication for the other one, except #inf which can have several types
-            var (first, second) = IsFlexible(node.GetSubNode(1)) ? (2, 1) : (1, 2);
+            var (first, second) = Flexibility(node.GetSubNode(1)) > Flexibility(node.GetSubNode(2)) ? (2, 1) : (1, 2);
             var firstType = CheckSubNode(node, first, scope, context, used, tail, expected);
             CheckSubNode(node, second, scope, context, used, tail, expected ?? HintFrom(firstType));
+            if (used && node.GetSubNode(1).Type == TypeId.Float)
+                node.SetSubNode(2, MakeFloat(node.GetSubNode(2)));
+            else if (used && node.GetSubNode(2).Type == TypeId.Float)
+                node.SetSubNode(1, MakeFloat(node.GetSubNode(1)));
             var (yesType, noType) = (node.GetSubNode(1).Type, node.GetSubNode(2).Type);
             node.Type = MergeTypes(yesType, noType, used, node.Position);
             if (used)
@@ -1366,6 +1426,14 @@ namespace Append
 
                 var body = Check(matchCase.Body, caseScope, context, used, tail, 
                     expected ?? (cases.Count == 0 ? null : HintFrom(match.Type)));
+                if (used && match.Type == TypeId.Float)
+                    body = MakeFloat(body);
+                else if (used && match.Type == TypeId.Int && body.Type == TypeId.Float)
+                {
+                    cases = [.. cases.Select(c => (c.Condition, MakeFloat(c.Body)))];
+                    if (cases.All(c => c.Body.Type is TypeId.Float or TypeId.None))
+                        match.Type = TypeId.Float;
+                }
                 match.Type = cases.Count == 0 ? body.Type 
                     : MergeTypes(match.Type, body.Type, used, PositionOf(body, match));
                 instructions.Add(body);
@@ -1408,6 +1476,8 @@ namespace Append
                         when choice.Others.Where(IsNumber).ToArray() is [var number] => number,
                     ComparisonPattern { OperatorName: not "!=", Value: ASTConst constant } 
                         when choice.Others.Contains(constant.Value.TypeId) => constant.Value.TypeId,
+                    ComparisonPattern { OperatorName: not "!=" } comparison when choice.Others.Contains(TypeId.Float)
+                        && IsIntLiteral(comparison.Value) => TypeId.Float,
                     ComparisonPattern { OperatorName: not "!=" } comparison when choice.Others.Contains(TypeId.Codepoint)
                         && IsCodepointLiteral(comparison.Value, out _) => TypeId.Codepoint,
                     _ => TypeId.None
@@ -1804,7 +1874,8 @@ namespace Append
 
                 case ASTListOperation.Reduce:
                     resultType = CheckSubNode(call, 1, scope, context, used: true, tail: false, 
-                        call.Parameters[1] is ASTSpecialNumber ? [itemType] : null);
+                        call.Parameters[1] is ASTSpecialNumber || itemType == TypeId.Float && IsIntLiteral(call.Parameters[1]) && !StartsWithInt(call.Parameters[2], scope) 
+                            ? [itemType] : null);
                     if (resultType is TypeId.None or TypeId.Void)
                         throw new CompileException("There is no initial value for 'reduce'.", call.Position);
                     CheckFunctionValue(call, 2, scope, context, [resultType, itemType], resultType);
@@ -1821,6 +1892,17 @@ namespace Append
                 Borrow(call.Parameters[0]);
             return new ASTListOperation(call.FunctionName, call.Parameters, 
                 context.Container.AddLocalVariable("", "", TypeId.Void)) { ItemType = itemType, Type = resultType, Position = call.Position };
+        }
+
+        /// <summary>
+        /// Whether the function clearly needs an int with a float
+        /// </summary>
+        private static bool StartsWithInt(ASTNode function, Scope scope)
+        {
+            var name = function is ASTFunctionRef reference ? reference.FunctionName 
+                : function is ASTReadVar read && IsFunctionName(read, scope) ? read.VarName : null;
+            return function is ASTLambda { Parameters: [{ TypeName: "int" }, ..] }
+                || name != null && scope.FindFunctions(name).Any(f => f.SameParameterTypes([TypeId.Int, TypeId.Float]));
         }
 
         /// <summary>
@@ -1861,7 +1943,8 @@ namespace Append
             return node switch
             {
                 ASTConst when type == TypeId.Codepoint => IsCodepointLiteral(node, out _),
-                ASTConst constant => constant.Value.TypeId == type || IsConvertible(constant.Value.TypeId, type),
+                ASTConst constant => constant.Value.TypeId == type || IsConvertible(constant.Value.TypeId, type)
+                    || IsIntLiteral(node) && IsFloatExpected([type]),
                 ASTList { SubNodeCount: > 0 } => FindList(type) is ListTypeDef list 
                     ? Enumerable.Range(0, node.SubNodeCount).All(i => CanBe(node.GetSubNode(i), list.ElementType))
                     : !isSimple && FindDictionary(type) == null,
@@ -1938,7 +2021,7 @@ namespace Append
             // in "#inf - x", the second value tells the type
             IEnumerable<int> order = [.. Enumerable.Range(0, types.Length)];
             if (ASTListOperation.ParameterCountOf(call.FunctionName) != types.Length && !call.Parameters.Any(p => p is ASTLambda or ASTFunctionRef))
-                order = [.. order.OrderBy(i => IsFlexible(call.Parameters[i]) ? 1 : 0)];
+                order = [.. order.OrderBy(i => Flexibility(call.Parameters[i]))];
             foreach (var i in order)
             {
                 TypeId[] suitable = [.. FindCandidates().Select(f => f.Variables[i].TypeId)
@@ -1950,6 +2033,12 @@ namespace Append
                 if (suitable.Contains(TypeId.String) && !FindCandidates().Any(f => f.Variables[i].TypeId == TypeId.Codepoint
                     && Enumerable.Range(0, types.Length).All(j => types[j] != TypeId.None || CanBe(call.Parameters[j], f.Variables[j].TypeId))))
                     suitable = [.. suitable.Where(t => t != TypeId.Codepoint)];
+                // 5 is preferably an int, if the other values are then suitable
+                if (generic.Count == 0 && IsIntLiteral(call.Parameters[i]) && suitable.Contains(TypeId.Int) && !IsPossibleWith(TypeId.Int) && IsPossibleWith(TypeId.Float))
+                    suitable = [.. suitable.Where(t => t != TypeId.Int)];
+                bool IsPossibleWith(TypeId type)
+                    => FindCandidates().Any(f => f.Variables[i].TypeId == type
+                        && Enumerable.Range(0, types.Length).All(j => types[j] != TypeId.None || CanBe(call.Parameters[j], f.Variables[j].TypeId)));
                 // the functions of a type of list only exist once it has been used
                 if (generic.Count == 0 && FindCandidates().Any(f => f.Intrinsic != null) && !suitable.Any(t => CanBe(call.Parameters[i], t)))
                     suitable = [];
@@ -1992,6 +2081,14 @@ namespace Append
                         ASTListOperation.Reduce => " Write for example: a reduce 0; '+'.",
                         _ => $" Write for example: a {call.FunctionName} @x => ..."
                     };
+                else if (types.Length == 2 && types.Contains(TypeId.Int) && types.Contains(TypeId.Float)
+                    && functions.Any(f => f.SameParameterTypes([TypeId.Float, TypeId.Float])))
+                    message += $" To convert the int, write 'float' after it"
+                        + (call.Parameters.First(p => p.Type == TypeId.Int) is ASTReadVar read ? $": '{read.VarName} float'." : ".");
+                else if (types.Length == 2 && types.Contains(TypeId.Int) && types.Contains(TypeId.Float)
+                    && functions.Any(f => f.SameParameterTypes([TypeId.Float, TypeId.Float])))
+                    message += $" To convert the int, write 'float' after it"
+                        + (call.Parameters.First(p => p.Type == TypeId.Int) is ASTReadVar read ? $": '{read.VarName} float'." : ".");
                 else if (functions.Length > 0)
                     message += $" It exists for {string.Join(" or ", functions.Take(MaxSignatures).Select(Signature))}"
                         + (functions.Length > MaxSignatures ? " or other types." : ".");

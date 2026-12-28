@@ -17,7 +17,9 @@ A program is a sequence of instructions, one per line. Comments are `// ...` and
 | `codepoint` | `"a"` | one [code point](#code-points) of a string |
 | `void` | `()` | absence of value |
 
-There is no implicit conversion. `2 float`, `2.9 int` (which truncates) and `2 string` convert explicitly.
+An integer written in the program can be a `float` where an `int` is not suitable: `2.5 * 2`, `[1, 2.5]`, `var price: float = 5`. It must be exactly the same number, otherwise it is an error.
+
+There is no other implicit conversion, so a variable `n` of type `int` must be converted: `2.5 * n float`. Similarly, `2 float`, `2.9 int` (which truncates) and `2 string` convert explicitly.
 
 ### Special numbers
 
@@ -459,7 +461,7 @@ A function can directly have cases, which apply to its first parameter:
 func s: shape 'area' -> float
   | #circle @r -> 3.14 * r * r
   | #rectangle (@w, @h) -> w * h
-  | #empty -> 0.0
+  | #empty -> 0
 ```
 
 | Pattern | Accepts |
