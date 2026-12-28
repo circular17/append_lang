@@ -2085,10 +2085,6 @@ namespace Append
                     && functions.Any(f => f.SameParameterTypes([TypeId.Float, TypeId.Float])))
                     message += $" To convert the int, write 'float' after it"
                         + (call.Parameters.First(p => p.Type == TypeId.Int) is ASTReadVar read ? $": '{read.VarName} float'." : ".");
-                else if (types.Length == 2 && types.Contains(TypeId.Int) && types.Contains(TypeId.Float)
-                    && functions.Any(f => f.SameParameterTypes([TypeId.Float, TypeId.Float])))
-                    message += $" To convert the int, write 'float' after it"
-                        + (call.Parameters.First(p => p.Type == TypeId.Int) is ASTReadVar read ? $": '{read.VarName} float'." : ".");
                 else if (functions.Length > 0)
                     message += $" It exists for {string.Join(" or ", functions.Take(MaxSignatures).Select(Signature))}"
                         + (functions.Length > MaxSignatures ? " or other types." : ".");
