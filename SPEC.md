@@ -167,7 +167,7 @@ An argument can be a call, so calls group **to the right**. The pipe `\` applies
 2 add 3 \ squared    // (2 add 3) squared
 ```
 
-After another function, the pipe is needed: `5 inc \ inc`, because `5 inc inc` would give `inc` to the function `inc`.
+After another function, the pipe is needed: `5 inc \ inc`, because `5 inc inc` would give `inc` to the function `inc`. It is not needed after a call without parameters, as there cannot be an argument: `() answer inc`.
 
 Other expressions need brackets, including negative numbers: `n f (a + 1)`, `n f (-1)`. `n f - 1` is a subtraction.
 

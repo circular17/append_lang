@@ -1381,9 +1381,16 @@ namespace Append.Parsing
             {
                 if (TryCalledFunction(out var function))
                 {
-                    if (ParseArguments().Length > 0)
-                        throw new ParsingException($"'() {function.Name}' is a call without parameters.", function.Position);
+                    // there is no argument, so the next name is another function: "() f g" is "(() f) g"
                     expr = MakeCall(function, []);
+                    if (TryCalledFunction(out var next))
+                    {
+                        var arguments = ParseArguments();
+                        CheckMissingPipe(next.Name, arguments);
+                        expr = MakeCall(next, [expr, .. arguments]);
+                    }
+                    else if (ParseArguments().Length > 0)
+                        throw new ParsingException($"'() {function.Name}' is a call without parameters.", function.Position);
                     return true;
                 }
                 _index = start;

@@ -50,6 +50,7 @@ namespace Append.Test
             TestCodepoints();
             TestParsing();
             TestCultures();
+            TestCallsWithoutParameters();
             TestMatch();
             TestTagErrors();
             TestLogic();
@@ -1542,6 +1543,21 @@ namespace Append.Test
             Gives("let c = () currentCulture\n(\"1.5\" parseFloat c) = (\"1.5\" parseFloat () currentCulture)", "yes");
             Gives("func s: string 'parseLocal' => s parseFloat () currentCulture\n\"12\" parseLocal", "#ok 12.0");
             Fails("\"1\" parseFloat \"french\"", "line 1, column 5: There is no culture 'french'. Write for example \"en-US\" or \"fr-FR\".");
+        }
+
+        private void TestCallsWithoutParameters()
+        {
+            Gives("func () 'three' => 3\nfunc a: int 'add' b: int => a + b\nfunc a: int 'squared' => a * a\n() three squared", "9");
+            Gives("func () 'three' => 3\nfunc a: int 'add' b: int => a + b\nfunc a: int 'squared' => a * a\n() three add 4", "7");
+            Gives("func () 'three' => 3\nfunc a: int 'add' b: int => a + b\nfunc a: int 'squared' => a * a\n() three add () three", "6");
+            Gives("func () 'three' => 3\nfunc a: int 'add' b: int => a + b\nfunc a: int 'squared' => a * a\n2 add () three squared", "11");
+            Gives("func () 'three' => 3\nfunc a: int 'add' b: int => a + b\nfunc a: int 'squared' => a * a\n() three squared + 1", "10");
+            Gives("func () 'three' => 3\nfunc a: int 'add' b: int => a + b\nfunc a: int 'squared' => a * a\n() three squared \\ add 1", "10");
+            Gives("func () 'three' => 3\nfunc a: int 'add' b: int => a + b\nfunc a: int 'squared' => a * a\n() three string", "\"3\"");
+            Gives("func () 'three' => 3\nfunc a: int 'add' b: int => a + b\nfunc a: int 'squared' => a * a\nlet f = () => 5\n() f squared", "25");
+            Fails("func () 'three' => 3\nfunc a: int 'add' b: int => a + b\nfunc a: int 'squared' => a * a\n() three 4", "line 4, column 4: '() three' is a call without parameters.");
+            Fails("func () 'three' => 3\nfunc a: int 'add' b: int => a + b\nfunc a: int 'squared' => a * a\n() three squared add 1", "line 4, column 18: To apply 'add' to the result of 'squared', write '\\' between them: 'squared \\ add'.");
+            Fails("func () 'three' => 3\nfunc a: int 'add' b: int => a + b\nfunc a: int 'squared' => a * a\nlet x = 5\n() three x", "line 5, column 10: There is no function 'x' for (int).");
         }
 
         private void TestMatch()
