@@ -160,6 +160,10 @@ namespace Append.Types
             AddIntrinsic(typeManager, scope, operation.Name, [type, definition.ValueType],
                 operation.ResultType, p => new ASTBinaryIntrinsic(p[0], p[1], operation));
 
+            if (!definition.CanFail && definition.ValueType == TypeId.String)
+                AddUnary(typeManager, scope, new("ask", TypeId.String, q => Value.FromObject(TextFunctions.Ask(q) is Value answer
+                    ? new TagValue(definition.Ok, answer) : new TagValue(definition.Missing, Value.Void), type), type));
+
             if (!definition.CanFail && definition.ValueType == TypeId.Codepoint)
             {
                 Value ToOptional(Value? code) => Value.FromObject(code != null 

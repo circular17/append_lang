@@ -20,6 +20,11 @@ namespace Append
         /// </summary>
         public string? ProgramFolder { get; set; }
 
+        /// <summary>
+        /// What is written after the name of the program when it is run
+        /// </summary>
+        public string[] Arguments { get; set; } = [];
+
         public VMApplication()
         { 
             Reset();
@@ -82,7 +87,8 @@ namespace Append
             }
             var checker = new TypeChecker(_globalScope, _types)
             {
-                AppProperties = [("folder", ProgramFolder ?? Environment.CurrentDirectory), ("culture", CultureInfo.CurrentCulture.Name)]
+                AppProperties = [("folder", ProgramFolder ?? Environment.CurrentDirectory), ("culture", CultureInfo.CurrentCulture.Name),
+                    ("arguments", Arguments)]
             };
             checker.Check(_main);
             foreach (var warning in checker.Warnings)

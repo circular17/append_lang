@@ -58,6 +58,7 @@ namespace Append.Test
             TestDivision();
             TestPower();
             TestPercent();
+            TestUserInput();
             TestSharedLists();
             TestAmbiguousCalls();
             TestMatch();
@@ -1634,7 +1635,7 @@ namespace Append.Test
                 Gives("var parts: [string]\nparts combinePath", "\"\"");
                 Gives("let a = app\na.folder = app.folder", "yes");
                 Fails("app.folder := \"x\"", "line 1, column 12: 'app' describes the program that runs, so it cannot be modified.");
-                Fails("app.size", "line 1, column 4: There is no field 'size' in {. folder: string, culture: string }.");
+                Fails("app.size", "line 1, column 4: There is no field 'size' in {. folder: string, culture: string, arguments: [string] }.");
                 Warns("app\n1", "1", "line 1, column 1: This has no effect, as its value is not used.");
                 Gives("\"\" readText", "#err \"The name of the file is empty.\"");
                 Gives($"\"{folder}/b.txt\" readText \\ recover \"?\"", "\"?\"");
@@ -2028,6 +2029,38 @@ namespace Append.Test
             Gives("var a = [1, 2, 3, 4]\na | [@x, ...@rest] -> {\n  a[1] := 9\n  rest\n} | [] -> []", "[2, 3, 4]");
             Gives("var l: [int]\n0..<100 loop @i { l := [i] ++ l ++ [i] }\n[l count, l[0], l[99], l[100], l[199]]", "[200, 99, 0, 0, 99]");
             Gives("func l: [int] 'sumTo' total: int -> int\n| [] -> total\n| [@first, ...@rest] -> rest sumTo (total + first)\n0..<50000 \\ list \\ sumTo 0", "1249975000");
+        }
+
+        private void TestUserInput()
+        {
+            Gives("app.arguments", "[]");
+            Gives("app.arguments first \\ fill \"none\"", "\"none\"");
+            string Run(string source, string input, params string[] arguments)
+            {
+                var (usualInput, usualOutput) = (Console.In, Console.Out);
+                var output = new StringWriter { NewLine = "\n" };
+                try
+                {
+                    Console.SetIn(new StringReader(input));
+                    Console.SetOut(output);
+                    new VMApplication { Arguments = arguments }.RunSource(source);
+                }
+                finally
+                {
+                    Console.SetIn(usualInput);
+                    Console.SetOut(usualOutput);
+                }
+                return output.ToString();
+            }
+            Compare("arguments", "[\"a b\", \"5\"]\n5\n", Run("app.arguments print\napp.arguments[1] print", "", "a b", "5"));
+            Compare("argument cases", "5\n", Run("app.arguments\n| [@only] -> only print\n| _ -> \"one number\" print", "", "5"));
+            Compare("ask", "Name? Hello Ada\n", Run("let name = \"Name? \" ask \\ fill \"you\"\n\"Hello {name}\" print", "Ada\nTim\n"));
+            Compare("ask at the end", "? #ok \"\"\n? #none\n", Run("\"? \" ask \\ print\n\"? \" ask \\ print", "\n"));
+            Compare("ask again", "? ? 12\n", Run("func q: string 'askInt' -> int? {\n  let answer = q ask \\ require\n  answer parseInt | #ok @n -> #ok n | #none -> q askInt\n}\n"
+                + "\"? \" askInt \\ fill 0 \\ print", "x\n12\n"));
+            Compare("ask to pause", "Press Enter", Run("\"Press Enter\" ask\n1", "\n"));
+            Warns("func a: string 'f' {\n  a ask\n  1\n}\n2", "2");
+            Fails("5 ask", null);
         }
 
         private void TestMatch()

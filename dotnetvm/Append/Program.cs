@@ -1,5 +1,5 @@
-﻿// Append.exe program.ap    runs a program
-// Append.exe               runs the tests
+﻿// Append.exe program.ap a b    runs a program with arguments
+// Append.exe                   runs the tests
 if (args.Length == 0)
 {
     new Append.Test.TestAST().DoTest();
@@ -9,6 +9,10 @@ if (args.Length == 0)
 
 // characters like the euro sign are otherwise replaced on Windows
 Console.OutputEncoding = new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
+if (Console.IsInputRedirected)
+    Console.SetIn(new StreamReader(Console.OpenStandardInput(), new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false)));
+else if (OperatingSystem.IsWindows())
+    Console.InputEncoding = System.Text.Encoding.Unicode; // to type any character
 
 string source;
 try
@@ -26,6 +30,7 @@ try
     var application = new Append.VMApplication
     {
         ProgramFolder = Path.GetDirectoryName(Path.GetFullPath(args[0])),
+        Arguments = args[1..],
         OnWarning = warning => Console.Error.WriteLine($"{args[0]}: warning: {warning.Describe(source)}")
     };
     var error = application.FindError(application.RunSource(source));

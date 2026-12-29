@@ -1,4 +1,5 @@
-// An expense book: reads a text file, then writes a report
+// An expense book: reads a text file, then writes a report.
+// The file can be written after the name of the program.
 
 type category = #food | #transport | #home | #leisure
 type expense = {. day: int, label: string, category: category, price: decimal }
@@ -44,8 +45,9 @@ func budget: decimal? 'leftAfter' spent: decimal
 
 // Report
 
-// the file is beside the program
-let lines = [app.folder, "expenses.txt"] combinePath \ readLines \ require
+// without argument, it is the example beside the program
+let path = app.arguments first \ fill ([app.folder, "expenses.txt"] combinePath)
+let lines = path readLines \ require
 var expenses: [expense]
 var errors: [string]
 lines without "" \ map readExpense \ loop

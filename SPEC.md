@@ -768,8 +768,26 @@ The record `app` tells what is known about the program that runs. It does not ch
 |---|---|
 | `app.folder` | folder containing the program |
 | `app.culture` | culture of the system, for example `"fr-FR"` |
+| `app.arguments` | what is written after the name of the program when it is run, as a `[string]` |
 
 It is not a reserved word: a variable named `app` hides it.
+
+```
+let path = app.arguments first \ fill "expenses.txt"
+
+app.arguments
+| [@from, @to] -> "from {from} to {to}" print
+| _ -> "Write two names after the program." print
+```
+
+## Asking the user
+
+```
+let name = "What is your name? " ask \ fill "you"
+"Hello {name}" print
+```
+
+`question ask` writes the question, waits for a line and gives it as a `string?`. The question stays on the same line as the answer. The result is `#none` when there is nothing more to read, for example at the end of a file given as the input of the program. If the user only presses Enter, it is an empty string. For a number, use `parseInt` on the answer.
 
 ## Files
 
