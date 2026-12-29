@@ -2,7 +2,7 @@
 {
     /// <summary>
     /// Number that is written with a name: "inf", "-inf" or "undef". It is replaced by a constant
-    /// when knowing if it is an int or a float.
+    /// when its numeric type is known.
     /// </summary>
     public class ASTSpecialNumber(string name) : ASTNodeWithoutSubNodes
     {

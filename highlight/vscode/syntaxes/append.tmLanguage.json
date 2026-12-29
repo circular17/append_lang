@@ -9,6 +9,7 @@
 		{ "include": "#functionNames" },
 		{ "include": "#captures" },
 		{ "include": "#specialNumbers" },
+		{ "name": "constant.character.append", "match": "#[0-9]+\\b" },
 		{ "include": "#tags" },
 		{ "include": "#numbers" },
 		{ "name": "support.variable.property.append", "match": "(?<![\\w.])app\\.(folder|culture|arguments|lineEnding)\\b" },

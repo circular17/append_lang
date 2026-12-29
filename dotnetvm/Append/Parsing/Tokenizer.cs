@@ -42,7 +42,8 @@
                     var startPos = pos;
                     pos++;
                     IdentifierToken(input, ref pos);
-                    var kind = c == '#' ? TokenKind.Tag : TokenKind.Capture;
+                    var kind = c == '@' ? TokenKind.Capture
+                        : input[(startPos + 1)..pos].All(IsDigit) ? TokenKind.Codepoint : TokenKind.Tag;
                     tokens.Add(new Token(kind, startPos, pos - startPos, input));
                 }
                 else if (c == '@')

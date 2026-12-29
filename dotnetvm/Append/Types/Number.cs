@@ -138,7 +138,14 @@
         public static Value FromName(string name, TypeId type)
         {
             var value = name == UndefinedName ? Undefined : name == InfinityName ? Infinity : NegativeInfinity;
-            return type == TypeId.Decimal ? DecimalNumber.FromName(name) : type == TypeId.Float ? Value.FromFloat(ToFloat(value)) : Value.FromInt(value);
+            return type switch
+            {
+                TypeId.Float => Value.FromFloat(ToFloat(value)),
+                TypeId.Decimal => DecimalNumber.FromName(name),
+                TypeId.Percent => PercentNumber.FromDecimal(DecimalNumber.FromName(name)),
+                TypeId.Angle => AngleNumber.FromDecimal(DecimalNumber.FromName(name)),
+                _ => Value.FromInt(value)
+            };
         }
 
         /// <summary>

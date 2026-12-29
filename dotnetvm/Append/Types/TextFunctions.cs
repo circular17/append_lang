@@ -124,7 +124,7 @@ namespace Append.Types
                 && double.IsFinite(number) ? Value.FromFloat(number) : null;
 
         public static Value Join(Value list, Value separator)
-            => Value.FromString(string.Join(StringTypeDef.GetValue(separator), ListValue.Of(list).Items.Select(i => i.ToString())));
+            => Value.FromString(string.Join(separator.ToString(), ListValue.Of(list).Items.Select(i => i.ToString())));
 
         /// <summary>
         /// Whether the text contains this other text or code point

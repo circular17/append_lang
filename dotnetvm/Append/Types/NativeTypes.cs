@@ -110,7 +110,10 @@ namespace Append.Types
                 AddBinary(typeManager, scope, new("split", TypeId.String, TypeId.Codepoint, (s, by) => TextFunctions.Split(s, by, type), type));
             }
             if (element is TypeId.Codepoint or TypeId.String)
+            {
                 AddBinary(typeManager, scope, new("join", type, TypeId.String, TextFunctions.Join, TypeId.String));
+                AddBinary(typeManager, scope, new("join", type, TypeId.Codepoint, TextFunctions.Join, TypeId.String));
+            }
         }
 
         /// <summary>

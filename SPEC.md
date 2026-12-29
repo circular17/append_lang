@@ -170,7 +170,7 @@ total / n \ finite                       // #ok 5.0, or #none if it is not a usu
 
 - They are kept by the following calculations: `inf + 1` is `inf`, and `undef + 1` is `undef`. However, `5 / inf` is `0.0`.
 - `undef = undef` is true, but it is neither less nor greater than another number. `sort` puts it at the end.
-- Their type comes from what is around: `5 + inf`, `1.5 < inf`, `var maximum: float = -inf`. Otherwise, write `inf float`.
+- Their type comes from what is around: `5 + inf`, `1.5 < inf`, `var maximum: float = -inf`, `let p: percent = undef`, `let a: angle = inf`. Otherwise, write `inf float`.
 - A usual number is needed for an index of a list and the start of a range. The end can be infinite: `1..=inf`.
 - Like `yes` and `no`, `inf` and `undef` are reserved. With a leading `#`, `#inf` and `#undef` are ordinary tags.
 
@@ -196,7 +196,7 @@ Any expression giving an `int`, `float`, `bool` or `string` can be in braces, in
 | `s first`, `s last`, `s at 5` | `codepoint?`, as there may be none |
 | `s codes` | `[codepoint]` |
 | `s chars` | `[string]`, what is seen as characters |
-| `["a", "b"] join ", "` | `"a, b"`, also with a `[codepoint]` |
+| `["a", "b"] join ", "` | `"a, b"`. The list can also be a `[codepoint]` and the separator a `codepoint`. |
 | `"a;;b" split ";"` | `["a", "", "b"]`, the empty strings being kept |
 | `s trim` | without the spaces around |
 | `s isEmpty` | whether it is `""` |
@@ -232,7 +232,8 @@ func c: codepoint 'digit' -> int?
 ```
 
 - `"a"` is a `string`, unless a `codepoint` is needed. If a function exists for both, it is a `codepoint`. A variable of type `string` is never converted: use `s first`.
-- `c ordinal` is its number, and `233 codepoint` gives a `codepoint?`, as some numbers do not correspond to a code point.
+- A `#` followed by decimal digits alone gives a `codepoint` directly. For example, `#13` is CR, `#10` is LF and `#65` is the letter A. The compiler checks that the value is a Unicode scalar (0 to 55295 or 57344 to 1114111). Names such as `#ok` and `#3d` remain tags.
+- `c ordinal` is its number, and `233 codepoint` gives a `codepoint?`, as some numbers do not correspond to a code point. This conversion always gives an optional value, even for a constant.
 - `s ++ c` and `c ++ s` give a string. `c string` converts it.
 - There is no default value, so a variable needs an initial value.
 
@@ -618,6 +619,15 @@ any T, U func (@a: T, @b: U) 'swap' => (b, a)
 
 [1, 2, 3] second          // #ok 2
 (1, "a") swap             // ("a", 1)
+```
+
+When several parameters have the same free type `T`, an `int` argument can be promoted to the `float` or `decimal` of another argument. This applies to the arguments themselves. It does not convert the elements of a list or mix a `float` variable with a `decimal` variable.
+
+```
+any T func a: T 'pair' b: T => (a, b)
+let n = 3
+let x = 1.5
+n pair x                   // (3.0, 1.5)
 ```
 
 As a value of such a type can be anything, it can be given, stored, compared with `=` or written, but there is no `+` for example. With `like`, the function can do what is possible with the given type:

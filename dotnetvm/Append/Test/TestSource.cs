@@ -41,6 +41,8 @@ namespace Append.Test
             TestTypesInChoices();
             TestRecords();
             TestPatternsOutsideOfCases();
+            TestNumericGenerics();
+            TestCodepointLiterals();
             TestGenerics();
             TestSpecialNumbers();
             TestFallback();
@@ -1210,6 +1212,41 @@ namespace Append.Test
             Fails("5 = _", null);
         }
 
+        private void TestNumericGenerics()
+        {
+            const string values = "let n = 3\nlet x = 1.5\nlet d: decimal = 2.5\n";
+            const string pair = "any T func a: T 'pair' b: T => (a, b)\n";
+            Gives(values + pair + "(n pair x, x pair n, n pair d, d pair n)",
+                "((3.0, 1.5), (1.5, 3.0), (3, 2.5), (2.5, 3))");
+            Gives(values + pair + "func a: int 'pair' b: float => 42\nn pair x", "42");
+            Gives(values + "any T func a: T 'three' b: T; c: T => [a, b, c]\nn three n; x", "[3.0, 3.0, 1.5]");
+            Fails(values + pair + "x pair d",
+                "line 5, column 3: There is no function 'pair' for (float, decimal). It exists for (any T, any T).");
+            Fails("let xs = [1]\nxs has 2.5", null);
+            Fails("5% min 2°", null);
+            Gives("let p: percent = undef\nlet a: angle = -inf\n(p = undef, a = -inf, 1° max inf, undef min 8%)",
+                "(yes, yes, inf, undef)");
+            Gives("let a: angle = undef\na\n| undef -> 1\n| _ -> 0", "1");
+            Gives("let p: percent = inf\np\n| inf -> 1\n| _ -> 0", "1");
+            Gives("([1°, 2°] reduce inf; min, [1%, 3%] reduce (-inf); max)", "(1°, 3%)");
+            Gives("let f: (int; int => int) = 'min'\n3 f 4", "3");
+        }
+
+        private void TestCodepointLiterals()
+        {
+            Gives("(#0 ordinal, #55295 ordinal, #57344 ordinal, #1114111 ordinal)", "(0, 55295, 57344, 1114111)");
+            Gives("(#65 = \"A\", #128512 ordinal, 13 codepoint = #ok #13)", "(yes, 128512, yes)");
+            Gives("#10\n| #13 -> 1\n| #10 -> 2\n| _ -> 0", "2");
+            Gives("let cr = #13\nlet lf = #10\n\"{cr}{lf}\" codes \\ map ordinal", "[13, 10]");
+            Gives("[\"a\", \"b\"] join #44", "\"a,b\"");
+            Gives("[#65, #66] join #44", "\"A,B\"");
+            Gives("\"a,b\" split #44", "[\"a\", \"b\"]");
+            Gives("#3d", "#3d");
+            IsFormatted("let lf = #10\nlf ordinal");
+            foreach (var literal in new[] { "#55296", "#57343", "#1114112", "#999999999999999999999" })
+                Fails("let c = " + literal, $"line 1, column 9: {literal} is not a valid Unicode scalar value. Use 0 to 55295 or 57344 to 1114111.");
+        }
+
         private void TestGenerics()
         {
             Gives("any T func list: [T] 'second' -> T? => list at 1\n([1, 2, 3] second, [\"a\"] second)", "(#ok 2, #none)");
@@ -1344,10 +1381,10 @@ namespace Append.Test
             Gives("{. x = 5 } = {. x = inf }", "no");
             IsFormatted("var x: int = undef\nx = (-inf) ? -inf else 5 - inf\nx f (-inf)");
             IsFormatted("func n: int 'g' -> string\n  | undef -> \"undef\"\n  | -inf -> \"small\"\n  | < 0 -> \"negative\"\n  | inf -> \"big\"\n  | _ -> \"number\"");
-            Fails("var m = inf", "line 1, column 9: inf can be an int or a float: write for example 'inf float', or store it in a variable with a type.");
-            Fails("inf print", "line 1, column 1: inf can be an int or a float: write for example 'inf float', or store it in a variable with a type.");
+            Fails("var m = inf", "line 1, column 9: The type of inf is ambiguous: write for example 'inf float', or store it in a variable with a type.");
+            Fails("inf print", "line 1, column 1: The type of inf is ambiguous: write for example 'inf float', or store it in a variable with a type.");
             Fails("let s: string = inf", "line 1, column 17: inf is a number but a value of type string is needed.");
-            Fails("type number = int | float\nfunc n: number 'h' -> int\n | inf -> 1\n | _ -> 2", "line 3, column 4: inf can be an int or a float: write for example 'inf float', or store it in a variable with a type.");
+            Fails("type number = int | float\nfunc n: number 'h' -> int\n | inf -> 1\n | _ -> 2", "line 3, column 4: The type of inf is ambiguous: write for example 'inf float', or store it in a variable with a type.");
             Gives("type t = #inf | #undef\nlet v: t = #inf\nv", "#inf");
             Gives("let `inf` = 7\n`inf`", "7");
             Gives("let p = {. `undef` = 3 }\np.undef", "3");

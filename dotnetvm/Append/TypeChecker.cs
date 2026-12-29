@@ -472,6 +472,8 @@ namespace Append
             return node;
         }
 
+        private static bool AcceptsSpecialNumber(TypeId type) => IsNumber(type) || type is TypeId.Percent or TypeId.Angle;
+
         private static bool IsNumber(TypeId type) => type is TypeId.Int or TypeId.Float or TypeId.Decimal;
 
         /// <summary>
@@ -607,17 +609,22 @@ namespace Append
         }
 
         /// <summary>
-        /// Finds if "inf" or "undef" is an int, a float or a decimal
+        /// Finds the numeric type of a special value, preferring a plain number when possible.
         /// </summary>
         private TypeId FindNumberType(ASTSpecialNumber number, IReadOnlyCollection<TypeId>? expected)
         {
             // it is not necessary to look into choices when a number is directly possible
             foreach (var types in new[] { expected, WithPossibilities(expected) })
-                if ((types ?? []).Where(IsNumber).Distinct().ToArray() is [var type])
+            {
+                var possible = (types ?? []).Where(AcceptsSpecialNumber).Distinct().ToArray();
+                if (possible is [var type])
                     return type;
-            if (expected is { Count: 1 } && expected.First() is var other && other != TypeId.None && !WithPossibilities(expected)!.Any(IsNumber))
+                if (possible.Where(IsNumber).ToArray() is [var plain])
+                    return plain;
+            }
+            if (expected is { Count: 1 } && expected.First() is var other && other != TypeId.None && !WithPossibilities(expected)!.Any(AcceptsSpecialNumber))
                 throw new CompileException($"{number} is a number but a value of type {NameOf(other)} is needed.", number.Position);
-            throw new CompileException($"{number} can be an int or a float: write for example '{number} float', "
+            throw new CompileException($"The type of {number} is ambiguous: write for example '{number} float', "
                 + "or store it in a variable with a type.", number.Position);
         }
 
@@ -2065,7 +2072,7 @@ namespace Append
                     RecordPattern record => FindRecordWith(record, choice),
                     ListPattern list => FindListWith(list, choice),
                     ComparisonPattern { OperatorName: not "!=", Value: ASTSpecialNumber }
-                        when choice.Others.Where(IsNumber).ToArray() is [var number] => number,
+                        when choice.Others.Where(AcceptsSpecialNumber).ToArray() is [var number] => number,
                     ComparisonPattern { OperatorName: not "!=", Value: ASTConst constant } 
                         when choice.Others.Contains(constant.Value.TypeId) => constant.Value.TypeId,
                     ComparisonPattern { OperatorName: not "!=" } comparison when choice.Others.Contains(TypeId.Float)
@@ -2599,7 +2606,7 @@ namespace Append
             var isSimple = type is TypeId.Int or TypeId.Float or TypeId.Decimal or TypeId.Percent or TypeId.Angle or TypeId.Bool or TypeId.String or TypeId.Codepoint;
             return node switch
             {
-                ASTConst when type == TypeId.Codepoint => IsCodepointLiteral(node, out _),
+                ASTConst constant when type == TypeId.Codepoint => constant.Value.TypeId == type || IsCodepointLiteral(node, out _),
                 ASTConst constant => constant.Value.TypeId == type || IsConvertible(constant.Value.TypeId, type)
                     || IsIntLiteral(node) && IsFloatExpected([type]) || IsNumberLiteral(node) && IsDecimalExpected(constant.Value.TypeId, [type]),
                 ASTList { SubNodeCount: > 0 } => FindList(type) is ListTypeDef list 
@@ -2729,7 +2736,7 @@ namespace Append
                 if (types[i] == TypeId.None)
                     throw new CompileException(
                         $"There is no value to give to '{call.FunctionName}'.", call.Position);
-                generic.RemoveAll(c => !Unify(c.Function.Variables[i].TypeId, types[i], c.Choice));
+                generic.RemoveAll(c => !UnifyArgument(c, i, types[i]));
 
                 if (i == 0 && ASTListOperation.ParameterCountOf(call.FunctionName) == types.Length && FindCandidates().Length == 0
                     && generic.Count == 0)
@@ -2743,19 +2750,17 @@ namespace Append
 
             // when calculating with an int and another number, the int takes the type of the other one
             if (types is [TypeId.Decimal or TypeId.Float, TypeId.Int] or [TypeId.Int, TypeId.Decimal or TypeId.Float] 
-                && (Operations.IsOperator(call.FunctionName) || call.FunctionName is "min" or "max")
+                && Operations.IsOperator(call.FunctionName)
                 && FindCandidates().Length == 0 && generic.Count == 0)
             {
                 var index = Array.IndexOf(types, TypeId.Int);
                 var other = types[1 - index];
                 if (scope.FindFunctions(call.FunctionName).Any(f => IsBuiltIn(f) && f.SameParameterTypes([other, other])))
-                    call.Parameters[index] = new ASTUnaryIntrinsic(call.Parameters[index], 
-                        other == TypeId.Decimal ? UnaryIntrinsic.IntToDecimal : UnaryIntrinsic.IntToFloat) 
-                        { Type = types[index] = other, Position = call.Parameters[index].Position };
+                    call.Parameters[index] = PromoteInt(call.Parameters[index], types[index] = other);
             }
 
             var function = ChooseFunction(FindCandidates(), types, call)
-                ?? ChooseGeneric(generic, types, call.FunctionName, call.Position);
+                ?? ChooseGeneric(generic, types, call.FunctionName, call.Position, call);
             if (call.IsNegatedReference && function != null && IsNativeFallback(function))
                 throw FallbackAsValue(function.Name, call.Position, (types, TypeId.Bool), negated: true);
             if (function == null)

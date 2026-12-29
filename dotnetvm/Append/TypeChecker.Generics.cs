@@ -120,11 +120,31 @@ namespace Append
             _genericDepth--;
         }
 
+        // Only direct arguments can be promoted. A list of int, for instance,
+        // cannot be passed as a list of float without converting its contents.
+        private bool UnifyArgument(GenericCall call, int index, TypeId given)
+        {
+            var parameter = call.Function.Variables[index].TypeId;
+            if (Types.GetTypeDef(parameter) is OpaqueTypeDef free
+                && call.Choice.TryGetValue(free.FreeName, out var chosen)
+                && (chosen, given) is (TypeId.Int, TypeId.Float or TypeId.Decimal) or (TypeId.Float or TypeId.Decimal, TypeId.Int)
+                && call.Function.Parameters.Count(p => p.TypeId == parameter) > 1)
+            {
+                call.Choice[free.FreeName] = chosen == TypeId.Int ? given : chosen;
+                return true;
+            }
+            return Unify(parameter, given, call.Choice);
+        }
+
+        private static ASTNode PromoteInt(ASTNode node, TypeId type)
+            => new ASTUnaryIntrinsic(node, type == TypeId.Decimal ? UnaryIntrinsic.IntToDecimal : UnaryIntrinsic.IntToFloat)
+                { Type = type, Position = node.Position };
+
         /// <summary>
         /// Chooses between generic functions, the most specific one being preferred
         /// </summary>
         /// <returns>The function made for these types, or null if there is none</returns>
-        private ASTFunction? ChooseGeneric(List<GenericCall> calls, TypeId[] types, string name, int position)
+        private ASTFunction? ChooseGeneric(List<GenericCall> calls, TypeId[] types, string name, int position, ASTCall? call = null)
         {
             if (calls.Count == 0)
                 return null;
@@ -136,6 +156,14 @@ namespace Append
                 throw new CompileException($"The type '{unknown.Name}' of the function '{name}' cannot be deduced here. "
                     + "Store the value in a variable with a type.", position);
             var made = MakeFunction(chosen.Function, chosen.Choice, position);
+            if (call != null)
+                for (int i = 0; i < types.Length; i++)
+                {
+                    var target = made.Variables[i].TypeId;
+                    if (types[i] == TypeId.Int && target is TypeId.Float or TypeId.Decimal
+                        && Types.GetTypeDef(chosen.Function.Variables[i].TypeId) is OpaqueTypeDef)
+                        call.Parameters[i] = PromoteInt(call.Parameters[i], types[i] = target);
+                }
             return AreAccepted(types, ParameterTypes(made)) ? made : null;
         }
 

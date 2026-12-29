@@ -1,5 +1,9 @@
 # Change Log
 
+## 0.1.7
+
+- Highlight decimal code point literals such as `#10` separately from tags.
+
 ## 0.1.6
 
 - Highlight the properties of `app`, including `app.lineEnding`.

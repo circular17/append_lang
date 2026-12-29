@@ -1,28 +1,7 @@
-func x: int 'abs' -> int => x < 0 ? -x else x
+// Keep positive zero even for -0.0.
 func x: float 'abs' -> float => x = 0.0 ? 0.0 else x < 0.0 ? -x else x
-func x: decimal 'abs' -> decimal => x < 0 ? -x else x
-func x: percent 'abs' -> percent => x < 0% ? -x else x
-func x: angle 'abs' -> angle => x < 0° ? -x else x
+any T like int func x: T 'abs' -> T => x < -x ? -x else x
 
 // Comparisons with undef are false. Keep undef on either side.
-func a: int 'min' b: int -> int
-  => a < b or a = undef ? a else b
-func a: float 'min' b: float -> float
-  => a < b or a = undef ? a else b
-func a: decimal 'min' b: decimal -> decimal
-  => a < b or a = undef ? a else b
-func a: percent 'min' b: percent -> percent
-  => a < b or a decimal = undef ? a else b
-func a: angle 'min' b: angle -> angle
-  => a < b or a radians = undef ? a else b
-
-func a: int 'max' b: int -> int
-  => a < b or b = undef ? b else a
-func a: float 'max' b: float -> float
-  => a < b or b = undef ? b else a
-func a: decimal 'max' b: decimal -> decimal
-  => a < b or b = undef ? b else a
-func a: percent 'max' b: percent -> percent
-  => a < b or b decimal = undef ? b else a
-func a: angle 'max' b: angle -> angle
-  => a < b or b radians = undef ? b else a
+any T like int func a: T 'min' b: T -> T => a < b or a = undef ? a else b
+any T like int func a: T 'max' b: T -> T => a < b or b = undef ? b else a
