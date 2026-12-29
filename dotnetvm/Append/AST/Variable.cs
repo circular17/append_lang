@@ -61,7 +61,7 @@ namespace Append.AST
         public int Index { get; } = index;
 
         public override string ToString()
-            => Pattern is null or TypePattern ? $"{(Pattern == null ? Name : "_")}: {Types.TypeName.RemoveChoiceBrackets(TypeName)}" 
+            => Pattern is null or TypePattern ? $"{(Pattern == null ? Parsing.Tokenizer.ToName(Name) : "_")}: {Types.TypeName.RemoveChoiceBrackets(TypeName)}" 
                 : Pattern.ToString()!;
     }
 }

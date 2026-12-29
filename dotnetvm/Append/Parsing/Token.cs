@@ -2,9 +2,13 @@
 {
     public record class Token(TokenKind Kind, int Start, int Length, string Code)
     {
+        /// <summary>
+        /// Text of the token, without the backticks around a name
+        /// </summary>
         public override string ToString()
         {
-            return Code.Substring(Start, Length);
+            var text = Code.Substring(Start, Length);
+            return Kind is TokenKind.Identifier or TokenKind.Capture ? text.Replace("`", "") : text;
         }
     }
 }

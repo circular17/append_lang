@@ -5,6 +5,7 @@
 	"patterns": [
 		{ "include": "#comments" },
 		{ "include": "#strings" },
+		{ "include": "#quotedNames" },
 		{ "include": "#functionNames" },
 		{ "include": "#captures" },
 		{ "include": "#specialNumbers" },
@@ -52,13 +53,17 @@
 			"end": "\\}",
 			"patterns": [{ "include": "#braces" }, { "include": "$self" }]
 		},
+		"quotedNames": {
+			"name": "variable.other.append",
+			"match": "`\\w+`"
+		},
 		"functionNames": {
 			"name": "entity.name.function.append",
 			"match": "'[^'\\n]*'"
 		},
 		"captures": {
 			"name": "variable.parameter.append",
-			"match": "@\\w*"
+			"match": "@(`\\w+`|\\w*)"
 		},
 		"specialNumbers": {
 			"name": "constant.numeric.append",

@@ -48,7 +48,7 @@ namespace Append.AST
         internal override (ASTSignal, ASTNode?) Step(VMThread context, ref int step)
             => throw new Exceptions.UnresolvedCallException();
 
-        internal override string ToString(int surroundingPriority) => $"'{FunctionName}'";
+        internal override string ToString(int surroundingPriority) => $"'{Operations.FunctionToString(FunctionName)}'";
     }
 
     /// <summary>

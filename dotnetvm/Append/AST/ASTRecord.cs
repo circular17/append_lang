@@ -20,7 +20,7 @@ namespace Append.AST
                 : [.. OrderedNames.Select(name => items[Array.IndexOf(FieldNames, name)])]);
 
         internal override string ToString(int surroundingPriority)
-            => $"{{. {string.Join(", ", FieldNames.Select((name, i) => $"{name} = "
+            => $"{{. {string.Join(", ", FieldNames.Select((name, i) => $"{Tokenizer.ToName(name)} = "
                 + GetSubNode(i).ToString(Operations.Priorty(Operations.Case))))} }}";
     }
 
@@ -61,7 +61,7 @@ namespace Append.AST
         }
 
         internal override string ToString(int surroundingPriority)
-            => $"{Record.ToString(Operations.Priorty(Operations.Indexing))}.{FieldName}";
+            => $"{Record.ToString(Operations.Priorty(Operations.Indexing))}.{Tokenizer.ToName(FieldName)}";
     }
 
     /// <summary>
@@ -69,7 +69,7 @@ namespace Append.AST
     /// </summary>
     internal class ASTOwnField(ASTReadVar Record, string FieldName) : ASTField(Record, FieldName)
     {
-        internal override string ToString(int surroundingPriority) => FieldName;
+        internal override string ToString(int surroundingPriority) => Tokenizer.ToName(FieldName);
     }
 
     /// <summary>
@@ -82,6 +82,6 @@ namespace Append.AST
         internal override string? CalledFunctionName => null;
 
         internal override string ToString(int surroundingPriority)
-            => IsOwn ? Function.Name : $"{GetSubNode(0).ToString(Operations.Priorty(Operations.Indexing))}.{Function.Name}";
+            => IsOwn ? Tokenizer.ToName(Function.Name) : $"{GetSubNode(0).ToString(Operations.Priorty(Operations.Indexing))}.{Tokenizer.ToName(Function.Name)}";
     }
 }

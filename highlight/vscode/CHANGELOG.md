@@ -1,5 +1,9 @@
 # Change Log
 
+## 0.1.1
+
+- Names between backticks, for example `` `next` ``
+
 ## 0.1.0
 
 - Keywords, types, numbers and function names of the current language

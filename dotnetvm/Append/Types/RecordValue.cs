@@ -46,7 +46,7 @@
         internal AST.ASTFunction[] Calculations { get; set; } = [];
 
         public static string NameFor(IEnumerable<(string Name, string TypeName)> fields)
-            => $"{{. {string.Join(", ", fields.Select(f => $"{f.Name}: {TypeName.RemoveBrackets(f.TypeName)}"))} }}";
+            => $"{{. {string.Join(", ", fields.Select(f => $"{Parsing.Tokenizer.ToName(f.Name)}: {TypeName.RemoveBrackets(f.TypeName)}"))} }}";
 
         public override Value MakeValueFromLiteral(TypeId typeId, string text)
             => throw new NotSupportedException();

@@ -33,6 +33,10 @@
                 {
                     tokens.Add(StringToken(input, ref pos));
                 }
+                else if (c == '`' || c == '@' && pos + 1 < input.Length && input[pos + 1] == '`')
+                {
+                    tokens.Add(QuotedNameToken(input, ref pos));
+                }
                 else if (c is '#' or '@' && pos + 1 < input.Length && IsIdentifierChar(input[pos + 1]))
                 {
                     var startPos = pos;
@@ -40,6 +44,8 @@
                     IdentifierToken(input, ref pos);
                     var kind = input[startPos..pos] is Types.Number.InfinityName or Types.Number.UndefinedName ? TokenKind.SpecialNumber
                         : c == '#' ? TokenKind.Tag : TokenKind.Capture;
+                    if (kind == TokenKind.Capture && IsKeyword(input[(startPos + 1)..pos]))
+                        throw new ParsingException(DescribeKeyword(input[(startPos + 1)..pos], "@"), startPos);
                     tokens.Add(new Token(kind, startPos, pos - startPos, input));
                 }
                 else if (c == '@')
@@ -181,6 +187,34 @@
             ["type", "func", "var", "let", "loop", "else", "return", "break", "next", "yes", "no", AST.ASTRequire.Name,
             Operations.BitNegationWeak, Operations.Or, Operations.Xor, Operations.IntDivision, Operations.Modulo];
 
+        private static bool IsKeyword(string word) => Keywords.Contains(word);
+
+        /// <summary>
+        /// Writes a name in the source code: "`next`" as it is a keyword, otherwise the name itself
+        /// </summary>
+        internal static string ToName(string name) => IsKeyword(name) ? $"`{name}`" : name;
+
+        internal static string DescribeKeyword(string keyword, string prefix = "")
+            => $"'{keyword}' is a keyword. To use it as a name, write {prefix}{ToName(keyword)}.";
+
+        /// <summary>
+        /// Name between backticks, which can be a keyword: "`next`", "@`next`"
+        /// </summary>
+        private static Token QuotedNameToken(string input, ref int pos)
+        {
+            var startPos = pos;
+            var kind = input[pos] == '@' ? TokenKind.Capture : TokenKind.Identifier;
+            if (kind == TokenKind.Capture)
+                pos++;
+            var nameStart = ++pos;
+            while (pos < input.Length && IsIdentifierChar(input[pos]))
+                pos++;
+            if (pos == input.Length || input[pos] != '`' || pos == nameStart || char.IsDigit(input[nameStart]) || input[nameStart..pos] == "_")
+                throw new ParsingException("Expecting a name between backticks, for example `next`.", startPos);
+            pos++;
+            return new Token(kind, startPos, pos - startPos, input);
+        }
+
         private static Token IdentifierToken(string input, ref int pos)
         {
             int startPos = pos;
@@ -190,7 +224,7 @@
             var word = input[startPos..pos];
             if (word == "_")
                 return new Token(TokenKind.AnyValue, startPos, pos - startPos, input);
-            else if (Keywords.Contains(word))
+            else if (IsKeyword(word))
                 return new Token(TokenKind.Keyword, startPos, pos - startPos, input);
             else
                 return new Token(TokenKind.Identifier, startPos, pos - startPos, input);

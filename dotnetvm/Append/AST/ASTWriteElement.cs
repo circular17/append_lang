@@ -20,7 +20,7 @@ namespace Append.AST
         /// </summary>
         public Variable? IndexVariable { get; set; }
 
-        public override string ToString() => FieldName != null ? "." + FieldName : $"[{Index}]";
+        public override string ToString() => FieldName != null ? "." + Parsing.Tokenizer.ToName(FieldName) : $"[{Index}]";
     }
 
     /// <summary>
@@ -163,7 +163,7 @@ namespace Append.AST
         /// <summary>
         /// Text of what is changed: "a[index].name"
         /// </summary>
-        internal string TargetToString() => VarName + string.Concat<ElementAccess>(Path);
+        internal string TargetToString() => Parsing.Tokenizer.ToName(VarName) + string.Concat<ElementAccess>(Path);
 
         internal override string ToString(int surroundingPriority)
             => PipeStart != null ? $"{TargetToString()} := {NewValue.ToString(surroundingPriority)}"

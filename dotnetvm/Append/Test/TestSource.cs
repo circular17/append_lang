@@ -955,8 +955,29 @@ namespace Append.Test
             Gives("var p = {. x = 3, y = 4 }\np := {. y = 5, x = 6 }\n\"{p} {p = {. y = 5, x = 6 }} {p != {. y = 5, x = 6 }}\"", "\"{{. x = 6, y = 5 }} yes no\"");
             Gives("func p: {. a: int, b: string } 'f' => p.b\n{. b = \"x\", a = 1 } f", "\"x\"");
             Prints("func n: int 'f' -> int {\n n print\n n\n}\nvar p = {. x = 1, y = 2 }\np := {. y = 3 f, x = 4 f }\np print", "3\n4\n{. x = 4, y = 3 }\n");
-            // keywords can be names of fields
-            Gives("var p = {. type = 1, next = 2 }\np.next := 5\np.type + p.next", "6");
+            // a keyword is a name between backticks
+            Gives("var p = {. `type` = 1, `next` = 2 }\np.`next` := 5\np.`type` + p.`next`", "6");
+            Gives("{. `next` = 2, `area` = 3 }", "{. `next` = 2, area = 3 }");
+            Gives("type t = {. value: int, `next`: [t2], sum -> int => value + (`next` map @.x \\ reduce 0; '+') }\ntype t2 = {. x: int }\n"
+                + "let r: t = {. value = 1, `next` = [{. x = 2 }] }\nr.sum", "3");
+            Gives("type t = {. a: int, `next` -> int => a + 1, c -> int => `next` * 2 }\nlet r: t = {. a = 1 }\nr details", "\"{{. a = 1, `next` => 2, c => 4 }}\"");
+            Gives("type T-t = {. `type`: T, `else`: [T] }\nlet r: int-t = {. `type` = 1, `else` = [2] }\nr | {. `type` = @`type` } -> `type`", "1");
+            Gives("var `let` = 1\n`let` := `let` + 1\nlet normal = `let`\nnormal", "2");
+            Gives("func `loop`: int '`next`' `var`: int -> int => `loop` + `var`\n1 `next` 2", "3");
+            Gives("func a: int '`next`' -> int => a + 1\n([1] map `next`, [1] map '`next`', [1] map @`yes` => `yes` + 1)", "([2], [2], [2])");
+            Gives("func a: int '`next`' -> bool => a = 1\n1 !`next`", "no");
+            Gives("type `type` = #a int | #b\nlet x: `type` = #a 1\nlet l: [`type`] = [x]\nl", "[#a 1]");
+            Gives("[1, 2]\n  | [@`next`, ...@`else`] -> (`next`, `else`)\n  | _ -> (0, [])", "(1, [2])");
+            Gives("[1, 2] loop @`next` { `next` print }", "()");
+            Fails("let r = {. next = 1 }", "line 1, column 12: 'next' is a keyword. To use it as a name, write `next`.");
+            Fails("type t = {. type: int }", "line 1, column 13: 'type' is a keyword. To use it as a name, write `type`.");
+            Fails("let r = {. a = 1 }\nr.next", "line 2, column 3: 'next' is a keyword. To use it as a name, write `next`.");
+            Fails("let next = 1", "line 1, column 5: 'next' is a keyword. To use it as a name, write `next`.");
+            Fails("func next: int 'f' => 1", "line 1, column 6: 'next' is a keyword. To use it as a name, write `next`.");
+            Fails("func a: int 'next' => 1", "line 1, column 14: 'next' is a keyword. To use it as a name, write `next`.");
+            Fails("[1] map @next => 1", "line 1, column 9: 'next' is a keyword. To use it as a name, write @`next`.");
+            Fails("let `next = 1", "line 1, column 5: Expecting a name between backticks, for example `next`.");
+            Fails("let `a b` = 1", "line 1, column 5: Expecting a name between backticks, for example `next`.");
             // changes
             Gives(ada + "ada.age := 40\nada.age += 1\nada.name ++= \"!\"\nada", "#person {. name = \"Ada!\", age = 41 }");
             Gives("var a = {. x = 1 }\nvar b = a\nb.x := 2\n\"{a.x}{b.x}\"", "\"12\"");
@@ -2531,16 +2552,16 @@ namespace Append.Test
             Fails("@", null);
 
             // function in a field
-            const string C = "let c = {. next = @x: int => x + 1, zero = () => 0, add = @a: int; @b: int => a + b }\n";
-            Gives(C + "5 c.next", "6");
-            Gives(C + "5 \\ c.next \\ c.next", "7");
+            const string C = "let c = {. following = @x: int => x + 1, zero = () => 0, add = @a: int; @b: int => a + b }\n";
+            Gives(C + "5 c.following", "6");
+            Gives(C + "5 \\ c.following \\ c.following", "7");
             Gives(C + "() c.zero", "0");
             Gives(C + "5 c.add 3", "8");
-            Gives(C + "[1, 2] map c.next", "[2, 3]");
-            Gives(C + "var n = 5\nn \\= c.next\nn", "6");
+            Gives(C + "[1, 2] map c.following", "[2, 3]");
+            Gives(C + "var n = 5\nn \\= c.following\nn", "6");
             Gives("let c = {. in = {. even = @x: int => x mod 2 = 0 } }\n5 !c.in.even", "yes");
             Fails(C + "5 c.add", "line 2, column 3: The function 'c.add' is of type (int; int => int) but the number of parameters here is 1.");
-            Fails(C + "5 c.next print", "line 2, column 10: " + Parsing.Parser.DescribeMissingPipe("c.next", "print"));
+            Fails(C + "5 c.following print", "line 2, column 15: " + Parsing.Parser.DescribeMissingPipe("c.following", "print"));
             Fails("let c = {. n = 3 }\n5 c.n", "line 2, column 3: 'c.n' is not a function, as it is of type int.");
 
             // field or function
@@ -2610,8 +2631,8 @@ namespace Append.Test
             Gives("(@x: int => x, \"a\") details", "\"((int => int), \"\"a\"\")\"");
             Gives("\"a\" details", "\"\"\"a\"\"\"");
             Gives("[1, 2] map details", "[\"1\", \"2\"]");
-            Gives("type t = {. a: int, next -> t => {. a = a + 1 } }\nlet r: t = {. a = 1 }\nr details", 
-                "\"{{. a = 1, next => {{. a = 2, next => {{. a = 3, next => {{. a = 4, next => ... }} }} }} }}\"");
+            Gives("type t = {. a: int, following -> t => {. a = a + 1 } }\nlet r: t = {. a = 1 }\nr details", 
+                "\"{{. a = 1, following => {{. a = 2, following => {{. a = 3, following => {{. a = 4, following => ... }} }} }} }}\"");
             Prints("type t = {. a: int, b -> int => a * 2 }\nlet r: t = {. a = 1 }\nr \\ inspect \\ print", "{. a = 1, b => 2 }\n{. a = 1 }\n");
             Prints("[1, 2] \\ inspect \\ map @x => x * 2 \\ print", "[1, 2]\n[2, 4]\n");
             Prints("[1, 2] loop inspect", "1\n2\n");

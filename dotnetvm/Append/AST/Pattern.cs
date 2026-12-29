@@ -65,7 +65,7 @@ namespace Append.AST
     {
         public string Name { get; } = name;
         public override bool IsAny => true;
-        public override string ToString() => "@" + Name;
+        public override string ToString() => "@" + Tokenizer.ToName(Name);
     }
 
     /// <summary>
@@ -85,7 +85,7 @@ namespace Append.AST
 
         public override bool IsAny => IsAlwaysTrue;
         internal override string FindTypeName() => TypeName;
-        public override string ToString() => (Name == null ? "_" : "@" + Name) + ": " + TypeName;
+        public override string ToString() => (Name == null ? "_" : "@" + Tokenizer.ToName(Name)) + ": " + TypeName;
         internal override string ToNestedString() => $"({this})";
     }
 
@@ -145,7 +145,7 @@ namespace Append.AST
         {
             var texts = Items.Select(i => i.ToString()!).ToList();
             if (HasRest)
-                texts.Insert(RestIndex, "..." + (RestName == null ? "" : "@" + RestName));
+                texts.Insert(RestIndex, "..." + (RestName == null ? "" : "@" + Tokenizer.ToName(RestName)));
             return $"[{string.Join(", ", texts)}]";
         }
     }
@@ -171,7 +171,7 @@ namespace Append.AST
             => Fields.FirstOrDefault(f => f.Name == name).Pattern ?? new AnyPattern();
 
         public override string ToString() 
-            => "{. " + string.Join(", ", Fields.Select(f => f.Name 
+            => "{. " + string.Join(", ", Fields.Select(f => Tokenizer.ToName(f.Name) 
                 + (f.Pattern is ComparisonPattern { OperatorName: not "=" } ? " " : " = ") + f.Pattern)) + " }";
     }
 

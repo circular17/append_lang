@@ -6,6 +6,21 @@ This describes what the virtual machine in `dotnetvm/` runs today. What is plann
 
 A program is a sequence of instructions, one per line. Comments are `// ...` and `/* ... */`.
 
+### Names
+
+A name is made of letters, digits and `_`, and does not start with a digit. These words are keywords, so they cannot be names:
+
+`type` `func` `var` `let` `loop` `else` `return` `break` `next` `require` `yes` `no` `not` `or` `xor` `div` `mod`
+
+To use one of them as a name, write it between backticks, everywhere it is used:
+
+```
+let page = {. title = "Home", `next` = 2 }
+page.`next` print
+```
+
+After `#`, any word can be a tag, so `#next` does not need them.
+
 ## Types and values
 
 | Type | Literals | |
@@ -419,7 +434,7 @@ let config = {.
 - The dot goes through a tag, if this is the only possibility. With a choice, use cases to know what the value contains.
 - Fields and indexes can be combined: `team[0].name := "Ada"`, `line.start.x += 1`.
 - There is no default value, so a variable needs an initial value.
-- A keyword can be the name of a field: `node.next`.
+- A keyword cannot be the name of a field, unless it is written between backticks: ``node.`next` ``. See [Names](#names).
 
 ### Calculated fields
 
@@ -470,8 +485,8 @@ rects where @r => r.width > r.height \ print
 A function contained in a field is called like the other ones:
 
 ```
-let counter = {. step = 5, next = @n: int => n + 5 }
-10 counter.next \ print      // 15
+let counter = {. step = 5, increase = @n: int => n + 5 }
+10 counter.increase \ print      // 15
 ```
 
 ### Records and tags

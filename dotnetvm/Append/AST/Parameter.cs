@@ -14,7 +14,7 @@
         internal string ToLambdaString()
         {
             if (Pattern is null or AnyPattern or TypePattern)
-                return (Pattern == null ? "@" + Name : "_") + (TypeName == "" ? "" : $": {Types.TypeName.RemoveChoiceBrackets(TypeName)}");
+                return (Pattern == null ? "@" + Parsing.Tokenizer.ToName(Name) : "_") + (TypeName == "" ? "" : $": {Types.TypeName.RemoveChoiceBrackets(TypeName)}");
             // "#tag @x => x" would be a tag containing a lambda
             var content = Pattern;
             while (content is TagPattern tag)

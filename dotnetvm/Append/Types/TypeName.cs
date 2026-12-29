@@ -49,7 +49,7 @@ namespace Append.Types
             => [.. SplitContent(name[2..^1], ',').Select(field =>
             {
                 var colon = field.IndexOf(':');
-                return (field[..colon].Trim(), AddBrackets(field[(colon + 1)..].Trim()));
+                return (field[..colon].Trim().Trim('`'), AddBrackets(field[(colon + 1)..].Trim()));
             })];
 
         /// <summary>
@@ -126,7 +126,7 @@ namespace Append.Types
             => Regex.Replace(name, FreeTypeName, m => choose(m.Groups[1].Value));
 
         private const string FreeTypeName = @"(?<!#)\bany (\w+)";
-        private const string UsedName = @"(?<![#\w])\w+\b(?!:)";
+        private const string UsedName = @"(?<![#\w`])(?:`\w+`|\w+\b)(?!:)";
 
         /// <summary>
         /// Names of the types that are used, without the tags and the fields
