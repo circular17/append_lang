@@ -1,0 +1,27 @@
+// Asks for how many people a recipe is, and gives the quantities
+
+type ingredient = {. name: string, quantity: decimal, unit: string }
+
+let servings = 4
+let ingredients: [ingredient] = [
+  {. name = "flour", quantity = 250, unit = "g" }
+  {. name = "milk", quantity = 0.5, unit = "l" }
+  {. name = "eggs", quantity = 3, unit = "" }
+]
+
+// asks again until the answer is a positive number, and gives #none if there is no answer
+func question: string 'askNumber' -> int? {
+  let answer = question ask \ require
+  let number = answer parseInt \ fill 0
+  number > 0 ? return #ok number
+  "Write a number like 6." print
+  question askNumber
+}
+
+"Pancakes" print
+let people = "How many people? " askNumber \ fill servings
+
+"For {people}:" print
+ingredients loop {. name = @name, quantity = @quantity, unit = @unit } {
+  "  {name left 8}{quantity * people / servings} {unit}" print
+}

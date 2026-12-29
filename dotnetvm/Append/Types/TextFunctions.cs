@@ -83,6 +83,16 @@ namespace Append.Types
             => Value.FromObject(new ListValue([.. StringTypeDef.GetValue(text).EnumerateRunes().Select(r => Value.FromCodepoint(r.Value))]), listType);
 
         /// <summary>
+        /// Writes the question, then waits for a line. There is none at the end of the input.
+        /// </summary>
+        public static Value? Ask(Value question)
+        {
+            Console.Write(StringTypeDef.GetValue(question));
+            Console.Out.Flush();
+            return Console.ReadLine() is string answer ? Value.FromString(answer) : null;
+        }
+
+        /// <summary>
         /// What is seen as characters, each one being a string that can contain several code points
         /// </summary>
         public static Value ToCharacters(Value text, TypeId listType)

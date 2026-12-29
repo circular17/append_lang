@@ -502,6 +502,8 @@ namespace Append
                 FindListType(TypeId.String);
             else if (functionName is "writeText" or "writeLines")
                 FindOutcomeType(TypeId.Void, canFail: true);
+            else if (functionName == "ask")
+                FindOutcomeType(TypeId.String, canFail: false);
             else if (functionName == "readText")
                 FindOutcomeType(TypeId.String, canFail: true);
             else if (functionName == "readLines")
@@ -855,7 +857,7 @@ namespace Append
         /// </summary>
         private static bool HasNoEffect(ASTNode node)
             => node is ASTConst or ASTNativeValue or ASTReadVar or ASTMatchedValue or ASTCurrentElement or ASTMakeFunction
-                || node is ASTUnaryIntrinsic or ASTBinaryIntrinsic or ASTLogical or ASTIndex or ASTField
+                || node is ASTUnaryIntrinsic { Operation.Name: not "ask" } or ASTBinaryIntrinsic or ASTLogical or ASTIndex or ASTField
                     or ASTInterpolation or ASTList or ASTDictionary or ASTTuple or ASTRecord or ASTTag or ASTConvert
                 && Enumerable.Range(0, node.SubNodeCount).All(i => HasNoEffect(node.GetSubNode(i)));
 
@@ -2268,16 +2270,20 @@ namespace Append
         private const string AppName = "app";
 
         /// <summary>
-        /// What is known about the program that runs, given by the record "app"
+        /// What is known about the program that runs, given by the record "app". The values are string or string[].
         /// </summary>
-        public (string Name, string Value)[] AppProperties { get; init; } = [];
+        public (string Name, object Value)[] AppProperties { get; init; } = [];
 
         private ASTNativeValue MakeApp(int position)
         {
-            var type = FindRecordType([.. AppProperties.Select(p => (p.Name, TypeId.String))]);
+            var type = FindRecordType([.. AppProperties.Select(p => (p.Name, p.Value is string[] ? FindListType(TypeId.String) : TypeId.String))]);
             var names = ((RecordTypeDef)Types.GetTypeDef(type)).FieldNames;
-            var record = new RecordValue(names, [.. names.Select(n => Value.FromString(AppProperties.First(p => p.Name == n).Value))]);
+            var record = new RecordValue(names, [.. names.Select(n => MakeProperty(AppProperties.First(p => p.Name == n).Value))]);
             return new ASTNativeValue(AppName, Value.FromObject(record, type)) { Type = type, Position = position };
+
+            Value MakeProperty(object property)
+                => property is string[] texts ? Value.FromObject(new ListValue([.. texts.Select(Value.FromString)]), FindListType(TypeId.String))
+                    : Value.FromString((string)property);
         }
 
         private static Variable FindVariable(string name, ASTNode node, Scope scope)
