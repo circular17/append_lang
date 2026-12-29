@@ -17,6 +17,7 @@ dotnet run -- ../sample/expense_book.ap my_expenses.txt     # with an argument
 dotnet run                               # opens the console, to try instructions one by one
 dotnet run -- ../sample/window/village.ap     # draws in a window
 dotnet run -- ../sample/window/ball.ap        # the same with an animation
+dotnet run -- ../sample/window/clock.ap       # a clock, with angles
 dotnet run -- --test                     # runs the tests
 ```
 

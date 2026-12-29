@@ -20,7 +20,7 @@
         /// Whether the value is an int or a float that is #undef
         /// </summary>
         public static bool IsUndefined(Value value)
-            => value.TypeId is TypeId.Int or TypeId.Decimal or TypeId.Percent && value.Data.Int == Undefined
+            => value.TypeId is TypeId.Int or TypeId.Decimal or TypeId.Percent or TypeId.Angle && value.Data.Int == Undefined
                 || value.TypeId == TypeId.Float && double.IsNaN(value.Data.Float);
 
         public static long Add(long a, long b)
@@ -95,6 +95,23 @@
                     return result;
                 a = Multiply(a, a);
             }
+        }
+
+        /// <summary>
+        /// The least of two numbers of the same type, or #undef if one of them is
+        /// </summary>
+        /// <param name="isMax">To have the greatest one instead</param>
+        public static Value Choose(Value a, Value b, bool isMax)
+        {
+            if (IsUndefined(a) || IsUndefined(b))
+                return IsUndefined(a) ? a : b;
+            var isLess = a.TypeId switch
+            {
+                TypeId.Int => IsLess(a.Data.Int, b.Data.Int),
+                TypeId.Float => a.Data.Float < b.Data.Float,
+                _ => DecimalNumber.IsLess(a, b)
+            };
+            return isLess != isMax ? a : b;
         }
 
         // contrary to .NET, #undef is always kept

@@ -14,6 +14,7 @@ A program is a sequence of instructions, one per line. Comments are `// ...` and
 | `float` | `1.5`, `4.0`, `1e3` | 64 bits |
 | `decimal` | `23.40` where a `decimal` is expected | exact, up to 28 digits, see [Decimal numbers](#decimal-numbers) |
 | `percent` | `20%`, `12.5%` | exact like a `decimal`, see [Percentages](#percentages) |
+| `angle` | `90°`, `22.5°` | in degrees, exact like a `decimal`, see [Angles](#angles) |
 | `bool` | `yes`, `no` | |
 | `string` | `"hello"` | see [Strings](#strings) |
 | `codepoint` | `"a"` | one [code point](#code-points) of a string |
@@ -95,9 +96,44 @@ margin += 20%             // 30%
 - `x round 1` gives a `percent` and `x decimals 1` a string, for example `"33.3%"`.
 - `%` only follows a number written in the program. The remainder of a division is written with `mod`.
 
+### Angles
+
+```
+90° sin                   // 1.0
+45° + 30°                 // 75°
+2.5 * 90°                 // 225°
+370° mod 360°             // 10°, as an angle can be more than a turn
+90° / 360°                // 0.25, a decimal
+0.5 asin                  // 30°
+(1, 1) direction          // 45°
+```
+
+| Function | |
+|---|---|
+| `a sin`, `a cos`, `a tan` | of an `angle`, or of a `float` in radians |
+| `x asin`, `x acos`, `x atan` | the `angle`, or `#undef` if there is none, like for `2.0 asin` |
+| `(x, y) direction` | the `angle` from the direction of `x` to the one of the point, more than `-180°` and up to `180°`. There is none for `(0, 0)`, so it is `#undef`. |
+| `x angle` | the `angle` for a `float` in radians |
+| `a radians` | the `float` in radians for an `angle` |
+
+- `°` only follows a number written in the program. If a variable contains a number of degrees, multiply it: `n * 1°`. The other way round, `a / 1°` is the number of degrees.
+- An integer is refused where radians are possible, as it is easy to forget the sign: `90 sin` is an error. Write `90°` or `90.0`.
+- With `°`, the usual angles have the most exact result: `90° cos` is `0.0`, and `45° sin` is the same as `45° cos`. The functions that give an angle keep 15 digits. For `asin` and `acos`, if several angles have the same sine or cosine as a `float`, it is the one with the fewest decimals. So `a sin \ asin` gives back the angle `a` when it has only a few decimals.
+- `x round 1` gives an `angle` and `x decimals 1` a string, for example `"33.3°"`.
+
+### Other calculations
+
+| Function | |
+|---|---|
+| `x sqrt` | square root of an `int` or a `float`, which is a `float`. It is `#undef` for a negative number. |
+| `x abs` | the number without its sign |
+| `a min b`, `a max b` | the least and the greatest of two numbers. They can be used on a list: `list reduce #inf; min` |
+
+`abs`, `min` and `max` apply to all the types of numbers, including `percent` and `angle`.
+
 ### Special numbers
 
-The types `int`, `float`, `decimal` and `percent` contain `#inf`, `-#inf` and `#undef`, so a calculation never stops the program nor gives a wrong number:
+The types `int`, `float`, `decimal`, `percent` and `angle` contain `#inf`, `-#inf` and `#undef`, so a calculation never stops the program nor gives a wrong number:
 
 | | |
 |---|---|
