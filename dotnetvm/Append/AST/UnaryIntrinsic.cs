@@ -10,12 +10,21 @@ namespace Append.AST
                 new UnaryIntrinsic("-", TypeId.Int, v => Value.FromInt(Number.Negate(v.Data.Int)), TypeId.Int),
                 new UnaryIntrinsic("-", TypeId.Float, v => Value.FromFloat(-v.Data.Float), TypeId.Float),
 
+                new UnaryIntrinsic("-", TypeId.Decimal, DecimalNumber.Negate, TypeId.Decimal),
+
                 new UnaryIntrinsic("!", TypeId.Bool, v => Value.FromBool(!v.Data.Bool), TypeId.Bool),
                 new UnaryIntrinsic("not", TypeId.Bool, v => Value.FromBool(!v.Data.Bool), TypeId.Bool),
 
                 new UnaryIntrinsic("int", TypeId.Float, v => Value.FromInt(Number.FromFloat(v.Data.Float)), TypeId.Int),
                 new UnaryIntrinsic("float", TypeId.Int, v => Value.FromFloat(Number.ToFloat(v.Data.Int)), TypeId.Float),
 
+                new UnaryIntrinsic("int", TypeId.Decimal, DecimalNumber.ToInt, TypeId.Int),
+                new UnaryIntrinsic("float", TypeId.Decimal, DecimalNumber.ToFloat, TypeId.Float),
+                IntToDecimal,
+                new UnaryIntrinsic("decimal", TypeId.Float, v => DecimalNumber.FromFloat(v.Data.Float), TypeId.Decimal),
+
+                new UnaryIntrinsic("string", TypeId.Decimal, ToText, TypeId.String),
+                new UnaryIntrinsic("print", TypeId.Decimal, Print, TypeId.Void),
                 new UnaryIntrinsic("string", TypeId.Bool, ToText, TypeId.String),
                 new UnaryIntrinsic("string", TypeId.Int, ToText, TypeId.String),
                 new UnaryIntrinsic("string", TypeId.Float, ToText, TypeId.String),
@@ -33,6 +42,16 @@ namespace Append.AST
                 new UnaryIntrinsic("print", TypeId.Float, Print, TypeId.Void),
                 new UnaryIntrinsic("print", TypeId.String, Print, TypeId.Void),
             ];
+
+        /// <summary>
+        /// It is exact, so it is also done when calculating with both
+        /// </summary>
+        internal static UnaryIntrinsic IntToDecimal => new("decimal", TypeId.Int, DecimalNumber.FromInt, TypeId.Decimal);
+
+        /// <summary>
+        /// Tells the type of a number written in the program
+        /// </summary>
+        internal static UnaryIntrinsic DecimalLiteral => new("decimal", TypeId.Decimal, v => v, TypeId.Decimal);
 
         internal static Value ToText(Value value) => Value.FromString(value.ToString());
 

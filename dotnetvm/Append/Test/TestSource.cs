@@ -54,6 +54,7 @@ namespace Append.Test
             TestFunctionNames();
             TestFiles();
             TestIntAsFloat();
+            TestDecimal();
             TestMatch();
             TestTagErrors();
             TestLogic();
@@ -909,7 +910,7 @@ namespace Append.Test
             IsFormatted("type a = int | [string] | #x\nvar v: int | string = 5\nv\n| @n: int -> n\n| _: string -> 0");
 
             const string v5 = "var v: (int | string) = 5\n";
-            Fails(v5 + "v + 1", "line 2, column 3: There is no function '+' for ((int | string), int). It exists for (int, int) or (float, float).");
+            Fails(v5 + "v + 1", "line 2, column 3: There is no function '+' for ((int | string), int). It exists for (int, int) or (float, float) or (decimal, decimal).");
             Fails(v5 + "var n: int = v", "line 2, column 14: The variable 'n' is of type int but the value is of type (int | string).");
             Fails(v5 + "v := 2.5", "line 2, column 6: The variable 'v' is of type (int | string) but the value is of type float.");
             Fails(v5 + "v | @n: int -> n", "line 2, column 1: The value _: string is not handled.");
@@ -1073,7 +1074,7 @@ namespace Append.Test
             Gives("type T-t = #a T-opt | #b T\ntype T-opt = T-t | #no\nlet x: int-t = #a (#a #no)\nx", "#a (#a #no)");
             Gives("var like = 5\nlike + 1", "6");
             IsFormatted("type K-V-table = [(K, V)]\nany T func list: [T] 'second' -> T? => list at 1\nany T like int, U\nfunc {. x = @ax: T, y = @ay: U } 'plus' {. x = @bx: T, y = @by: U }\n  => {. x = ax + bx, y = ay }\nany T func t: T-int-table 'f' {\n  1\n}");
-            Fails("any T like int func a: T 'add' b: T => a + b\nyes add no", "line 2, column 5: 'add' cannot be used with T = bool: There is no function '+' for (bool, bool). It exists for (int, int) or (float, float).");
+            Fails("any T like int func a: T 'add' b: T => a + b\nyes add no", "line 2, column 5: 'add' cannot be used with T = bool: There is no function '+' for (bool, bool). It exists for (int, int) or (float, float) or (decimal, decimal).");
             Fails("any T func a: T 'add' b: T => a + b", "line 1, column 33: There is no function '+' for (any T, any T). As T can be anything, write for example 'any T like int' to use what an int can do.");
             Fails("any T like int func a: T 'add' b: T => a ++ b", null);
             Fails("any T func a: T 'same' b: T => a = b\n1 same \"a\"", "line 2, column 3: There is no function 'same' for (int, string). It exists for (any T, any T).");
@@ -1681,6 +1682,99 @@ namespace Append.Test
             Fails("let n: int = 2.0", "line 1, column 14: The variable 'n' is of type int but the value is of type float.");
         }
 
+        private void TestDecimal()
+        {
+            Gives("let p: decimal = 23.40\np", "23.4");
+            Gives("let p: decimal = 23.40\np decimals 2", "\"23.40\"");
+            Gives("let p: decimal = 23.40\np * 100", "2340");
+            Gives("let p: decimal = 23.40\nlet n = 3\np * n", "70.2");
+            Gives("let p: decimal = 23.40\nlet n = 3\nn * p", "70.2");
+            Gives("let p: decimal = 23.40\np * 1E2", "2340");
+            Gives("let p: decimal = 23.40\np + 0.1", "23.5");
+            Gives("let p: decimal = 23.40\np > 20", "yes");
+            Gives("let p: decimal = 23.40\nlet n = 20\np > n", "yes");
+            Gives("let p: decimal = 23.40\np / 3", "7.8");
+            Gives("let p: decimal = 23.40\n-p", "-23.4");
+            Gives("let p: decimal = 23.40\np % 1", "0.4");
+            Gives("0.1 + 0.2 = 0.3", "no");
+            Gives("0.1 decimal + 0.2 = 0.3", "yes");
+            Gives("1.20 decimal * 1.00", "1.2");
+            Gives("1.20 decimal = 1.2", "yes");
+            Gives("1.2 decimal + 1.234", "2.434");
+            Gives("0 decimal", "0");
+            Gives("5 decimal", "5");
+            Gives("1.234567890123456789 decimal", "1.234567890123456789");
+            Gives("1E-3 decimal", "0.001");
+            Gives("1.5E3 decimal", "1500");
+            Gives("let f = 0.1\nf decimal", "0.1");
+            Gives("let n = 5\nn decimal / 2", "2.5");
+            Gives("let p: decimal = 23.40\np int", "23");
+            Gives("let p: decimal = 23.40\np float", "23.4");
+            Gives("-2.9 decimal \\ int", "-2");
+            Gives("1 decimal / 0", "#inf");
+            Gives("-1 decimal / 0", "-#inf");
+            Gives("0 decimal / 0", "#undef");
+            Gives("5 decimal % 0", "#undef");
+            Gives("5 decimal / #inf", "0");
+            Gives("#inf decimal", "#inf");
+            Gives("#inf decimal - 1", "#inf");
+            Gives("#inf decimal * 0", "#undef");
+            Gives("5 decimal % #inf", "5");
+            Gives("9E27 decimal * 1E10", "#inf");
+            Gives("-9E27 decimal * 1E10", "-#inf");
+            Gives("#undef decimal = #undef", "yes");
+            Gives("1 decimal < #inf", "yes");
+            Gives("#undef decimal < 1", "no");
+            Gives("#inf decimal \\ int", "#inf");
+            Gives("1E20 decimal \\ int", "#inf");
+            Gives("5 decimal \\ finite", "#ok 5");
+            Gives("5 decimal / 0 \\ finite", "#none");
+            Gives("let f = 1e300\nf decimal", "#inf");
+            Gives("\"23.40\" parseDecimal", "#ok 23.4");
+            Gives("\" -1 \" parseDecimal", "#ok (-1)");
+            Gives("\"x\" parseDecimal", "#none");
+            Gives("\"1 234,50\" parseDecimal \"fr-FR\"", "#ok 1234.5");
+            Gives("\"5\" parseDecimal \\ fill 0", "5");
+            Gives("\"5\" parseDecimal \\ fill 0.5", "5");
+            Gives("let p: decimal = 23.40\np string \"fr-FR\"", "\"23,4\"");
+            Gives("let p: decimal = 23.40\n\"{p} {p decimals 2}\"", "\"23.4 23.40\"");
+            Gives("2.5 decimals 2", "\"2.50\"");
+            Gives("5 decimals 2", "\"5.00\"");
+            Gives("0.125 decimal \\ decimals 2", "\"0.13\"");
+            Gives("-0.001 decimal \\ decimals 2", "\"0.00\"");
+            Gives("-0.001 decimals 2", "\"0.00\"");
+            Gives("#inf decimal \\ decimals 2", "\"#inf\"");
+            Gives("2.5 decimal \\ round 0", "3");
+            Gives("-0.125 decimal \\ round 2", "-0.13");
+            Gives("let l: [decimal] = [1, 2.5]\nl", "[1, 2.5]");
+            Gives("let p: decimal = 23.40\n[1, 2.5, p]", "[1, 2.5, 23.4]");
+            Gives("let p: decimal = 23.40\n[p] has 23.4", "yes");
+            Gives("let l: [decimal] = [0.1, 0.2]\nl reduce 0; '+'", "0.3");
+            Gives("let l: [decimal] = [0.1, 0.2]\nl map @x => x * 2", "[0.2, 0.4]");
+            Gives("let l: [decimal] = [0.3, 0.1]\nl sort '<'", "[0.1, 0.3]");
+            Gives("var d: [decimal -> string] = [1.20 -> \"a\"]\nd[1.2]", "#ok \"a\"");
+            Gives("var x: decimal\nvar d = [x -> \"a\"]\nd[0]", "#ok \"a\"");
+            Gives("var x: decimal\nx += 2\nx += 0.5\nx", "2.5");
+            Gives("let p: decimal = 23.40\nyes ? 0 else p", "0");
+            Gives("let p: decimal = 23.40\nno ? 0.5 else (yes ? 1 else p)", "1");
+            Gives("let p: decimal = 23.40\n5 | 1 -> 0 | 2 -> 1.5 | _ -> p", "23.4");
+            Gives("let p: decimal = 23.40\np | 23.4 -> \"a\" | _ -> \"b\"", "\"a\"");
+            Gives("type t = string | decimal\nvar v: t = 3.5\nv | 3.5 -> \"a\" | _ -> \"b\"", "\"a\"");
+            Gives("func a: decimal 'half' => a / 2\n[5 half, 2.5 half]", "[2.5, 1.25]");
+            Gives("func a: float 'f' => \"float\"\nfunc a: decimal 'f' => \"decimal\"\n2.5 f", "\"float\"");
+            Gives("func a: float 'f' => \"float\"\nfunc a: decimal 'f' => \"decimal\"\n(2.5 decimal) f", "\"decimal\"");
+            Gives("any T func a: T 'same' => a\n2.5 decimal \\ same", "2.5");
+            Gives("#circle (-1.5 decimal)", "#circle (-1.5)");
+            Gives("79228162514264337593543950335.0 decimal", "79228162514264337593543950335");
+            Fails("let p: decimal = 23.40\nlet f = 0.5\np * f", "line 3, column 3: There is no function '*' for (decimal, float). A float is not exact: to mix them, convert one of them with 'decimal' or 'float'.");
+            Fails("let n = 5\nn + 2.5", "line 2, column 3: There is no function '+' for (int, float). To convert the int, write 'float' after it: 'n float'.");
+            Fails("let n = 5\nlet p: decimal = n", "line 2, column 18: The variable 'p' is of type decimal but the value is of type int.");
+            Fails("let p: decimal = 1E30", "line 1, column 18: The number 1E30 cannot be exactly a decimal, which has up to 28 digits.");
+            Fails("let p: decimal = 0.12345678901234567890123456789", "line 1, column 18: The number 0.12345678901234567890123456789 cannot be exactly a decimal, which has up to 28 digits.");
+            Fails("let p: decimal = 1E-300", "line 1, column 18: The number 1E-300 cannot be exactly a decimal, which has up to 28 digits.");
+            Fails("2.5 decimals (-1)", "line 1, column 5: The number of decimals must be between 0 and 1000 but it is -1.");
+        }
+
         private void TestMatch()
         {
             const string opt = "type opt = #some int | #none\n";
@@ -1924,7 +2018,7 @@ namespace Append.Test
             Fails("\"a {1 print}\"", "line 1, column 7: There is no value to write in the string.");
             Fails("\"a\" ++ 1", "line 1, column 5: There is no function '++' for (string, int). It exists for (string, string) or (string, codepoint) or (codepoint, string).");
             Fails("\"a\" ++ 1 + 2 string", "line 1, column 10: There is no function '+' for (int, string). "
-                + "It exists for (int, int) or (float, float).");
+                + "It exists for (int, int) or (float, float) or (decimal, decimal).");
             Fails("9223372036854775808", "line 1, column 1: Number out of range: 9223372036854775808");
             Fails("func a 'f' => a", "line 1, column 8: Missing type.");
             Fails("func a: int '^' b: int => a", null);

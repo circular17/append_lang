@@ -17,6 +17,7 @@ namespace Append.Types
             RegisterType(typeManager, scope, TypeId.Int, intType);
             RegisterType(typeManager, scope, TypeId.Float, floatType);
             RegisterType(typeManager, scope, TypeId.Codepoint, new CodepointTypeDef());
+            RegisterType(typeManager, scope, TypeId.Decimal, new DecimalTypeDef());
 
             RegisterType(typeManager, scope, TypeId.BoxedBool, boolType);
             RegisterType(typeManager, scope, TypeId.BoxedInt, intType);
@@ -168,21 +169,26 @@ namespace Append.Types
                 AddUnary(typeManager, scope, new("codepoint", TypeId.Int, n => ToOptional(TextFunctions.FromNumber(n.Data.Int)), type));
             }
 
-            if (!definition.CanFail && definition.ValueType is TypeId.Int or TypeId.Float)
+            if (!definition.CanFail && definition.ValueType is TypeId.Int or TypeId.Float or TypeId.Decimal)
             {
-                var isInt = definition.ValueType == TypeId.Int;
-                AddUnary(typeManager, scope, new(isInt ? "parseInt" : "parseFloat", TypeId.String, 
-                    s => Value.FromObject((isInt ? TextFunctions.ParseInt(s) : TextFunctions.ParseFloat(s)) is Value number 
-                        ? new TagValue(definition.Ok, number) : new TagValue(definition.Missing, Value.Void), type), type));
-                AddBinary(typeManager, scope, new(isInt ? "parseInt" : "parseFloat", TypeId.String, TypeId.String, 
-                    (s, culture) => Value.FromObject((isInt ? CultureFormat.ParseInt(s, culture) : CultureFormat.ParseFloat(s, culture)) is Value number 
-                        ? new TagValue(definition.Ok, number) : new TagValue(definition.Missing, Value.Void), type), type));
+                Value ToOptional(Value? number) => Value.FromObject(number != null 
+                    ? new TagValue(definition.Ok, number.Value) : new TagValue(definition.Missing, Value.Void), type);
+                (string Name, Func<Value, Value?> Parse, Func<Value, Value, Value?> ParseWithCulture) = definition.ValueType switch
+                {
+                    TypeId.Int => ("parseInt", TextFunctions.ParseInt, CultureFormat.ParseInt),
+                    TypeId.Float => ("parseFloat", TextFunctions.ParseFloat, CultureFormat.ParseFloat),
+                    _ => ("parseDecimal", (Func<Value, Value?>)DecimalNumber.Parse, (Func<Value, Value, Value?>)CultureFormat.ParseDecimal)
+                };
+                AddUnary(typeManager, scope, new(Name, TypeId.String, s => ToOptional(Parse(s)), type));
+                AddBinary(typeManager, scope, new(Name, TypeId.String, TypeId.String, 
+                    (s, culture) => ToOptional(ParseWithCulture(s, culture)), type));
+                AddUnary(typeManager, scope, new(Finite, definition.ValueType, n => ToOptional(n.TypeId switch
+                {
+                    TypeId.Float => double.IsFinite(n.Data.Float),
+                    TypeId.Decimal => DecimalNumber.IsFinite(n),
+                    _ => Number.IsFinite(n.Data.Int)
+                } ? n : null), type));
             }
-
-            if (!definition.CanFail && definition.ValueType is TypeId.Int or TypeId.Float)
-                AddUnary(typeManager, scope, new(Finite, definition.ValueType, 
-                    n => Value.FromObject(double.IsFinite(n.TypeId == TypeId.Float ? n.Data.Float : Number.ToFloat(n.Data.Int))
-                        ? new TagValue(definition.Ok, n) : new TagValue(definition.Missing, Value.Void), type), type));
         }
 
         /// <summary>

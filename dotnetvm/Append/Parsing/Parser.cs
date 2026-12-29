@@ -1562,7 +1562,7 @@ namespace Append.Parsing
             {
                 if (double.TryParse(text, CultureInfo.InvariantCulture, out var floatValue) 
                     && double.IsFinite(floatValue))
-                    return new ASTConst(Value.FromFloat(floatValue));
+                    return new ASTConst(Value.FromFloat(floatValue)) { Literal = text };
             }
             else if (long.TryParse(text, CultureInfo.InvariantCulture, out var intValue) && Types.Number.IsFinite(intValue))
                 return new ASTConst(Value.FromInt(intValue));

@@ -8,6 +8,7 @@
         Int = 3,
         Float = 4,
         Codepoint = 5,
+        Decimal = 6,
 
         RefTypeFlag = unchecked((long)0x8000000000000000),
 

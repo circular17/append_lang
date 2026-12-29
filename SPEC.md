@@ -12,6 +12,7 @@ A program is a sequence of instructions, one per line. Comments are `// ...` and
 |---|---|---|
 | `int` | `42`, `-3` | 64 bits |
 | `float` | `1.5`, `4.0`, `1e3` | 64 bits |
+| `decimal` | `23.40` where a `decimal` is expected | exact, up to 28 digits, see [Decimal numbers](#decimal-numbers) |
 | `bool` | `yes`, `no` | |
 | `string` | `"hello"` | see [Strings](#strings) |
 | `codepoint` | `"a"` | one [code point](#code-points) of a string |
@@ -21,9 +22,28 @@ An integer written in the program can be a `float` where an `int` is not suitabl
 
 There is no other implicit conversion, so a variable `n` of type `int` must be converted: `2.5 * n float`. Similarly, `2 float`, `2.9 int` (which truncates) and `2 string` convert explicitly.
 
+### Decimal numbers
+
+A `float` is not exact with decimals: `0.1 + 0.2` is `0.30000000000000004`. For prices, use `decimal`:
+
+```
+let price: decimal = 23.40
+let quantity = 3
+price * quantity                  // 70.2
+price * quantity \ decimals 2     // "70.20"
+0.1 decimal + 0.2                 // 0.3
+"23.40" parseDecimal              // #ok 23.4
+```
+
+- A number written in the program is a `decimal` where one is expected, and where an `int` or a `float` is not suitable. Otherwise, write `23.40 decimal`. In particular, `1.20 * 3` alone is a calculation with a `float`, even to store it in a `decimal`: write `1.20 decimal * 3`.
+- An operator accepts a `decimal` with an `int`, as it is exact. A `float` must be converted: `price * rate decimal`.
+- Zeros at the end are not written, as they do not tell the precision: `price` is written `23.4`, which is equal to `23.40`.
+- `x decimals 2` gives a string with this number of decimals, also for a `float`. `x round 2` gives a `decimal`. A half is rounded away from zero: `2.5 round 0` is `3`.
+- A division that has no end is rounded to 28 digits.
+
 ### Special numbers
 
-Both `int` and `float` contain `#inf`, `-#inf` and `#undef`, so a calculation never stops the program nor gives a wrong number:
+The types `int`, `float` and `decimal` contain `#inf`, `-#inf` and `#undef`, so a calculation never stops the program nor gives a wrong number:
 
 | | |
 |---|---|
@@ -75,8 +95,9 @@ Any expression giving an `int`, `float`, `bool` or `string` can be in braces, in
 | `s isEmpty` | whether it is `""` |
 | `"12" parseInt` | `int?`: `#ok 12`, or `#none` if it is not a number |
 | `"1.5" parseFloat` | `float?`: `#ok 1.5` |
+| `"1.5" parseDecimal` | `decimal?`: `#ok 1.5` |
 
-`parseInt` and `parseFloat` accept spaces around the number. The decimal separator is a point, whatever the language of the system. An integer is also accepted by `parseFloat`.
+These functions accept spaces around the number. The decimal separator is a point, whatever the language of the system. An integer is also accepted by `parseFloat` and `parseDecimal`.
 
 A culture can be given to read or write a number as in a country:
 

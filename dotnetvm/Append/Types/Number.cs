@@ -20,7 +20,7 @@
         /// Whether the value is an int or a float that is #undef
         /// </summary>
         public static bool IsUndefined(Value value)
-            => value.TypeId == TypeId.Int && value.Data.Int == Undefined
+            => value.TypeId is TypeId.Int or TypeId.Decimal && value.Data.Int == Undefined
                 || value.TypeId == TypeId.Float && double.IsNaN(value.Data.Float);
 
         public static long Add(long a, long b)
@@ -105,7 +105,7 @@
         public static Value FromName(string name, TypeId type)
         {
             var value = name == UndefinedName ? Undefined : name == InfinityName ? Infinity : NegativeInfinity;
-            return type == TypeId.Float ? Value.FromFloat(ToFloat(value)) : Value.FromInt(value);
+            return type == TypeId.Decimal ? DecimalNumber.FromName(name) : type == TypeId.Float ? Value.FromFloat(ToFloat(value)) : Value.FromInt(value);
         }
 
         /// <summary>

@@ -33,6 +33,24 @@ namespace Append.AST
                 new BinaryIntrinsic(">=", TypeId.Float, TypeId.Float, (l, r) => Value.FromBool(Number.IsLessOrEqual(r.Data.Float, l.Data.Float)), TypeId.Bool),
                 new BinaryIntrinsic(">", TypeId.Float, TypeId.Float, (l, r) => Value.FromBool(l.Data.Float > r.Data.Float), TypeId.Bool),
 
+                new BinaryIntrinsic("+", TypeId.Decimal, TypeId.Decimal, DecimalNumber.Add, TypeId.Decimal),
+                new BinaryIntrinsic("-", TypeId.Decimal, TypeId.Decimal, DecimalNumber.Subtract, TypeId.Decimal),
+                new BinaryIntrinsic("*", TypeId.Decimal, TypeId.Decimal, DecimalNumber.Multiply, TypeId.Decimal),
+                new BinaryIntrinsic("/", TypeId.Decimal, TypeId.Decimal, DecimalNumber.Divide, TypeId.Decimal),
+                new BinaryIntrinsic("%", TypeId.Decimal, TypeId.Decimal, DecimalNumber.Remainder, TypeId.Decimal),
+
+                new BinaryIntrinsic("<", TypeId.Decimal, TypeId.Decimal, (l, r) => Value.FromBool(DecimalNumber.IsLess(l, r)), TypeId.Bool),
+                new BinaryIntrinsic("<=", TypeId.Decimal, TypeId.Decimal, (l, r) => Value.FromBool(DecimalNumber.IsLessOrEqual(l, r)), TypeId.Bool),
+                new BinaryIntrinsic("=", TypeId.Decimal, TypeId.Decimal, (l, r) => Value.FromBool(DecimalNumber.AreEqual(l, r)), TypeId.Bool),
+                new BinaryIntrinsic("!=", TypeId.Decimal, TypeId.Decimal, (l, r) => Value.FromBool(!DecimalNumber.AreEqual(l, r)), TypeId.Bool),
+                new BinaryIntrinsic(">=", TypeId.Decimal, TypeId.Decimal, (l, r) => Value.FromBool(DecimalNumber.IsLessOrEqual(r, l)), TypeId.Bool),
+                new BinaryIntrinsic(">", TypeId.Decimal, TypeId.Decimal, (l, r) => Value.FromBool(DecimalNumber.IsLess(r, l)), TypeId.Bool),
+
+                new BinaryIntrinsic("decimals", TypeId.Decimal, TypeId.Int, DecimalNumber.ToText, TypeId.String),
+                new BinaryIntrinsic("decimals", TypeId.Float, TypeId.Int, DecimalNumber.ToText, TypeId.String),
+                new BinaryIntrinsic("round", TypeId.Decimal, TypeId.Int, DecimalNumber.Round, TypeId.Decimal),
+                new BinaryIntrinsic("string", TypeId.Decimal, TypeId.String, CultureFormat.ToText, TypeId.String),
+
                 new BinaryIntrinsic("++", TypeId.String, TypeId.String, 
                     (l, r) => Value.FromString(StringTypeDef.GetValue(l) + StringTypeDef.GetValue(r)), TypeId.String),
                 new BinaryIntrinsic("++", TypeId.String, TypeId.Codepoint, 

@@ -1,7 +1,7 @@
 // An expense book: reads a text file, then writes a report
 
 type category = #food | #transport | #home | #leisure
-type expense = {. day: int, label: string, category: category, cents: int }
+type expense = {. day: int, label: string, category: category, price: decimal }
 
 let categories: [string -> category] = [
   "food" -> #food
@@ -9,7 +9,7 @@ let categories: [string -> category] = [
   "home" -> #home
   "leisure" -> #leisure
 ]
-let budgets: [category -> int] = [#food -> 6000, #transport -> 6000, #leisure -> 4000]
+let budgets: [category -> decimal] = [#food -> 60, #transport -> 60, #leisure -> 40]
 
 // Reading
 
@@ -22,26 +22,23 @@ func line: string 'readExpense' -> expense! {
 func (@day: string, @label: string, @kind: string, @amount: string) 'check' -> expense! {
   let number = day parseInt \ require "{label}: unknown day ""{day}"""
   number < 1 or number > 31 ? return #err "{label}: there is no day {number}"
-  let price = amount parseFloat \ require "{label}: unknown amount ""{amount}"""
+  let price = amount parseDecimal \ require "{label}: unknown amount ""{amount}"""
   price <= 0 ? return #err "{label}: the amount must be positive"
   let category = categories[kind] require "{label}: unknown category ""{kind}"""
-  {. day = number, label = label, category = category, cents = (price * 100 + 0.5) int }
+  {. day = number, label = label, category = category, price = price }
 }
 
 // Text
 
-func cents: int 'euros' {
-  let rest = cents % 100 \ string
-  "{cents / 100}.{"0" repeat (2 - rest count)}{rest} €"
-}
+func price: decimal 'euros' => "{price decimals 2} €"
 
 // Calculations
 
-func expenses: [expense] 'total' => expenses map @e => e.cents \ reduce 0; '+'
+func expenses: [expense] 'total' => expenses map @e => e.price \ reduce 0; '+'
 
-func expenses: [expense] 'largest' => expenses sort @a; @b => a.cents > b.cents \ first
+func expenses: [expense] 'largest' => expenses sort @a; @b => a.price > b.price \ first
 
-func budget: int? 'leftAfter' spent: int
+func budget: decimal? 'leftAfter' spent: decimal
   | #none -> "no budget"
   | #ok @limit -> spent > limit ? "{spent - limit \ euros} too much" else "{limit - spent \ euros} left"
 
@@ -56,8 +53,8 @@ lines without "" \ map readExpense \ loop
 | #err @message -> errors ++= [message]
 
 "Day  Expense" print
-expenses loop {. day = @day, label = @label, cents = @cents } {
-  "{day string \ right 3}  {label left 15}{cents euros \ right 10}" print
+expenses loop {. day = @day, label = @label, price = @price } {
+  "{day string \ right 3}  {label left 15}{price euros \ right 10}" print
 }
 
 "" print
@@ -70,7 +67,7 @@ categories loop (@name, @category) {
 "" print
 "Total: {expenses total \ euros}" print
 expenses largest
-| #ok @e -> "Largest: {e.label}, {e.cents euros}" print
+| #ok @e -> "Largest: {e.label}, {e.price euros}" print
 | #none -> "Nothing was spent" print
 
 errors !isEmpty ? {
