@@ -1,6 +1,4 @@
-﻿using System.Text;
-
-namespace Append.Types
+﻿namespace Append.Types
 {
     /// <summary>
     /// Operations on values containing other values (tags, tuples, records and lists). They can be nested very deeply, 
@@ -129,84 +127,9 @@ namespace Append.Types
         /// </summary>
         public static string ToText(Value nested)
         {
-            var result = new StringBuilder();
-            var remaining = new Stack<object>(); // text or value
-            remaining.Push(nested);
-            while (remaining.TryPop(out var item))
-            {
-                if (item is not Value value)
-                    result.Append(item);
-                else if (value.Object is TagValue tag)
-                {
-                    result.Append('#').Append(tag.Tag.Name);
-                    if (tag.Tag.HasContent)
-                    {
-                        PushTagContent(remaining, tag.Content);
-                        remaining.Push(" ");
-                    }
-                }
-                else if (value.Object is RecordValue record)
-                {
-                    result.Append("{. ");
-                    // the calculated fields are not data
-                    var stored = Enumerable.Range(0, record.Items.Length).Where(i => record.Items[i].Object is not PropertyValue).ToArray();
-                    PushItems(remaining, [.. stored.Select(i => record.Items[i])], " }", [.. stored.Select(i => record.FieldNames[i])]);
-                }
-                else if (value.Object is TupleValue tuple)
-                {
-                    result.Append('(');
-                    PushItems(remaining, tuple.Items, ")");
-                }
-                else if (value.Object is ListValue list)
-                {
-                    result.Append('[');
-                    PushItems(remaining, list.Items, "]");
-                }
-                else if (value.Object is DictionaryValue dictionary)
-                {
-                    remaining.Push("]");
-                    for (int i = dictionary.Count - 1; i >= 0; i--)
-                    {
-                        remaining.Push(dictionary.Values[i]);
-                        remaining.Push(" -> ");
-                        remaining.Push(dictionary.Keys[i]);
-                        if (i > 0)
-                            remaining.Push(", ");
-                    }
-                    remaining.Push("[");
-                }
-                else
-                    result.Append(SimpleValueToText(value));
-            }
-            return result.ToString();
+            var writer = new ValueWriter(nested);
+            writer.Continue();
+            return writer.Text;
         }
-
-        private static void PushItems(Stack<object> remaining, IReadOnlyList<Value> items, string end, 
-            string[]? names = null)
-        {
-            remaining.Push(end);
-            for (int i = items.Count - 1; i >= 0; i--)
-            {
-                remaining.Push(items[i]);
-                if (names != null)
-                    remaining.Push(names[i] + " = ");
-                if (i > 0)
-                    remaining.Push(", ");
-            }
-        }
-
-        private static void PushTagContent(Stack<object> remaining, Value value)
-        {
-            var brackets = value.Object is TagValue { Tag.HasContent: true } or RangeValue
-                || value.TypeId is TypeId.Int or TypeId.Float or TypeId.Decimal or TypeId.Percent or TypeId.Angle && value.ToString().StartsWith('-');
-            if (brackets)
-                remaining.Push(")");
-            remaining.Push(value);
-            if (brackets)
-                remaining.Push("(");
-        }
-
-        private static string SimpleValueToText(Value value)
-            => value.TypeId is TypeId.String or TypeId.Codepoint ? StringTypeDef.Escape(value.ToString()) : value.ToString();
     }
 }

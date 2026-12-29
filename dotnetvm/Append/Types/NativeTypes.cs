@@ -37,6 +37,8 @@ namespace Append.Types
                 AddIntrinsic(typeManager, scope, operation.Name, [operation.OperandType],
                     operation.ResultType, p => new ASTUnaryIntrinsic(p[0], operation));
 
+            foreach (var type in new[] { TypeId.Bool, TypeId.Int, TypeId.Float, TypeId.Decimal, TypeId.Percent, TypeId.Angle, TypeId.Codepoint, TypeId.String })
+                AddDetails(typeManager, scope, type);
             AddCommonFunctions(typeManager, scope, TypeId.Range);
             AddCommonFunctions(typeManager, scope, TypeId.Picture);
             AddUnary(typeManager, scope, new("count", TypeId.Range, r => Value.FromInt(RangeValue.Of(r).Count), TypeId.Int));
@@ -175,6 +177,16 @@ namespace Append.Types
                 new("print", type, UnaryIntrinsic.Print, TypeId.Void) })
                 AddIntrinsic(typeManager, scope, operation.Name, [type],
                     operation.ResultType, p => new ASTUnaryIntrinsic(p[0], operation));
+            AddDetails(typeManager, scope, type);
+        }
+
+        /// <summary>
+        /// Adds the functions showing everything, which are available for all types
+        /// </summary>
+        public static void AddDetails(TypeManager typeManager, Scope scope, TypeId type)
+        {
+            AddIntrinsic(typeManager, scope, ASTDetails.Details, [type], TypeId.String, p => new ASTDetails(p[0], typeManager, IsInspect: false));
+            AddIntrinsic(typeManager, scope, ASTDetails.Inspect, [type], type, p => new ASTDetails(p[0], typeManager, IsInspect: true));
         }
 
         /// <summary>

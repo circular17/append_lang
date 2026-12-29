@@ -72,9 +72,9 @@ namespace Append
             _isRunning = true;
             try
             {
-                var value = _session.RunNext(source);
-                if (value.TypeId is not (Types.TypeId.None or Types.TypeId.Void))
-                    Console.WriteLine(_session.ToLiteral(value));
+                _session.RunNext(source);
+                if (_session.Description != null)
+                    Console.WriteLine(_session.Description);
             }
             catch (AppendException e)
             {

@@ -55,7 +55,15 @@ namespace Append
                 _thread.RunNext(_main!, new ASTBlock(next.Instructions));
                 _scope = scope;
                 KeepValue(next.Type);
-                return _thread.Value;
+                var value = _thread.Value;
+                Description = null;
+                if (value.TypeId is not (Types.TypeId.None or Types.TypeId.Void) 
+                    && next.Instructions.LastOrDefault() is not ASTDetails { IsInspect: true }) // it is already shown
+                {
+                    _thread.RunNext(_main!, new ASTDetails(new ASTNativeValue(PreviousName, value) { Type = value.TypeId }, _types, IsInspect: false));
+                    Description = Types.StringTypeDef.GetValue(_thread.Value);
+                }
+                return value;
             }
             catch (AppendException e) when (e.Position >= start || e is not RunException && e.Position >= 0)
             {
@@ -86,7 +94,10 @@ namespace Append
 
         public bool HasVariable(string name) => _scope.TryFindVariable(name, out _);
 
-        public string ToLiteral(Value value) => _types.GetTypeDef(value.TypeId).ToLiteral(value);
+        /// <summary>
+        /// Details of the last value, or null if there is nothing to show
+        /// </summary>
+        public string? Description { get; private set; }
 
         /// <summary>
         /// Stops what is running, from another thread
