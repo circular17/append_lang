@@ -270,7 +270,7 @@ namespace Append
                     return UnifyAll(a.ElementTypes, b.ElementTypes);
 
                 case (RecordTypeDef a, RecordTypeDef b):
-                    return a.FieldNames.SequenceEqual(b.FieldNames) && UnifyAll(a.FieldTypes, b.FieldTypes);
+                    return a.FieldNames.SequenceEqual(b.FieldNames) && a.IsCalculated.SequenceEqual(b.IsCalculated) && UnifyAll(a.FieldTypes, b.FieldTypes);
 
                 case (FunctionTypeDef a, FunctionTypeDef b):
                     return UnifyAll(a.Parameters, b.Parameters) && Unify(a.ReturnType, b.ReturnType, choice, known);

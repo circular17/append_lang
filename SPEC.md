@@ -421,6 +421,46 @@ let config = {.
 - There is no default value, so a variable needs an initial value.
 - A keyword can be the name of a field: `node.next`.
 
+### Calculated fields
+
+A field can be calculated from the other ones. It is written with `=>` instead of `=`, and instead of `:` in a type:
+
+```
+type rect = {. width: float, height: float, area => float }
+
+var r = {. width = 2.0, height = 3.0, area => width * height }
+r.area print      // 6.0
+r.width := 5.0
+r.area print      // 15.0
+```
+
+- The calculation is done each time the field is read, so it always follows the other fields.
+- It uses the names of the fields like variables: the ones that have a value, and the calculated ones that are written before it. They hide the variables with the same name. The other variables are copied, as in a lambda.
+- For a longer calculation, use braces: `area => { ... }`.
+- It cannot be modified, and it cannot be in a pattern.
+- Two records are equal when the fields that have a value are equal. The calculated ones are not compared.
+- `print` shows it as `area => ...`.
+
+A field tells what the thing is, and is read with a dot: `r.area`. A function tells what to do with it, and is written after a space: `list count`. The compiler gives the right form when they are mixed up. A function with the name of a field of the same record gives a warning, as they would be easily confused.
+
+### Functions and fields
+
+`@.name` is a function that reads a field, and `@.name.name` a field inside a field. It does nothing more, so give a name to the value to calculate with it:
+
+```
+rects map @.area \ print
+rects where @r => r.width > r.height \ print
+```
+
+A function contained in a field is called like the other ones:
+
+```
+let counter = {. step = 5, next = @n: int => n + 5 }
+10 counter.next \ print      // 15
+```
+
+### Records and tags
+
 The names of the fields already tell what a record is, so it does not need a tag. A tag is useful when there is something to distinguish:
 
 ```
@@ -706,7 +746,7 @@ grid[1][0] := 9
 | `a without 5` | same list without this value, wherever it is |
 | `a dropAt 0` | same list without the element at this index, which must exist |
 | `=`, `!=`, `string`, `print` | |
-| `a map @x => x * 2` | list of the results |
+| `a map @x => x * 2`, `a map @.name` | list of the results |
 | `a where @x => x > 1` | elements for which it is true |
 | `a sort '<'` | sorted list, the function telling if the first value goes before the second. Equal elements stay in the same order. |
 | `a reduce 0; '+'` | combines all the elements, starting with a value: `((0 + a) + b) + c` |
@@ -928,6 +968,8 @@ x = 5          // warning: it compares, use := to change the value
 ```
 
 The last expression of a function or of the program gives its result, so there is no warning. The same goes for anything that calls a function defined in the program, as it may have an effect.
+
+- A function with the name of a field, when it applies to a record that has this field: `a name` and `a.name` would be easily confused.
 
 ## Not available yet
 

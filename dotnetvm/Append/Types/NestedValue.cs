@@ -17,6 +17,8 @@ namespace Append.Types
                 var (a, b) = pair;
                 if (a.IsReference && ReferenceEquals(a.Object, b.Object))
                     continue;
+                if (a.Object is PropertyValue && b.Object is PropertyValue)
+                    continue; // it is calculated from the other fields, which are compared
                 if (a.Object is TagValue x && b.Object is TagValue y)
                 {
                     if (x.Tag != y.Tag)
@@ -83,6 +85,8 @@ namespace Append.Types
                         break;
                     case DictionaryValue dictionary:
                         hash.Add(dictionary.Count); // the order does not matter
+                        break;
+                    case PropertyValue:
                         break;
                     case FunctionValue:
                         throw new RunException("Functions cannot be compared.");
@@ -183,7 +187,7 @@ namespace Append.Types
             {
                 remaining.Push(items[i]);
                 if (names != null)
-                    remaining.Push(names[i] + " = ");
+                    remaining.Push(names[i] + (items[i].Object is PropertyValue ? " => " : " = "));
                 if (i > 0)
                     remaining.Push(", ");
             }
@@ -201,6 +205,7 @@ namespace Append.Types
         }
 
         private static string SimpleValueToText(Value value)
-            => value.TypeId is TypeId.String or TypeId.Codepoint ? StringTypeDef.Escape(value.ToString()) : value.ToString();
+            => value.Object is PropertyValue property ? property.ToString()
+                : value.TypeId is TypeId.String or TypeId.Codepoint ? StringTypeDef.Escape(value.ToString()) : value.ToString();
     }
 }

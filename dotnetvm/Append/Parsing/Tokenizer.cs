@@ -42,6 +42,11 @@
                         : c == '#' ? TokenKind.Tag : TokenKind.Capture;
                     tokens.Add(new Token(kind, startPos, pos - startPos, input));
                 }
+                else if (c == '@')
+                {
+                    tokens.Add(new Token(TokenKind.AtSign, pos, 1, input));
+                    pos++;
+                }
                 else if (Operations.IsOperatorChar(c) && c != '_')
                 {
                     tokens.Add(OperatorToken(input, ref pos));

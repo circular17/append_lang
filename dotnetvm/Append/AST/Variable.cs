@@ -16,7 +16,11 @@ namespace Append.AST
         /// <summary>
         /// Defined with "@name" in a loop or in a pattern
         /// </summary>
-        Capture
+        Capture,
+        /// <summary>
+        /// Field of a record, in the calculation of another field
+        /// </summary>
+        Field
     }
 
     public class Variable(string name, string typeName, ASTVarContainer container, int index)
@@ -35,6 +39,11 @@ namespace Append.AST
         /// For a parameter without name, gives names to the values it contains
         /// </summary>
         internal Pattern? Pattern { get; init; }
+
+        /// <summary>
+        /// For a field, parameter containing the record and position in it
+        /// </summary>
+        internal (Variable Record, int Index)? FieldOf { get; init; }
 
         /// <summary>
         /// Function or program having the variable in its frame

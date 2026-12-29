@@ -64,6 +64,7 @@ namespace Append.Test
             TestTagContent();
             TestAngle();
             TestMixedNumbers();
+            TestProperties();
             TestSharedLists();
             TestAmbiguousCalls();
             TestMatch();
@@ -2403,6 +2404,97 @@ namespace Append.Test
             Fails("let n = 3\nlet x = 1.5\nlet d: decimal = 2.5\nn ^ d", null);
             Fails("var n = 1\nn += 1.5", null);
             Fails("func a: float 'f' b: float => a\nlet n = 1\nn f 2.5", "line 3, column 3: There is no function 'f' for (int, float). To convert the int, write 'float' after it: 'n float'.");
+        }
+
+        private void TestProperties()
+        {
+            const string Rect = "type rect = {. width: int, height: int, area => int }\n";
+            const string R = "var r = {. width = 2, height = 3, area => width * height }\n";
+            Gives(R + "r.area", "6");
+            Gives(R + "r.width := 5\nr.area", "15");
+            Gives(R + "let copy = r\nr.width := 5\ncopy.area", "6");
+            Gives(R + "r", "{. width = 2, height = 3, area => ... }");
+            Gives(R + "r = {. width = 2, height = 3, area => 0 }", "yes"); // only the values are compared
+            Gives(R + "r = {. width = 1, height = 3, area => width * height }", "no");
+            Gives(R + "let d = [r -> 1]\nd[r] fill 0", "1");
+            Gives(R + "let t: #rect {. width: int, height: int, area => int } = #rect r\nt.area", "6");
+            Gives("let r = {. area => width * height, width = 2, height = 3 }\nr.area", "6");
+            Gives("let r = {. a = 2, b => a * 10, c => b + 1 }\nr.c", "21");
+            Gives("let k = 10\nlet r = {. a = 2, b => a * k }\nr.b", "20");
+            Gives("let a = 10\nlet r = {. a = a + 1, b => a }\nr.b", "11"); // the field hides the variable
+            Gives("let r = {. a = 2, b => {\nlet c = a + 1\nc * c\n} }\nr.b", "9");
+            Gives("let r = {. a = 2, b => [1, 2] map @x => x + a }\nr.b", "[3, 4]");
+            Gives("let r = {. a = [3, 1], b => a sort '<' \\ first \\ fill 0 }\nr.b", "1");
+            Gives("let r = {. a = 2, inner => {. b = 3, c => a + b } }\nr.inner.c", "5");
+            Gives("var r = {. a = 2, f => @x: int => x + a }\nlet f = r.f\nr.a := 10\n(1 f, 1 r.f)", "(3, 11)");
+            Gives("func w: int 'square' => {. width = w, height = w, area => width * height }\n[2, 3] map square \\ map @.area", "[4, 9]");
+            Gives("let r = {. a = 2, b => a, }\nlet s = {. b => a * 5, a = 2 }\n[r, s] map @.b", "[2, 10]");
+            Gives(Rect + "let r: rect = {. area => width * height, height = 4, width = 2 }\nr.area", "8");
+            Gives(Rect + "func r: rect 'half' => r.area div 2\n{. width = 3, height = 4, area => 5 } half", "2");
+            Gives("type t = {. a: int, b => float }\nlet r: t = {. a = 2, b => 3 }\nr.b", "3.0");
+            Gives("type t = {. a: int, b => (int => int) }\nlet r: t = {. a = 2, b => @x => x + a }\n3 r.b", "5");
+            Gives("type t = {. a: int, b => int? }\nlet r: t = {. a = 2, b => [a] first }\nr.b", "#ok 2");
+            // the name of the field can be the one of a type
+            Gives("type area = {. x: int }\ntype t = {. n: int, area => area }\nlet r: t = {. n = 1, area => {. x = n } }\nr.area.x", "1");
+            Gives(R + "r\n  | {. width = 2, height = @h } -> h\n  | _ -> 0", "3");
+            Fails(R + "r.area := 3", "line 2, column 8: The field 'area' cannot be modified, as it is calculated from the other ones.");
+            Fails(R + "r.area += 3", "line 2, column 8: The field 'area' cannot be modified, as it is calculated from the other ones.");
+            Fails(R + "r\n  | {. area = 2 } -> 1\n  | _ -> 0", "line 3, column 5: The field 'area' is calculated, so it cannot be in a pattern. Read it with '.area'.");
+            Fails("let r = {. a => b, b => 2 }", "line 1, column 17: The field 'b' is not calculated yet. A calculation can use the fields that have a value, "
+                + "and the calculated ones that are written before it.");
+            Fails("let r = {. a => a }", null);
+            Fails("let r = {. a = 1, b => () }", "line 1, column 21: There is no value to put in the field 'b'.");
+            Fails("let r = {. a = 1, b => { a := 2\na } }", "line 1, column 26: The field 'a' cannot be modified in the calculation of another one.");
+            Fails("var n = 1\nlet r = {. a = 1, b => { n := 2\na } }", "line 2, column 26: A calculated field cannot modify 'n', which is defined outside of it.");
+            Fails(Rect + "let r: rect = {. width = 2, height = 3, area = 6 }", "line 2, column 15: The variable 'r' is of type rect but the value is of type "
+                + "{. width: int, height: int, area: int }. The field 'area' must be calculated: 'area => ...'.");
+            Fails("let r: {. a: int, b: int } = {. a = 2, b => 3 }", "line 1, column 30: The variable 'r' is of type {. a: int, b: int } but the value is of type "
+                + "{. a: int, b => int }. The field 'b' must have a value instead of being calculated: 'b = ...'.");
+
+            // reading a field
+            Gives(R + "[r, r] map @.area", "[6, 6]");
+            Gives(R + "[r] map @.area \\ reduce 1; '+'", "7");
+            Gives("[{. a = {. b = 5 } }] map @.a.b", "[5]");
+            Gives("let f: ({. a: int } => int) = @.a\n{. a = 4 } f", "4");
+            Gives("any T func l: [T] 'firstOf' f: (T => int) => l[0] f\n[{. a = 7, b => a + 1 }] firstOf @.b", "8");
+            Gives("[{. a = yes }, {. a = no }] where @.a \\ count", "1");
+            Fails("[{. a = 5 }] where @.a > 3", "line 1, column 24: '@.a' only reads a field. To do more, give a name to the value: '@p => p.a > ...'.");
+            Fails("[{. a = 5 }] map @.a * @.a", "line 1, column 22: '@.a' only reads a field. To do more, give a name to the value: '@p => p.a * ...'.");
+            Fails("[{. a = 5 }] map @.a float", "line 1, column 22: '@.a' only reads a field. To do more, give a name to the value: '@p => p.a float'. "
+                + "To apply 'float' to the result, write '\\' before it.");
+            Fails("[{. a = [5] }] map @.a[0]", "line 1, column 23: '@.a' only reads a field. To do more, give a name to the value: '@p => p.a [...]'.");
+            Fails("let f = @.a", "line 1, column 9: The type of the value is not known here, write it: '@p: type => p.a'.");
+            Fails("[{. a = 5 }] map @.b", "line 1, column 19: There is no field 'b' in {. a: int }.");
+            Fails("@", null);
+
+            // function in a field
+            const string C = "let c = {. next = @x: int => x + 1, zero = () => 0, add = @a: int; @b: int => a + b }\n";
+            Gives(C + "5 c.next", "6");
+            Gives(C + "5 \\ c.next \\ c.next", "7");
+            Gives(C + "() c.zero", "0");
+            Gives(C + "5 c.add 3", "8");
+            Gives(C + "[1, 2] map c.next", "[2, 3]");
+            Gives(C + "var n = 5\nn \\= c.next\nn", "6");
+            Gives("let c = {. in = {. even = @x: int => x mod 2 = 0 } }\n5 !c.in.even", "yes");
+            Fails(C + "5 c.add", "line 2, column 3: The function 'c.add' is of type (int; int => int) but the number of parameters here is 1.");
+            Fails(C + "5 c.next print", "line 2, column 10: " + Parsing.Parser.DescribeMissingPipe("c.next", "print"));
+            Fails("let c = {. n = 3 }\n5 c.n", "line 2, column 3: 'c.n' is not a function, as it is of type int.");
+
+            // field or function
+            const string F = "func r: {. a: int, b: int } 'sum' => r.a + r.b\nlet r = {. a = 1, b = 2 }\n";
+            Fails(F + "r.sum", "line 3, column 2: There is no field 'sum' in {. a: int, b: int }. 'sum' is a function: write 'r sum'.");
+            Fails(F + "[r] map @.sum", "line 3, column 10: There is no field 'sum' in {. a: int, b: int }. 'sum' is a function: write 'sum' without '@.'.");
+            Fails(F + "[{. c = r }] map @.c.sum", "line 3, column 21: There is no field 'sum' in {. a: int, b: int }. 'sum' is a function: write '@p => p.c sum'.");
+            Fails("let l = [1]\nl.count", "line 2, column 2: There is no field 'count' as the value is of type [int]. 'count' is a function: write 'l count'.");
+            Fails("let l = [1]\nl.map", "line 2, column 2: There is no field 'map' as the value is of type [int]. 'map' is a function: write 'l map ...'.");
+            Fails(R + "r area", "line 2, column 3: There is no function 'area' for ({. width: int, height: int, area => int }). 'area' is a field: write 'r.area'.");
+            Fails(R + "let l = [r]\nl map area", "line 3, column 7: 'area' is a field: write 'l map @.area' to read it.");
+            Fails(R + "let l = [r]\nl map 'area'", "line 3, column 7: 'area' is a field: write 'l map @.area' to read it.");
+            Fails("func f: ({. a: int } => int) 'go' => {. a = 1 } f\na go", "line 2, column 1: 'a' is a field: write '@.a' for a function that reads it.");
+            Warns("func r: {. a: int, b: int } 'a' => r.b\n{. a = 1, b = 2 } a", "2", "line 1, column 1: The function 'a' has the name of a field of {. a: int, b: int }. "
+                + "As 'a a' and 'a.a' can be confused, rename one of them.");
+            Warns("type pair = {. a: int, b: int }\nfunc r: pair 'a' => r.b\n{. a = 1, b = 2 } a", "2", "line 2, column 1: The function 'a' has the name of a field of pair. "
+                + "As 'a a' and 'a.a' can be confused, rename one of them.");
         }
 
         private void TestMatch()
