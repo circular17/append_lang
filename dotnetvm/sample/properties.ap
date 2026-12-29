@@ -1,0 +1,20 @@
+// A calculated field follows the other ones: '=' gives a value, '=>' tells how to calculate
+type rect = {. width: float, height: float, area => float }
+
+func w: float 'by' h: float -> rect => {. width = w, height = h, area => width * height }
+
+var door = 0.9 by 2.0
+"The area of the door is {door.area}" print
+door.width := 1.2
+"The larger one is {door.area}" print
+
+// '@.area' is a function that reads the field
+let rects = [door, 3.0 by 2.5, 1.0 by 1.0]
+rects map @.area \ print
+
+// A name is given to the value to do more than reading
+rects where @r => r.area > 2 \ count \ print
+
+// A field can contain a function, which is called like the other ones
+let counter = {. step = 5, next = @n: int => n + 5 }
+10 counter.next \ print

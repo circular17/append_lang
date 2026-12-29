@@ -17,8 +17,20 @@ namespace Append.AST
         internal override (ASTSignal, ASTNode?) Step(VMThread context, ref int step)
             => throw new Exceptions.UnresolvedCallException();
 
+        /// <summary>
+        /// Name of the parameter in "@.name", which cannot be the one of a variable
+        /// </summary>
+        internal const string FieldOwner = "@";
+
+        /// <summary>
+        /// "@.name", which only reads a field
+        /// </summary>
+        private bool IsFieldReader => Parameters is [{ Name: FieldOwner }];
+
         internal override string ToString(int surroundingPriority)
         {
+            if (IsFieldReader)
+                return Body.ToString(surroundingPriority);
             var parameters = Parameters.Length == 0 ? VoidTypeDef.VoidLitteral 
                 : string.Join("; ", Parameters.Select(p => p.ToLambdaString()));
             return Operations.Brackets($"{parameters} => {Body.ToString(Operations.Priorty(Operations.Piping))}",
@@ -56,6 +68,11 @@ namespace Append.AST
         public bool IsLambda => _source is ASTLambda;
 
         /// <summary>
+        /// Whether it is the calculation of a field
+        /// </summary>
+        public bool IsProperty => _source is ASTProperty;
+
+        /// <summary>
         /// Variables outside of the function that it uses, directly or by calling other functions
         /// </summary>
         internal Variable[] Captured { get; set; } = [];
@@ -83,7 +100,7 @@ namespace Append.AST
             foreach (var variable in Captured)
                 frames[variable.Container.Depth][variable.Index] = 
                     context.PeekVariable(variable, Container.Depth - variable.Container.Depth).Share();
-            context.Value = Value.FromObject(new FunctionValue(Function, frames), Type);
+            context.Value = Value.FromObject(IsProperty ? new PropertyValue(Function, frames) : new FunctionValue(Function, frames), Type);
             return (ASTSignal.Done, null);
         }
 
@@ -91,11 +108,13 @@ namespace Append.AST
     }
 
     /// <summary>
-    /// Call of a function contained in a variable: "a f b; c"
+    /// Call of a function contained in a variable or in a field: "a f b; c", "a record.f b; c"
     /// </summary>
-    internal class ASTCallValue(ASTReadVar Function, ASTNode[] Parameters) : ASTNode
+    internal class ASTCallValue(ASTNode Function, ASTNode[] Parameters) : ASTNode
     {
-        internal override string? CalledFunctionName => Function.VarName;
+        public ASTNode Function { get; internal set; } = Function;
+
+        internal override string? CalledFunctionName => Function.ToString();
 
         internal override int SubNodeCount => Parameters.Length;
         internal override ASTNode GetSubNode(int index)
@@ -135,6 +154,6 @@ namespace Append.AST
         }
 
         internal override string ToString(int surroundingPriority)
-            => Operations.CallToString(Function.VarName, Parameters, surroundingPriority);
+            => Operations.CallToString(Function.ToString(), Parameters, surroundingPriority);
     }
 }

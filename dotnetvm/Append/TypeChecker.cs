@@ -134,6 +134,9 @@ namespace Append
                 CheckInstructions(instructions, scope, new Context(main), used: true, tail: false);
                 foreach (var function in _functionValues)
                     FindCapturedVariables(function);
+                for (int i = 0; i < Warnings.Count; i++)
+                    if (Warnings[i].Message.Contains("{."))
+                        Warnings[i] = new CompileWarning(UseNamesOfRecords(Warnings[i].Message, [.. _definitions.Values]), Warnings[i].Position);
             }
             catch (CompileException e)
             {
@@ -252,7 +255,7 @@ namespace Append
 
                 case ASTField field:
                     var recordType = CheckSubNode(node, 0, scope, context, used: true, tail: false);
-                    (node.Type, field.FieldIndex) = FindField(recordType, field.FieldName, node.Position);
+                    (node.Type, field.FieldIndex, _) = FindField(recordType, field.FieldName, node.Position, node.GetSubNode(0), scope);
                     Borrow(node.GetSubNode(0));
                     break;
 
@@ -299,8 +302,22 @@ namespace Append
                 case ASTReadVar { VarName: AppName } when !scope.TryFindVariable(AppName, out _):
                     return MakeApp(node.Position);
 
+                case ASTReadVar read when !scope.TryFindVariable(read.VarName, out _) && FindFunctionTypes(expected, 1) is { Length: > 0 } readers
+                    && readers.FirstOrDefault(r => HasField(r.Parameters[0], read.VarName)) != null:
+                    throw new CompileException($"'{read.VarName}' is a field: write '@.{read.VarName}' for a function that reads it.", node.Position);
+
                 case ASTReadVar read:
                     read.Variable = FindVariable(read.VarName, node, scope);
+                    if (read.Variable.FieldOf is var (owner, ownIndex))
+                    {
+                        if (read.Variable.TypeId == TypeId.None)
+                            throw new CompileException($"The field '{read.VarName}' is not calculated yet. "
+                                + "A calculation can use the fields that have a value, and the calculated ones that are written before it.", node.Position);
+                        UseVariable(owner, context);
+                        return new ASTOwnField(new ASTReadVar("") { Variable = owner, IsBorrowed = true, Position = node.Position,
+                            ParentHops = context.Container.Depth - owner.Container.Depth }, read.VarName) 
+                            { FieldIndex = ownIndex, Type = read.Variable.TypeId, Position = node.Position };
+                    }
                     read.ParentHops = context.Container.Depth - read.Variable.Container.Depth;
                     node.Type = read.Variable.TypeId;
                     UseVariable(read.Variable, context);
@@ -385,6 +402,10 @@ namespace Append
 
                 case ASTReturn:
                     CheckReturn(node, scope, context);
+                    break;
+
+                case ASTCallValue callValue:
+                    CheckCallValue(callValue, scope, context);
                     break;
 
                 case ASTCall call:
@@ -808,16 +829,59 @@ namespace Append
         /// <summary>
         /// Finds a field of a record, which can be after a tag if it is the only possibility
         /// </summary>
-        private (TypeId Type, int Index) FindField(TypeId type, string name, int position)
+        private (TypeId Type, int Index, bool IsCalculated) FindField(TypeId type, string name, int position, ASTNode record, Scope scope)
         {
-            var tagType = FindTagType(type);
-            var recordType = tagType is { IsChoice: false } ? tagType.Tags[0].ContentType : type;
-            if (recordType == TypeId.None || Types.GetTypeDef(recordType) is not RecordTypeDef record)
+            if (FindRecord(type) is not RecordTypeDef recordType)
                 throw new CompileException($"There is no field '{name}' as the value is of type {NameOf(type)}."
-                    + (tagType is { IsChoice: true } ? " Use cases to know what it contains." : ""), position);
-            var index = Array.IndexOf(record.FieldNames, name);
-            return index >= 0 ? (record.FieldTypes[index], index)
-                : throw new CompileException($"There is no field '{name}' in {NameOf(type)}.", position);
+                    + (DescribeFunctionInstead(type, name, record, scope) is { Length: > 0 } hint ? hint 
+                        : FindTagType(type) is { IsChoice: true } ? " Use cases to know what it contains." : ""), position);
+            var index = Array.IndexOf(recordType.FieldNames, name);
+            return index >= 0 ? (recordType.FieldTypes[index], index, recordType.IsCalculated[index])
+                : throw new CompileException($"There is no field '{name}' in {NameOf(type)}." 
+                    + DescribeFunctionInstead(type, name, record, scope), position);
+        }
+
+        /// <summary>
+        /// Type of record whose fields can be read, which can be after a tag if it is the only possibility
+        /// </summary>
+        private RecordTypeDef? FindRecord(TypeId type)
+        {
+            var recordType = FindTagType(type) is { IsChoice: false } tagType ? tagType.Tags[0].ContentType : type;
+            return recordType == TypeId.None ? null : Types.GetTypeDef(recordType) as RecordTypeDef;
+        }
+
+        private bool HasField(TypeId type, string name) => FindRecord(type)?.FieldNames.Contains(name) == true;
+
+        /// <summary>
+        /// Tells how to call the function if "value.name" was written instead of "value name"
+        /// </summary>
+        private string DescribeFunctionInstead(TypeId type, string name, ASTNode value, Scope scope)
+        {
+            if (type is TypeId.None or TypeId.Void)
+                return "";
+            CreateTypesFor(name);
+            int[] counts = [.. scope.FindFunctions(name).Where(f => f.ParameterCount > 0 && AreAccepted([type], [f.Variables[0].TypeId]))
+                .Concat(scope.FindGenericFunctions(name).Where(f => f.ParameterCount > 0 && Unify(f.Variables[0].TypeId, type, [])))
+                .Select(f => f.ParameterCount)];
+            if (counts.Length == 0 && ASTListOperation.ParameterCountOf(name) > 0 && FindItemType(type) != TypeId.None)
+                counts = [ASTListOperation.ParameterCountOf(name)];
+            if (counts.Length == 0)
+                return "";
+            var parameters = counts.Contains(1) ? "" : " ...";
+            var text = value.ToString();
+            return $" '{name}' is a function: write " + (text == ASTLambda.FieldOwner && parameters == "" ? $"'{name}' without '@.'."
+                : text.StartsWith(ASTLambda.FieldOwner) ? $"'@p => p{text[1..]} {name}{parameters}'."
+                : $"'{(value is ASTReadVar or ASTField or ASTIndex ? text : "a")} {name}{parameters}'.");
+        }
+
+        /// <summary>
+        /// Tells that a function has the name of a field, as "a.name" and "a name" would be easily confused
+        /// </summary>
+        private void WarnIfNameOfField(ASTFunction function)
+        {
+            if (function.ParameterCount > 0 && HasField(function.Variables[0].TypeId, function.Name))
+                Warnings.Add(new CompileWarning($"The function '{function.Name}' has the name of a field of {NameOf(function.Variables[0].TypeId)}. "
+                    + $"As 'a {function.Name}' and 'a.{function.Name}' can be confused, rename one of them.", function.Position));
         }
 
         private void CheckWriteElement(ASTWriteElement write, Scope scope, Context context)
@@ -830,7 +894,12 @@ namespace Append
             var isKey = false;
             foreach (var access in write.Path)
                 if (access.FieldName != null)
-                    (type, access.FieldIndex) = FindField(type, access.FieldName, write.Position);
+                {
+                    (type, access.FieldIndex, var isCalculated) = FindField(type, access.FieldName, write.Position, new ASTReadVar(
+                        write.VarName + string.Concat(write.Path.TakeWhile(p => p != access))), scope);
+                    if (isCalculated)
+                        throw new CompileException($"The field '{access.FieldName}' cannot be modified, as it is calculated from the other ones.", write.Position);
+                }
                 else if (FindDictionary(type) is DictionaryTypeDef dictionary)
                 {
                     CheckValue(write, indexCount++, scope, context, dictionary.KeyType, "key");
@@ -981,6 +1050,7 @@ namespace Append
             if (function.Generic != null)
                 CheckFreeTypes(function);
             FindSignature(function);
+            WarnIfNameOfField(function);
             try
             {
                 scope.AddFunction(function);
@@ -1489,34 +1559,87 @@ namespace Append
         {
             RecordTypeDef[] records = [.. (expected ?? []).Distinct().Where(t => t != TypeId.None).Select(Types.GetTypeDef).OfType<RecordTypeDef>()];
             var fields = new (string Name, TypeId Type)[node.SubNodeCount];
-            for (int i = 0; i < fields.Length; i++)
+            bool[] isCalculated = [.. Enumerable.Range(0, fields.Length).Select(i => node.GetSubNode(i) is ASTProperty)];
+            node.OrderedNames = FindFieldOrder([.. node.FieldNames.Zip(isCalculated)]);
+
+            // a calculation can use the fields that have a value, and the calculated ones that are before
+            foreach (var i in Enumerable.Range(0, fields.Length).OrderBy(i => isCalculated[i]))
             {
                 var name = node.FieldNames[i];
-                var type = CheckSubNode(node, i, scope, context, used: true, tail: false, [.. records.Where(r => r.FieldNames.Contains(name))
-                    .Select(r => r.FieldTypes[Array.IndexOf(r.FieldNames, name)]).Distinct()]);
+                TypeId[] suitable = [.. records.Select(r => (Record: r, Index: Array.IndexOf(r.FieldNames, name)))
+                    .Where(r => r.Index >= 0 && r.Record.IsCalculated[r.Index] == isCalculated[i])
+                    .Select(r => r.Record.FieldTypes[r.Index]).Distinct()];
+                var type = isCalculated[i] ? CheckProperty(node, i, fields, scope, context, suitable.Length == 1 ? suitable[0] : TypeId.None)
+                    : CheckSubNode(node, i, scope, context, used: true, tail: false, suitable);
                 if (type is TypeId.None or TypeId.Void)
                     throw new CompileException($"There is no value to put in the field '{name}'.", PositionOf(node.GetSubNode(i), node));
                 fields[i] = (name, type);
             }
-            node.Type = FindRecordType(fields);
-            node.OrderedNames = ((RecordTypeDef)Types.GetTypeDef(node.Type)).FieldNames;
+            node.Type = FindRecordType([.. fields.Zip(isCalculated, (f, c) => (f.Name, f.Type, c))]);
         }
 
         /// <summary>
-        /// Order of the fields, for each set of names in alphabetical order
+        /// Checks the calculation of a field and replaces it by a function having the record as a parameter
+        /// </summary>
+        /// <param name="fields">Fields that can be used. The other ones have no name yet.</param>
+        /// <param name="expected">Expected type, or None if it is to be inferred</param>
+        private TypeId CheckProperty(ASTRecord node, int index, (string Name, TypeId Type)[] fields, Scope scope, Context context, TypeId expected)
+        {
+            var property = (ASTProperty)node.GetSubNode(index);
+            var function = new ASTFunction("", [new Parameter("", "")], property.Body)
+            {
+                Position = property.Position,
+                Depth = context.Container.Depth + 1,
+                Parent = context.Container,
+                ReturnType = expected
+            };
+            var fieldScope = new Scope("record", scope);
+            foreach (var (name, type) in fields)
+                if (name != null)
+                    AddField(name, type);
+            foreach (var name in node.FieldNames)
+                AddField(name, TypeId.None); // not known yet
+            CheckFunction(function, fieldScope);
+            var make = new ASTMakeFunction(property, function, context.Container, FindFunctionType([], function.ReturnType));
+            context.Container.UsedFunctions.Add(function);
+            _functionValues.Add(make);
+            node.SetSubNode(index, make);
+            return function.ReturnType;
+
+            void AddField(string name, TypeId type)
+                => fieldScope.TryAddVariable(new Variable(name, "", function, -1)
+                {
+                    TypeId = type,
+                    Kind = VariableKind.Field,
+                    FieldOf = (function.Variables[0], Array.IndexOf(node.OrderedNames, name))
+                });
+        }
+
+        /// <summary>
+        /// Order of the fields, for each set of names in alphabetical order, the calculated ones being followed by "=>"
         /// </summary>
         private readonly Dictionary<string, string[]> _fieldOrders = [];
 
         /// <summary>
-        /// Type "{. name: type, name: type }", created the first time. The order does not matter.
+        /// Order of these fields in a value, which is the one of the first record having them
         /// </summary>
-        private TypeId FindRecordType((string Name, TypeId Type)[] fields)
+        private string[] FindFieldOrder((string Name, bool IsCalculated)[] fields)
         {
-            var names = string.Join(' ', fields.Select(f => f.Name).Order(StringComparer.Ordinal));
+            var names = string.Join(' ', fields.Select(f => f.IsCalculated ? f.Name + "=>" : f.Name).Order(StringComparer.Ordinal));
             if (!_fieldOrders.TryGetValue(names, out var order))
                 _fieldOrders.Add(names, order = [.. fields.Select(f => f.Name)]);
-            var types = order.Select(name => fields.First(f => f.Name == name).Type).ToArray();
-            var record = new RecordTypeDef(RecordTypeDef.NameFor(order.Zip(types.Select(NameOf))), order, types);
+            return order;
+        }
+
+        /// <summary>
+        /// Type "{. name: type, name => type }", created the first time. The order does not matter.
+        /// </summary>
+        private TypeId FindRecordType((string Name, TypeId Type, bool IsCalculated)[] fields)
+        {
+            var order = FindFieldOrder([.. fields.Select(f => (f.Name, f.IsCalculated))]);
+            var ordered = order.Select(name => fields.First(f => f.Name == name)).ToArray();
+            var record = new RecordTypeDef(RecordTypeDef.NameFor(ordered.Select(f => (f.Name, NameOf(f.Type), f.IsCalculated))), 
+                order, [.. ordered.Select(f => f.Type)], [.. ordered.Select(f => f.IsCalculated)]);
             if (GlobalScope.TryFindType(record.Name, out var found))
                 return found.RefTypeId;
             var id = Types.AddRefType(record);
@@ -1536,6 +1659,10 @@ namespace Append
                 return $" There is no field '{added}'" + (missing != null ? $", but '{missing}' is missing." : ".");
             if (missing != null)
                 return $" The field '{missing}' is missing.";
+            for (int i = 0; i < expected.FieldTypes.Length; i++)
+                if (expected.IsCalculated[i] != actual.IsCalculated[Array.IndexOf(actual.FieldNames, expected.FieldNames[i])])
+                    return $" The field '{expected.FieldNames[i]}' " + (expected.IsCalculated[i] ? $"must be calculated: '{expected.FieldNames[i]} => ...'."
+                        : $"must have a value instead of being calculated: '{expected.FieldNames[i]} = ...'.");
             for (int i = 0; i < expected.FieldTypes.Length; i++)
                 if (expected.FieldTypes[i] != actual.FieldTypes[i] && !IsConvertible(actual.FieldTypes[i], expected.FieldTypes[i]))
                     return $" The field '{expected.FieldNames[i]}' is of type {NameOf(expected.FieldTypes[i])}.";
@@ -1742,6 +1869,8 @@ namespace Append
                         var index = Array.IndexOf(recordType.FieldNames, name);
                         if (index < 0)
                             throw new CompileException($"There is no field '{name}' in {NameOf(type)}.", recordPattern.Position);
+                        if (recordType.IsCalculated[index])
+                            throw new CompileException($"The field '{name}' is calculated, so it cannot be in a pattern. Read it with '.{name}'.", recordPattern.Position);
                         var fieldCondition = CheckPattern(fieldPattern, variable, [.. path, index],
                             recordType.FieldTypes[index], scope, caseScope, context, captures);
                         if (fieldCondition != null)
@@ -1793,7 +1922,7 @@ namespace Append
         {
             var suitable = choice.Others.Where(t => Types.GetTypeDef(t) is RecordTypeDef record
                 && pattern.Fields.All(f => record.FieldNames.Contains(f.Name))).ToArray();
-            var exact = suitable.Where(t => ((RecordTypeDef)Types.GetTypeDef(t)).FieldNames.Length == pattern.Fields.Length).ToArray();
+            var exact = suitable.Where(t => ((RecordTypeDef)Types.GetTypeDef(t)).IsCalculated.Count(c => !c) == pattern.Fields.Length).ToArray();
             if (exact.Length == 1)
                 return exact[0];
             if (suitable.Length > 1)
@@ -1817,9 +1946,10 @@ namespace Append
                 throw new CompileException(variable.Kind switch
                     {
                         VariableKind.Constant => $"'{variable.Name}' cannot be modified, as it is defined with 'let'.",
+                        VariableKind.Field => $"The field '{variable.Name}' cannot be modified in the calculation of another one.",
                         VariableKind.Parameter => $"The parameter '{variable.Name}' cannot be modified.",
                         _ => $"'@{variable.Name}' cannot be modified."
-                    } + (variable.Kind == VariableKind.Constant ? "" 
+                    } + (variable.Kind is VariableKind.Constant or VariableKind.Field ? "" 
                         : $" Copy it to a variable if needed: 'var copy = {variable.Name}'."), position);
             UseVariable(variable, context);
             if (variable.Container != context.Container)
@@ -1832,6 +1962,7 @@ namespace Append
         /// </summary>
         private static void FindCapturedVariables(ASTMakeFunction node)
         {
+            var kind = node.IsLambda ? "A lambda" : node.IsProperty ? "A calculated field" : null;
             HashSet<ASTVarContainer> enclosing = [];
             for (var container = node.Function.Parent; container != null; container = container.Parent)
                 enclosing.Add(container);
@@ -1842,9 +1973,9 @@ namespace Append
             while (remaining.TryPop(out var function))
             {
                 foreach (var (variable, position) in function.OuterChanges.Where(c => enclosing.Contains(c.Variable.Container)))
-                    throw function == node.Function && node.IsLambda
-                        ? new CompileException($"A lambda cannot modify '{variable.Name}', which is defined outside of it.", position)
-                        : new CompileException((node.IsLambda ? $"A lambda cannot call '{function.Name}'" 
+                    throw function == node.Function && kind != null
+                        ? new CompileException($"{kind} cannot modify '{variable.Name}', which is defined outside of it.", position)
+                        : new CompileException((kind != null ? $"{kind} cannot call '{function.Name}'" 
                             : $"The function '{node.Function.Name}' cannot be used as a value")
                             + $", because it modifies '{variable.Name}', which is defined outside of it.", node.Position);
                 captured.UnionWith(function.OuterVariables.Where(v => enclosing.Contains(v.Container)));
@@ -1878,7 +2009,9 @@ namespace Append
             {
                 var (name, typeName, pattern) = lambda.Parameters[i];
                 function.Variables[i].TypeId = typeName != "" ? FindType(typeName, lambda) : parameters?[i]
-                    ?? throw new CompileException(pattern == null ? $"The type of '@{name}' is not known here, write it: '@{name}: type'."
+                    ?? throw new CompileException(name == ASTLambda.FieldOwner 
+                        ? $"The type of the value is not known here, write it: '@p: type => p{lambda.ToString()[1..]}'."
+                        : pattern == null ? $"The type of '@{name}' is not known here, write it: '@{name}: type'."
                         : $"The type of '{pattern}' is not known here, write the type of each value: '@name: type'.", lambda.Position);
                 if (function.Variables[i].TypeId == TypeId.Void)
                     throw new CompileException(pattern != null ? "A parameter cannot be void." 
@@ -2020,16 +2153,20 @@ namespace Append
         /// <summary>
         /// Call of a function contained in a variable
         /// </summary>
-        private ASTCallValue CheckCallValue(ASTCall call, FunctionTypeDef type, Scope scope, Context context)
+        private void CheckCallValue(ASTCallValue call, Scope scope, Context context)
         {
-            if (call.Parameters.Length != type.Parameters.Length)
-                throw new CompileException($"The function '{call.FunctionName}' is of type {type.Name} "
-                    + $"but the number of parameters here is {call.Parameters.Length}.", call.Position);
-            for (int i = 0; i < call.Parameters.Length; i++)
-                CheckValue(call, i, scope, context, type.Parameters[i], $"parameter {i + 1} of '{call.FunctionName}'");
-            var function = new ASTReadVar(call.FunctionName) { Position = call.Position };
-            Check(function, scope, context, used: true, tail: false);
-            return new ASTCallValue(function, call.Parameters) { Type = type.ReturnType, Position = call.Position };
+            call.Function = Check(call.Function, scope, context, used: true, tail: false);
+            Borrow(call.Function);
+            if (call.Function.Type == TypeId.None || Types.GetTypeDef(call.Function.Type) is not FunctionTypeDef type)
+                throw new CompileException($"'{call.CalledFunctionName}' is not a function, as it is of type {NameOf(call.Function.Type)}.", call.Position);
+            if (call.SubNodeCount == type.Parameters.Length + 1 && call.GetSubNode(call.SubNodeCount - 1) is ASTReadVar next && IsFunctionName(next, scope))
+                throw new CompileException(Parser.DescribeMissingPipe(call.CalledFunctionName!, next.VarName), next.Position);
+            if (call.SubNodeCount != type.Parameters.Length)
+                throw new CompileException($"The function '{call.CalledFunctionName}' is of type {type.Name} "
+                    + $"but the number of parameters here is {call.SubNodeCount}.", call.Position);
+            for (int i = 0; i < call.SubNodeCount; i++)
+                CheckValue(call, i, scope, context, type.Parameters[i], $"parameter {i + 1} of '{call.CalledFunctionName}'");
+            call.Type = type.ReturnType;
         }
 
         /// <summary>
@@ -2090,6 +2227,17 @@ namespace Append
             TypeId[] parameters, TypeId returnType)
         {
             CreateTypesForNames(call.Parameters[index]);
+            var fieldName = call.Parameters[index] switch
+            {
+                ASTFunctionRef quoted => quoted.FunctionName,
+                ASTReadVar name when !scope.TryFindVariable(name.VarName, out _) => name.VarName,
+                _ => null
+            };
+            if (fieldName != null && parameters.Length == 1 && HasField(parameters[0], fieldName)
+                && !scope.FindFunctions(fieldName).Any(f => f.ParameterCount == 1 && AreAccepted(parameters, ParameterTypes(f)))
+                && !scope.FindGenericFunctions(fieldName).Any(f => f.ParameterCount == 1))
+                throw new CompileException($"'{fieldName}' is a field: write '{NameIn(call)} {call.FunctionName} "
+                    + (index == 1 && call.Parameters.Length == 2 ? "" : "... ") + $"@.{fieldName}' to read it.", call.Parameters[index].Position);
             var node = ToFunction(call.Parameters[index], parameters.Length, scope);
             if (node is ASTLambda lambda && lambda.Parameters.Length == parameters.Length)
                 node = CheckLambda(lambda, scope, context, parameters, returnType);
@@ -2160,8 +2308,12 @@ namespace Append
         {
             // a function in a variable hides the other ones with the same name
             if (!call.IsQuoted && scope.TryFindVariable(call.FunctionName, out var functionVariable) 
-                && Types.GetTypeDef(functionVariable.TypeId) is FunctionTypeDef functionType)
-                return CheckCallValue(call, functionType, scope, context);
+                && functionVariable.TypeId != TypeId.None && Types.GetTypeDef(functionVariable.TypeId) is FunctionTypeDef)
+            {
+                var callValue = new ASTCallValue(new ASTReadVar(call.FunctionName) { Position = call.Position }, call.Parameters) { Position = call.Position };
+                CheckCallValue(callValue, scope, context);
+                return callValue;
+            }
 
             CreateTypesFor(call.FunctionName);
 
@@ -2280,6 +2432,8 @@ namespace Append
                 var message = $"There is no function '{call.FunctionName}' for ({string.Join(", ", types.Select(NameOf))}).";
                 if (types.SelectMany(t => TypeName.FindFreeNames(NameOf(t))).FirstOrDefault() is string freeName)
                     message += $" As {freeName} can be anything, write for example 'any {freeName} like int' to use what an int can do.";
+                else if (types.Length == 1 && HasField(types[0], call.FunctionName))
+                    message += $" '{call.FunctionName}' is a field: write '{new ASTField(call.Parameters[0], call.FunctionName)}'.";
                 else if (call.FunctionName == "fill" && types.Length > 0 && FindOutcome(types[0]) is { CanFail: true })
                     message += " Use 'recover' to replace an error.";
                 else if (call.FunctionName == "recover" && types.Length > 0 && FindOutcome(types[0]) is { CanFail: false })
@@ -2400,7 +2554,7 @@ namespace Append
 
         private ASTNativeValue MakeApp(int position)
         {
-            var type = FindRecordType([.. AppProperties.Select(p => (p.Name, p.Value is string[] ? FindListType(TypeId.String) : TypeId.String))]);
+            var type = FindRecordType([.. AppProperties.Select(p => (p.Name, p.Value is string[] ? FindListType(TypeId.String) : TypeId.String, false))]);
             var names = ((RecordTypeDef)Types.GetTypeDef(type)).FieldNames;
             var record = new RecordValue(names, [.. names.Select(n => MakeProperty(AppProperties.First(p => p.Name == n).Value))]);
             return new ASTNativeValue(AppName, Value.FromObject(record, type)) { Type = type, Position = position };
@@ -2450,7 +2604,7 @@ namespace Append
             }
             else if (name.StartsWith('{'))
             {
-                var fields = TypeName.SplitFields(name).Select(f => (f.Name, Type: FindType(f.TypeName, node))).ToArray();
+                var fields = TypeName.SplitFields(name).Select(f => (f.Name, Type: FindType(f.TypeName, node), f.IsCalculated)).ToArray();
                 return fields.Any(f => f.Type == TypeId.Void)
                     ? throw new CompileException($"The type '{name}' does not exist, as there is no value.", node.Position)
                     : FindRecordType(fields);

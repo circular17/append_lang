@@ -4,7 +4,7 @@ using Append.Types;
 namespace Append.AST
 {
     /// <summary>
-    /// Creates a record: "{. name = a, name = b }"
+    /// Creates a record: "{. name = a, name = b, name => calculation }"
     /// </summary>
     public class ASTRecord(string[] FieldNames, ASTNode[] Items) : ASTItems(Items)
     {
@@ -20,7 +20,22 @@ namespace Append.AST
                 : [.. OrderedNames.Select(name => items[Array.IndexOf(FieldNames, name)])]);
 
         internal override string ToString(int surroundingPriority)
-            => $"{{. {string.Join(", ", FieldNames.Select((name, i) => $"{name} = {GetSubNode(i).ToString(Operations.Priorty(Operations.Case))}"))} }}";
+            => $"{{. {string.Join(", ", FieldNames.Select((name, i) => $"{name} {(GetSubNode(i) is ASTProperty or ASTMakeFunction { IsProperty: true } ? "=>" : "=")} "
+                + GetSubNode(i).ToString(Operations.Priorty(Operations.Case))))} }}";
+    }
+
+    /// <summary>
+    /// Calculation of a field from the other ones: "area => width * height". The type checker replaces it by an ASTMakeFunction
+    /// having the record as a parameter.
+    /// </summary>
+    internal class ASTProperty(ASTNode Body) : ASTNodeWithoutSubNodes
+    {
+        public ASTNode Body { get; } = Body;
+
+        internal override (ASTSignal, ASTNode?) Step(VMThread context, ref int step)
+            => throw new Exceptions.UnresolvedCallException();
+
+        internal override string ToString(int surroundingPriority) => Body.ToString(surroundingPriority);
     }
 
     /// <summary>
@@ -53,7 +68,20 @@ namespace Append.AST
                 step++;
                 return (ASTSignal.Enter, Record);
             }
-            context.Value = RecordValue.Of(context.Value).Items[FieldIndex];
+            if (step == 2)
+            {
+                context.ExitFunctionValue(this);
+                return (ASTSignal.Done, null);
+            }
+            var item = RecordValue.Of(context.Value).Items[FieldIndex];
+            if (item.Object is PropertyValue property)
+            {
+                step++;
+                context.PushValue(); // the record is the parameter
+                context.EnterFunctionValue(this, property, returnStep: step);
+                return (ASTSignal.Enter, property.Function);
+            }
+            context.Value = item;
             if (!IsBorrowed)
                 context.Value.Share();
             return (ASTSignal.Done, null);
@@ -61,5 +89,13 @@ namespace Append.AST
 
         internal override string ToString(int surroundingPriority)
             => $"{Record.ToString(Operations.Priorty(Operations.Indexing))}.{FieldName}";
+    }
+
+    /// <summary>
+    /// Reads another field in the calculation of a field, where it is written like a variable
+    /// </summary>
+    internal class ASTOwnField(ASTReadVar Record, string FieldName) : ASTField(Record, FieldName)
+    {
+        internal override string ToString(int surroundingPriority) => FieldName;
     }
 }

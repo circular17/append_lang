@@ -500,6 +500,12 @@ namespace Append.Parsing
             (_casesAllowed, _pipeAllowed, _isElse) = (true, true, false);
             var fields = ParseFields(() =>
             {
+                var position = CurrentPosition;
+                if (TryToken(TokenKind.DoubleArrow))
+                {
+                    SkipEOL();
+                    return TryBlockOrInstruction(out var body) ? At(position, new ASTProperty(body)) : throw new ExpressionExpectedException();
+                }
                 if (IsToken(TokenKind.Colon))
                     throw new ParsingException("The value of a field is written after '=', for example '{. age = 36 }'.");
                 ExpectOperator("=");
@@ -877,8 +883,10 @@ namespace Append.Parsing
                 ExpectToken(TokenKind.CloseSquareBracket);
             }
             else if (IsToken(TokenKind.OpenRecord))
-                typeName = Types.RecordTypeDef.NameFor(ParseFields(() => TryToken(TokenKind.Colon) ? ParseDelimitedType() 
-                    : throw new ParsingException("The type of a field is written after ':', for example '{. age: int }'.")));
+                typeName = Types.RecordTypeDef.NameFor(ParseFields(() => TryToken(TokenKind.Colon) ? (ParseDelimitedType(), false)
+                    : TryToken(TokenKind.DoubleArrow) ? (ParseDelimitedType(), true)
+                    : throw new ParsingException("The type of a field is written after ':', for example '{. age: int }'."))
+                    .Select(f => (f.Name, f.Field.Item1, f.Field.Item2)));
             else if (TryToken(TokenKind.OpenBracket))
             {
                 typeName = ParseTypeInBrackets();
@@ -1458,21 +1466,28 @@ namespace Append.Parsing
         }
 
         /// <summary>
-        /// Name of a function after a value, preceded by "!" to have the opposite of its result
+        /// Name of a function after a value, or field containing one, preceded by "!" to have the opposite of its result
         /// </summary>
-        private bool TryCalledFunction(out (string Name, int Position, bool Negated) function)
+        private bool TryCalledFunction(out (string Name, int Position, bool Negated, ASTNode? Field) function)
         {
             var start = _index;
             var negated = TryToken(TokenKind.Operator, Operations.BitNegationStrong);
             var position = CurrentPosition;
             if (TryIdentifier(out var name))
             {
-                function = (name, position, negated);
+                ASTNode? field = null;
+                while (IsToken(TokenKind.Dot))
+                {
+                    var dotPosition = CurrentPosition;
+                    _index++;
+                    field = At(dotPosition, new ASTField(field ?? At(position, new ASTReadVar(name)), ParseFieldName()));
+                }
+                function = (field?.ToString() ?? name, position, negated, field);
                 return true;
             }
             if (TryKeyword(ASTRequire.Name))
             {
-                function = (ASTRequire.Name, position, negated);
+                function = (ASTRequire.Name, position, negated, null);
                 return true;
             }
             _index = start;
@@ -1480,12 +1495,13 @@ namespace Append.Parsing
             return false;
         }
 
-        private static ASTNode MakeCall((string Name, int Position, bool Negated) function, ASTNode[] parameters)
+        private static ASTNode MakeCall((string Name, int Position, bool Negated, ASTNode? Field) function, ASTNode[] parameters)
         {
             if (function.Name == ASTRequire.Name && parameters.Length is 0 or > 2)
                 throw new ParsingException("'require' is written after a value, with at most a message.", function.Position);
             ASTNode call = At<ASTNode>(function.Position, function.Name == ASTRequire.Name
                 ? new ASTRequire(parameters[0], parameters.ElementAtOrDefault(1))
+                : function.Field != null ? new ASTCallValue(function.Field, parameters)
                 : new ASTCall(function.Name, parameters));
             return function.Negated 
                 ? At(function.Position, new ASTCall(Operations.BitNegationStrong, [call])) 
@@ -1500,7 +1516,7 @@ namespace Append.Parsing
             if (arguments.Length == 0 && IsToken(TokenKind.Keyword) && Tokens[_index].ToString() == ASTRequire.Name)
                 throw MissingPipe(functionName, ASTRequire.Name, CurrentPosition);
             if (arguments is [ASTReadVar next] && !Finished && Tokens[_index].Kind is TokenKind.Number or TokenKind.String 
-                or TokenKind.Tag or TokenKind.SpecialNumber or TokenKind.Capture or TokenKind.SingleQuote 
+                or TokenKind.Tag or TokenKind.SpecialNumber or TokenKind.Capture or TokenKind.AtSign or TokenKind.SingleQuote 
                 or TokenKind.OpenBracket or TokenKind.OpenRecord or TokenKind.Void)
                 throw MissingPipe(functionName, next.VarName, next.Position);
         }
@@ -1523,7 +1539,7 @@ namespace Append.Parsing
         /// <summary>
         /// "a f b g c" could be "(a f b) g c" as well as "a f (b g c)", so it has to be written explicitly
         /// </summary>
-        private static void CheckAmbiguousCall(string? outerFunction, (string Name, int Position, bool Negated) function, ASTNode[] arguments)
+        private static void CheckAmbiguousCall(string? outerFunction, (string Name, int Position, bool Negated, ASTNode? Field) function, ASTNode[] arguments)
         {
             if (outerFunction != null && arguments.Length > 0)
                 throw new ParsingException($"Both '{outerFunction}' and '{function.Name}' have an argument. To apply '{function.Name}' "
@@ -1638,10 +1654,37 @@ namespace Append.Parsing
             => new($"'%' only follows a number, like in '20%'. The remainder of a division is written with '{Operations.Modulo}'.", position);
 
         /// <summary>
+        /// Function that reads a field, possibly inside other ones: "@.name", "@.name.name"
+        /// </summary>
+        private ASTLambda ParseFieldReader()
+        {
+            var start = CurrentPosition;
+            _index++;
+            ASTNode body = At(start, new ASTReadVar(ASTLambda.FieldOwner));
+            while (IsToken(TokenKind.Dot))
+            {
+                var position = CurrentPosition;
+                _index++;
+                body = At(position, new ASTField(body, ParseFieldName()));
+            }
+            if (!Finished && Tokens[_index] is var next && (next.Kind is TokenKind.Identifier or TokenKind.OpenSquareBracket
+                || next.Kind == TokenKind.Operator && next.ToString() is not (Operations.Piping or "?")))
+                throw new ParsingException($"'{body}' only reads a field. To do more, give a name to the value: '@p => p{body.ToString()[1..]} "
+                    + (next.Kind == TokenKind.OpenSquareBracket ? "[...]'." : next.Kind == TokenKind.Operator ? $"{next} ...'." 
+                    : $"{next}'. To apply '{next}' to the result, write '\\' before it."), CurrentPosition);
+            return At(start, new ASTLambda([new Parameter(ASTLambda.FieldOwner, "")], body));
+        }
+
+        /// <summary>
         /// Value that can be followed by indexes and fields: "a[i][j]", "a.name"
         /// </summary>
         private bool TryIndexed([NotNullWhen(true)] out ASTNode? expr)
         {
+            if (IsToken(TokenKind.AtSign) && IsToken(TokenKind.Dot, _index + 1))
+            {
+                expr = ParseFieldReader();
+                return true;
+            }
             if (!TryAtom(out expr))
                 return false;
             while (IsToken(TokenKind.OpenSquareBracket) || IsToken(TokenKind.Dot))
