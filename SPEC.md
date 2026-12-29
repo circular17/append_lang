@@ -811,6 +811,28 @@ A problem with a file is an error that must be handled, as there can be one even
 
 A path starts from the current folder, which is where the program is run from. For a file that goes with the program, `app.folder` is the folder containing the program, wherever it is run from: `[app.folder, "expenses.txt"] combinePath \ readLines`. `combinePath` puts the separator of the system between the parts. If a part is a full path, the ones before it are ignored.
 
+## Console
+
+Without a program, `Append.exe` opens a console. Each instruction is run at once, and its value is written.
+
+```
+> let list = [3, 1, 2]
+> list sort '<'
+[1, 2, 3]
+> \ map @x => x * 10
+[10, 20, 30]
+> previous count
+3
+> + 4
+7
+```
+
+- `previous` is the last value. An instruction that begins with `\`, `|`, `+`, `*`, `/` or `^` applies to it. `- 4` is a negative number, so write `previous - 4`.
+- A variable or a function can be defined again. The functions that already use the previous one keep it. A type cannot be defined again.
+- If an instruction is not finished, for example after `{` or `+`, the next lines are a part of it. When a line begins with a case `|`, an empty line ends the cases.
+- If an instruction fails, what it defines is not kept.
+- `:reset` forgets everything, `:help` gives some help and `:quit` leaves. Ctrl+C stops what is running.
+
 ## Warnings
 
 A warning tells about something that is probably a mistake. It is written before running the program, which runs anyway.

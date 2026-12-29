@@ -333,13 +333,65 @@
                 return false;
         }
 
+        /// <summary>
+        /// Stops the program as soon as possible. It can be called from another thread.
+        /// </summary>
+        public void Interrupt() => _isInterrupted = true;
+
+        private volatile bool _isInterrupted;
+
         public void Run(AST.ASTNode program, bool verbose = false)
         {
             Start(program);
+            RunSteps(verbose);
+        }
+
+        /// <summary>
+        /// Runs something else while keeping the variables of the main program, which can have new ones
+        /// </summary>
+        internal void RunNext(AST.ASTMain main, AST.ASTNode next)
+        {
+            _currentNode = next;
+            _nodeStep = 0;
+            _unwindStack.Clear();
+            _nodeStack.Clear();
+            _evaluationStack.Clear();
+            Value = Value.Void;
+            if (_frames.Count == 0)
+                _frames.Add((0, -1, false));
+            // functions may have been interrupted by an error
+            _frames.RemoveRange(1, _frames.Count - 1);
+            _variableStack.Truncate(_mainVariableCount);
+            AddMainVariables(main);
+            RunSteps(verbose: false);
+        }
+
+        /// <summary>
+        /// Defines a variable of the main program, between two calls to RunNext
+        /// </summary>
+        internal void DefineMainVariable(AST.ASTMain main, AST.Variable variable, Value value)
+        {
+            AddMainVariables(main);
+            _variableStack.Poke(variable.Index, value);
+        }
+
+        private void AddMainVariables(AST.ASTMain main)
+        {
+            for (; _mainVariableCount < main.Variables.Count; _mainVariableCount++)
+                _variableStack.Push(Value.DefaultFor(main.Variables[_mainVariableCount].TypeId));
+        }
+
+        private int _mainVariableCount;
+
+        private void RunSteps(bool verbose)
+        {
+            _isInterrupted = false;
             try
             {
                 while (true)
                 {
+                    if (_isInterrupted)
+                        throw new RunException("Interrupted.");
                     bool stepResult;
                     if (verbose)
                     {

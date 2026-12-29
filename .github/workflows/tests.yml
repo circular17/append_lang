@@ -24,7 +24,7 @@ jobs:
           dotnet-version: 8.0.x
       - run: dotnet build -c ${{ matrix.configuration }}
       - name: Tests
-        run: dotnet run --no-build -c ${{ matrix.configuration }}
+        run: dotnet run --no-build -c ${{ matrix.configuration }} -- --test
       - name: Samples
         run: |
           for sample in ../sample/*.ap; do

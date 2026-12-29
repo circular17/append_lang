@@ -59,6 +59,7 @@ namespace Append.Test
             TestPower();
             TestPercent();
             TestUserInput();
+            TestSession();
             TestSharedLists();
             TestAmbiguousCalls();
             TestMatch();
@@ -2061,6 +2062,109 @@ namespace Append.Test
             Compare("ask to pause", "Press Enter", Run("\"Press Enter\" ask\n1", "\n"));
             Warns("func a: string 'f' {\n  a ask\n  1\n}\n2", "2");
             Fails("5 ask", null);
+        }
+
+        private void TestSession()
+        {
+            void Check(params (string Source, string? Expected)[] parts)
+            {
+                var session = new Session();
+                foreach (var (source, expected) in parts)
+                {
+                    string actual;
+                    try
+                    {
+                        actual = session.ToLiteral(session.RunNext(source));
+                    }
+                    catch (AppendException e)
+                    {
+                        actual = expected == null ? "ERR" : "ERR " + e.Describe(source);
+                    }
+                    Compare("session: " + source, expected ?? "ERR", actual);
+                }
+            }
+
+            Check(("1 + 2", "3"),
+                ("+ 4", "7"),
+                ("* 2 + 1", "15"),
+                ("\\ string", "\"15\""),
+                ("previous count", "2"),
+                ("previous := 5", "ERR line 1, column 1: 'previous' cannot be modified, as it is defined with 'let'."));
+            Check(("let a = 5", "()"),
+                ("func x: int 'f' => x + a", "()"),
+                ("let a = \"b\"", "()"),
+                ("a", "\"b\""),
+                ("1 f", "6"),
+                ("func x: int 'f' => x * 10", "()"),
+                ("1 f", "10"));
+            Check(("var n = 1", "()"),
+                ("n := 2\nlet a = [1][3]", "ERR line 2, column 12: There is no element 3: the list goes from 0 to 0."),
+                ("n", "2"),
+                ("a", "ERR line 1, column 1: There is no variable 'a' here."),
+                ("func x: int 'f' => x + z", "ERR line 1, column 24: There is no variable 'z' here."),
+                ("1 f", "ERR line 1, column 3: There is no function 'f' for (int)."),
+                ("type t = #a unknown", null),
+                ("type t = #a int", "()"),
+                ("let v: t = #a 5\nv", "#a 5"));
+            Check(("var c = 0", "()"),
+                ("func () 'up' { c += 1 }", "()"),
+                ("() up", "()"),
+                ("() up", "()"),
+                ("c", "2"),
+                ("let f = @x: int => x + c", "()"),
+                ("c := 10", "()"),
+                ("[1, 2] map f", "[3, 4]"),
+                ("var l: [int]", "()"),
+                ("l ++= [c]\nl", "[10]"),
+                ("l ++ l", "[10, 10]"),
+                ("previous count", "2"),
+                ("l[0] := 0\nl", "[0]"));
+            Check(("\"12\" parseInt", "#ok 12"),
+                ("| #ok @n -> n\n| #none -> 0", "12"),
+                ("| \"a\" -> 0", null));
+            Check(("\\ print", "ERR line 1, column 1: There is no previous value."),
+                ("func n: int 'down' -> int => n = 0 ? 0 else (n - 1 \\ down)", "()"),
+                ("100 down", "0"),
+                ("func n: int 'deep' -> int => 1 + (n + 1 \\ deep)", "()"),
+                ("0 deep", "ERR Too many nested calls. It happened in: func n: int 'deep' -> int => 1 + (n + 1 \\ deep)"),
+                ("5", "5"));
+
+            var stopped = new Session();
+            using var timer = new Timer(_ => stopped.Interrupt(), null, 50, 50);
+            var message = "";
+            try
+            {
+                stopped.RunNext("var n = 0\nloop { n += 1 }");
+            }
+            catch (RunException e)
+            {
+                message = e.Message;
+            }
+            Compare("interrupted loop", "Interrupted.", message);
+
+            string Write(string input)
+            {
+                var (usualInput, usualOutput) = (Console.In, Console.Out);
+                var output = new StringWriter { NewLine = "\n" };
+                try
+                {
+                    Console.SetIn(new StringReader(input));
+                    Console.SetOut(output);
+                    new InteractiveConsole().Run();
+                }
+                finally
+                {
+                    Console.SetIn(usualInput);
+                    Console.SetOut(usualOutput);
+                }
+                return output.ToString().Split('\n', 2)[1];
+            }
+            Compare("console", "> 3\n> 6\n> hello\n> ", Write("1 + 2\n* 2\n\"hello\" print\n:quit\n5"));
+            Compare("console with several lines", "> . . . . > 25\n> \n", Write("func x: int 'sqr' {\n\n  // comment\n  x * x\n}\n5 sqr"));
+            Compare("console with cases", "> 1\n> \n", Write("5 | 5 -> 1 | _ -> 2\n"));
+            Compare("console with cases on other lines", "> 5\n> . . 2\n> \n", Write("5\n| 4 -> 1\n| _ -> 2\n\n"));
+            Compare("unfinished", "> . line 1, column 4: Right operand expected.\n> 2\n> \n", Write("5 +\n\n2"));
+            Compare("reset", "> > > line 1, column 1: There is no variable 'a' here.\n> \n", Write("let a = 1\n:reset\na"));
         }
 
         private void TestMatch()

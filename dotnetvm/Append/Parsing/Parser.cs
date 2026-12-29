@@ -38,7 +38,8 @@ namespace Append.Parsing
         /// </summary>
         private Dictionary<string, string> _typeChoice = [];
 
-        public ASTMain Parse() => ParseFrom(0, ParseProgram);
+        /// <param name="start">Position of the first instruction to parse</param>
+        public ASTMain Parse(int start = 0) => ParseFrom(start, ParseProgram);
 
         private T ParseFrom<T>(int start, Func<T> parse)
         {

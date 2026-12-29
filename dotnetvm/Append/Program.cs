@@ -1,6 +1,7 @@
 ﻿// Append.exe program.ap a b    runs a program with arguments
-// Append.exe                   runs the tests
-if (args.Length == 0)
+// Append.exe                   opens the console, to write instructions one by one
+// Append.exe --test            runs the tests
+if (args is ["--test"])
 {
     new Append.Test.TestAST().DoTest();
     new Append.Test.TestSource().DoTest();
@@ -13,6 +14,12 @@ if (Console.IsInputRedirected)
     Console.SetIn(new StreamReader(Console.OpenStandardInput(), new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false)));
 else if (OperatingSystem.IsWindows())
     Console.InputEncoding = System.Text.Encoding.Unicode; // to type any character
+
+if (args.Length == 0)
+{
+    new Append.InteractiveConsole().Run();
+    return 0;
+}
 
 string source;
 try
