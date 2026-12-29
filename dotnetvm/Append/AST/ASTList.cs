@@ -52,7 +52,7 @@ namespace Append.AST
     /// </summary>
     public class ASTList(ASTNode[] Items) : ASTItems(Items)
     {
-        protected override object MakeContent(Value[] items) => new ListValue([.. items]);
+        protected override object MakeContent(Value[] items) => new ListValue(items);
         internal override string ToString(int surroundingPriority) => $"[{ItemsToString()}]";
     }
 
@@ -187,9 +187,7 @@ namespace Append.AST
             }
             else
             {
-                var list = ListValue.Of(value).ToModifiable();
-                list.Append(ListValue.Of(context.Value));
-                changed = list;
+                changed = ListValue.Of(value).Append(ListValue.Of(context.Value));
             }
             context.WriteVariable(Source.Variable!, Source.ParentHops, Value.FromObject(changed, value.TypeId));
             context.Value = Value.Void;

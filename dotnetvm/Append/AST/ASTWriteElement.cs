@@ -126,7 +126,7 @@ namespace Append.AST
             {
                 var list = ListValue.Of(value).ToModifiable();
                 var index = list.CheckIndex(context.ReadVariable(access.IndexVariable!, 0).Data.Int, Position);
-                list.Items[index] = Modify(context, list.Items[index], pathIndex + 1, newValue);
+                list.SetItem(index, Modify(context, list.Items[index], pathIndex + 1, newValue));
                 return Value.FromObject(list, value.TypeId);
             }
             if (value.Object is TagValue tagged)

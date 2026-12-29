@@ -58,6 +58,7 @@ namespace Append.Test
             TestDivision();
             TestPower();
             TestPercent();
+            TestSharedLists();
             TestAmbiguousCalls();
             TestMatch();
             TestTagErrors();
@@ -2006,6 +2007,26 @@ namespace Append.Test
             Fails("let x: float = 10 * 20%", null);
             Gives("let x: decimal = 10 * 20%\nx", "2");
             Fails("0.12345678901234567890123456789%", "line 1, column 1: The number 0.12345678901234567890123456789 cannot be exactly a percentage, which has up to 28 digits.");
+        }
+
+        /// <summary>
+        /// Lists can use the same memory, but changing one must never change another one
+        /// </summary>
+        private void TestSharedLists()
+        {
+            Gives("let a = [1, 2, 3, 4]\nvar b = a skip 1\nb[0] := 9\n(a, b)", "([1, 2, 3, 4], [9, 3, 4])");
+            Gives("var a = [1, 2, 3, 4]\nlet b = a skip 1\na[1] := 9\n(a, b)", "([1, 9, 3, 4], [2, 3, 4])");
+            Gives("let a = [1, 2, 3, 4]\nlet b = a ++ [5]\nlet c = a ++ [6]\n(a, b, c)", "([1, 2, 3, 4], [1, 2, 3, 4, 5], [1, 2, 3, 4, 6])");
+            Gives("let a = [1, 2, 3, 4]\nlet b = [5] ++ a\nlet c = [6] ++ a\n(a, b, c)", "([1, 2, 3, 4], [5, 1, 2, 3, 4], [6, 1, 2, 3, 4])");
+            Gives("let a = [1, 2, 3, 4]\nlet b = a ++ [5]\nlet c = b ++ [6]\nlet d = b ++ [7]\n(b, c, d)", "([1, 2, 3, 4, 5], [1, 2, 3, 4, 5, 6], [1, 2, 3, 4, 5, 7])");
+            Gives("let a = [1, 2, 3, 4]\nvar b = a take 3\nb ++= [9]\n(a, b)", "([1, 2, 3, 4], [1, 2, 3, 9])");
+            Gives("let a = [1, 2, 3, 4]\nlet b = [0] ++ (a skip 1)\n(a, b)", "([1, 2, 3, 4], [0, 2, 3, 4])");
+            Gives("var a = [1, 2, 3]\na ++= a\na ++= a\na", "[1, 2, 3, 1, 2, 3, 1, 2, 3, 1, 2, 3]");
+            Gives("var a = [[1], [2], [3], [4]]\nlet b = a skip 1\na[1][0] := 9\n(a, b)", "([[1], [9], [3], [4]], [[2], [3], [4]])");
+            Gives("var a = [[1], [2]]\nlet b = a ++ a\na[0] ++= [5]\n(a, b)", "([[1, 5], [2]], [[1], [2], [1], [2]])");
+            Gives("var a = [1, 2, 3, 4]\na | [@x, ...@rest] -> {\n  a[1] := 9\n  rest\n} | [] -> []", "[2, 3, 4]");
+            Gives("var l: [int]\n0..<100 loop @i { l := [i] ++ l ++ [i] }\n[l count, l[0], l[99], l[100], l[199]]", "[200, 99, 0, 0, 99]");
+            Gives("func l: [int] 'sumTo' total: int -> int\n| [] -> total\n| [@first, ...@rest] -> rest sumTo (total + first)\n0..<50000 \\ list \\ sumTo 0", "1249975000");
         }
 
         private void TestMatch()
