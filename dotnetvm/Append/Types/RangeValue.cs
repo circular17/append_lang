@@ -26,9 +26,9 @@
             var values = Of(range);
             if (values.Count > Array.MaxLength)
                 throw new RunException("The range is too long to be a list.");
-            var items = new List<Value>((int)values.Count);
+            var items = new Value[values.Count];
             for (long i = 0; i < values.Count; i++)
-                items.Add(Value.FromInt(values.Start + i));
+                items[i] = Value.FromInt(values.Start + i);
             return Value.FromObject(new ListValue(items), listType);
         }
 

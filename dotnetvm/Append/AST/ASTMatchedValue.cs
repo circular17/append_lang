@@ -16,10 +16,7 @@ namespace Append.AST
                 return value.Object is TupleValue tuple ? tuple.Items[Index] : ((TagValue)value.Object!).Content;
             if (End == null)
                 return list.Items[Index < 0 ? list.Items.Count + Index : Index];
-            var items = list.Items.GetRange(Index, list.Items.Count + End.Value - Index);
-            foreach (var item in items)
-                item.Share();
-            return Value.FromObject(new ListValue(items), value.TypeId);
+            return ListValue.Part(value, Index, list.Items.Count + End.Value - Index);
         }
     }
 

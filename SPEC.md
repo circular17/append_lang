@@ -652,7 +652,7 @@ var grid = [[1, 2], [3, 4]]
 grid[1][0] := 9
 ```
 
-- **A list behaves like a number**: after `var b = a`, changing `b` does not change `a`. In the same way, a function cannot change the list of the caller. The content is only copied when it is needed.
+- **A list behaves like a number**: after `var b = a`, changing `b` does not change `a`. In the same way, a function cannot change the list of the caller. The content is only copied when it is needed. In particular, adding elements at the beginning or at the end, and taking the rest of a list with `[@first, ...@rest]`, are fast even if the list is long.
 - An index outside of the list stops the program. `a at 5` gives an optional value instead.
 - The elements are separated by a comma or an end of line, like the fields of a record.
 

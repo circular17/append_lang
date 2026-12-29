@@ -91,7 +91,7 @@ namespace Append.Types
             var elements = StringInfo.GetTextElementEnumerator(StringTypeDef.GetValue(text));
             while (elements.MoveNext())
                 characters.Add(Value.FromString(elements.GetTextElement()));
-            return Value.FromObject(new ListValue(characters), listType);
+            return Value.FromObject(new ListValue([.. characters]), listType);
         }
 
         /// <summary>

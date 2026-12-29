@@ -14,57 +14,169 @@
     }
 
     /// <summary>
-    /// Content of a list
+    /// Memory used by one or several lists, with room for more elements before and after
     /// </summary>
-    public class ListValue(List<Value> items) : ContainerValue
+    internal class ListBuffer(Value[] items, int start, int end)
     {
-        public List<Value> Items { get; } = items;
+        public Value[] Items { get; } = items;
+
+        /// <summary>
+        /// The elements between Start and End may be used by a list. The others are free.
+        /// </summary>
+        public int Start { get; set; } = start;
+        public int End { get; set; } = end;
+
+        /// <summary>
+        /// Whether there may be several lists using it, so that its elements must not be modified. 
+        /// It is still possible to use the free places.
+        /// </summary>
+        public bool IsShared { get; set; }
+    }
+
+    /// <summary>
+    /// Content of a list. It is a part of a buffer, so that taking the rest of a list or adding elements 
+    /// at one of its ends does not copy the elements.
+    /// </summary>
+    public class ListValue : ContainerValue
+    {
+        private const int MinRoom = 4;
+
+        private ListBuffer _buffer;
+        private int _start;
+        private int _count;
+
+        private ListValue(ListBuffer buffer, int start, int count)
+            => (_buffer, _start, _count) = (buffer, start, count);
+
+        /// <param name="items">They must not be modified afterwards by the caller</param>
+        public ListValue(Value[] items) : this(new ListBuffer(items, 0, items.Length), 0, items.Length) { }
 
         public ListValue() : this([]) { }
 
+        public ArraySegment<Value> Items => new(_buffer.Items, _start, _count);
+
         /// <summary>
-        /// This content if it can be modified, otherwise a copy
+        /// This content if its elements can be modified, otherwise a copy
         /// </summary>
-        internal ListValue ToModifiable()
+        internal ListValue ToModifiable() => IsShared || _buffer.IsShared ? Copy(_start, _count) : this;
+
+        /// <summary>
+        /// Changes an element of this content, which must be modifiable
+        /// </summary>
+        internal void SetItem(int index, Value value) => _buffer.Items[_start + index] = value;
+
+        private ListValue Copy(int start, int count)
         {
-            if (!IsShared)
-                return this;
-            var copy = new ListValue([.. Items]);
-            copy.ShareItems();
-            return copy;
+            var items = _buffer.Items.AsSpan(start, count).ToArray();
+            ShareItems(items);
+            return new ListValue(items);
         }
 
-        private void ShareItems()
+        private static void ShareItems(ReadOnlySpan<Value> items)
         {
-            foreach (var item in Items)
+            foreach (var item in items)
                 item.Share();
+        }
+
+        /// <summary>
+        /// Part of this list. A small part is copied, in order not to keep a large list in memory for it. 
+        /// By removing elements one by one, the copies are thus rare enough.
+        /// </summary>
+        internal ListValue Slice(int index, int count)
+        {
+            if (count < _buffer.Items.Length / 2)
+                return Copy(_start + index, count);
+            _buffer.IsShared = true;
+            return new ListValue(_buffer, _start + index, count);
+        }
+
+        private ListValue ToOtherList()
+        {
+            _buffer.IsShared = true;
+            return new ListValue(_buffer, _start, _count);
+        }
+
+        /// <summary>
+        /// Moves the elements to a larger buffer
+        /// </summary>
+        /// <param name="before">Free places needed before the elements</param>
+        /// <param name="after">Free places needed after the elements</param>
+        private void Enlarge(int before, int after)
+        {
+            // the room depends on the number of elements, so that copies become rarer when the list grows
+            var room = Math.Max(MinRoom, (_count + before + after) / 2);
+            before = before > 0 ? before + room : Math.Min(_start, room);
+            after = after > 0 ? after + room : Math.Min(_buffer.Items.Length - _start - _count, room);
+            var size = (long)before + _count + after;
+            if (size > Array.MaxLength)
+                throw new RunException("The list is too long.");
+            var items = new Value[size];
+            Items.CopyTo(items, before);
+            if (_buffer.IsShared)
+                ShareItems(Items);
+            _buffer = new ListBuffer(items, before, before + _count);
+            _start = before;
         }
 
         internal static ListValue Of(Value value) => (ListValue)value.Object!;
 
         internal static Value Concat(Value left, Value right)
         {
-            var result = new ListValue([.. Of(left).Items, .. Of(right).Items]);
-            result.ShareItems();
+            var (start, end) = (Of(left), Of(right));
+            var result = (start._count >= end._count ? start : end).ToOtherList();
+            if (start._count >= end._count)
+                result.AddAfter(end.Items);
+            else
+                result.AddBefore(start.Items);
             return Value.FromObject(result, left.TypeId);
         }
 
         /// <summary>
-        /// Adds the elements of the other list to this one, which must be modifiable
+        /// List containing also the elements of the other one. It is this one if it is not used somewhere else.
         /// </summary>
-        internal void Append(ListValue other)
+        internal ListValue Append(ListValue other)
         {
-            var start = Items.Count;
-            Items.AddRange(other.Items);
-            for (int i = start; i < Items.Count; i++)
-                Items[i].Share();
+            var added = other.Items;
+            var result = IsShared ? ToOtherList() : this;
+            result.AddAfter(added);
+            return result;
+        }
+
+        private void AddAfter(ArraySegment<Value> added)
+        {
+            if (added.Count == 0)
+                return;
+            var end = _start + _count;
+            // another list may already use the next places
+            if (end != _buffer.End || added.Count > _buffer.Items.Length - end)
+            {
+                Enlarge(0, added.Count);
+                end = _start + _count;
+            }
+            ShareItems(added);
+            added.CopyTo(_buffer.Items, end);
+            _count += added.Count;
+            _buffer.End = _start + _count;
+        }
+
+        private void AddBefore(ArraySegment<Value> added)
+        {
+            if (added.Count == 0)
+                return;
+            if (_start != _buffer.Start || added.Count > _start)
+                Enlarge(added.Count, 0);
+            ShareItems(added);
+            _start -= added.Count;
+            _count += added.Count;
+            added.CopyTo(_buffer.Items, _start);
+            _buffer.Start = _start;
         }
 
         /// <summary>
         /// Whether an element is equal to this value
         /// </summary>
         internal static Value Has(Value list, Value element)
-            => Value.FromBool(Of(list).Items.Exists(i => NestedValue.AreEqual(i, element)));
+            => Value.FromBool(Of(list).Items.Any(i => NestedValue.AreEqual(i, element)));
 
         /// <summary>
         /// Same list without the elements equal to this value
@@ -83,28 +195,25 @@
         }
 
         internal static Value Take(Value list, Value count)
-        {
-            var items = Of(list).Items;
-            return MakeList(items.Take(LimitCount(count, items.Count)), list.TypeId);
-        }
+            => Part(list, 0, LimitCount(count, Of(list)._count));
 
         internal static Value Skip(Value list, Value count)
         {
-            var items = Of(list).Items;
-            return MakeList(items.Skip(LimitCount(count, items.Count)), list.TypeId);
+            var skipped = LimitCount(count, Of(list)._count);
+            return Part(list, skipped, Of(list)._count - skipped);
         }
 
         internal static Value TakeLast(Value list, Value count)
         {
-            var items = Of(list).Items;
-            return MakeList(items.Skip(items.Count - LimitCount(count, items.Count)), list.TypeId);
+            var taken = LimitCount(count, Of(list)._count);
+            return Part(list, Of(list)._count - taken, taken);
         }
 
         internal static Value SkipLast(Value list, Value count)
-        {
-            var items = Of(list).Items;
-            return MakeList(items.Take(items.Count - LimitCount(count, items.Count)), list.TypeId);
-        }
+            => Part(list, 0, Of(list)._count - LimitCount(count, Of(list)._count));
+
+        internal static Value Part(Value list, int index, int count)
+            => Value.FromObject(Of(list).Slice(index, count), list.TypeId);
 
         /// <summary>
         /// Number of elements to take or skip, among the ones that exist

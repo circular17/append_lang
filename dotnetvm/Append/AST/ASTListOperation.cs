@@ -140,7 +140,7 @@ namespace Append.AST
                 yield return [item];
                 result.Add(progress.Returned);
             }
-            progress.Result = Value.FromObject(new ListValue(result), Type);
+            progress.Result = Value.FromObject(new ListValue([.. result]), Type);
         }
 
         private IEnumerator<Value[]> RunWhere(Progress progress, IEnumerable<Value> items, bool isDictionary)
@@ -160,7 +160,7 @@ namespace Append.AST
                 progress.Result = Value.FromObject(dictionary, Type);
                 yield break;
             }
-            progress.Result = Value.FromObject(new ListValue(result), Type);
+            progress.Result = Value.FromObject(new ListValue([.. result]), Type);
         }
 
         private static IEnumerator<Value[]> RunReduce(Progress progress, IEnumerable<Value> items, Value initial)
