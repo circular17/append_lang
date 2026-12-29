@@ -18,6 +18,7 @@
         BoxedFloat = RefTypeFlag + 3,
 
         String = RefTypeFlag + 4,
-        Range = RefTypeFlag + 5
+        Range = RefTypeFlag + 5,
+        Picture = RefTypeFlag + 6
     }
 }

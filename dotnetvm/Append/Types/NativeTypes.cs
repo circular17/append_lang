@@ -1,4 +1,5 @@
 ﻿using Append.AST;
+using Append.Pictures;
 
 namespace Append.Types
 {
@@ -25,6 +26,7 @@ namespace Append.Types
             RegisterType(typeManager, scope, TypeId.BoxedFloat, floatType);
             RegisterType(typeManager, scope, TypeId.String, stringType);
             RegisterType(typeManager, scope, TypeId.Range, new RangeTypeDef());
+            RegisterType(typeManager, scope, TypeId.Picture, new PictureTypeDef());
 
             foreach (var operation in BinaryIntrinsic.BinaryIntrinsics)
                 AddIntrinsic(typeManager, scope, operation.Name, [operation.LeftType, operation.RightType],
@@ -35,12 +37,21 @@ namespace Append.Types
                     operation.ResultType, p => new ASTUnaryIntrinsic(p[0], operation));
 
             AddCommonFunctions(typeManager, scope, TypeId.Range);
+            AddCommonFunctions(typeManager, scope, TypeId.Picture);
             AddUnary(typeManager, scope, new("count", TypeId.Range, r => Value.FromInt(RangeValue.Of(r).Count), TypeId.Int));
             AddUnary(typeManager, scope, new("isEmpty", TypeId.Range, r => Value.FromBool(RangeValue.Of(r).Count == 0), TypeId.Bool));
             AddBinary(typeManager, scope, new(RangeValue.Included, TypeId.Int, TypeId.Int, 
                 (start, end) => MakeRange(start, end, true), TypeId.Range));
             AddBinary(typeManager, scope, new(RangeValue.Excluded, TypeId.Int, TypeId.Int, 
                 (start, end) => MakeRange(start, end, false), TypeId.Range));
+        }
+
+        public static void AddPictureFunctions(TypeManager typeManager, Scope scope, TypeId list, TypeId color, TypeId[] pairs)
+        {
+            foreach (var operation in PictureFunctions.MakeBinary(list, color, pairs))
+                AddBinary(typeManager, scope, operation);
+            foreach (var operation in PictureFunctions.MakeUnary(list))
+                AddUnary(typeManager, scope, operation);
         }
 
         private static Value MakeRange(Value start, Value end, bool isEndIncluded)

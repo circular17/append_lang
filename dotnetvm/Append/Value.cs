@@ -62,7 +62,7 @@ namespace Append
         /// the one it is seen as, when it is in a list or a tuple, or when there is a choice.
         /// </summary>
         internal readonly bool Matches(TypeId type)
-            => TypeId == type || TypeManager.IsRefType(type) && type > TypeId.Range;
+            => TypeId == type || TypeManager.IsRefType(type) && type > TypeId.Picture;
 
         public readonly bool IsReference => TypeManager.IsRefType(TypeId);
 
@@ -78,7 +78,7 @@ namespace Append
                 TypeId.Percent => PercentNumber.Format(this),
                 TypeId.Codepoint => CodepointTypeDef.Format(Data.Int),
                 TypeId.String => (string)Object!,
-                TypeId.Range => Object!.ToString()!,
+                TypeId.Range or TypeId.Picture => Object!.ToString()!,
                 _ when Object is FunctionValue => "<function>",
                 _ when Object is TagValue or TupleValue or ListValue or DictionaryValue => NestedValue.ToText(this),
                 _ => IsReference ? "<ref>" : "<const>",

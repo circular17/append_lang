@@ -15,6 +15,7 @@ cd dotnetvm/Append
 dotnet run -- ../sample/factorial.ap     # runs a program
 dotnet run -- ../sample/expense_book.ap my_expenses.txt     # with an argument
 dotnet run                               # opens the console, to try instructions one by one
+dotnet run -- ../sample/window/village.ap     # draws in a window
 dotnet run -- --test                     # runs the tests
 ```
 
