@@ -971,7 +971,10 @@ namespace Append.Test
             Gives("[1, 2] loop @`next` { `next` print }", "()");
             Fails("let r = {. next = 1 }", "line 1, column 12: 'next' is a keyword. To use it as a name, write `next`.");
             Fails("type t = {. type: int }", "line 1, column 13: 'type' is a keyword. To use it as a name, write `type`.");
-            Fails("let r = {. a = 1 }\nr.next", "line 2, column 3: 'next' is a keyword. To use it as a name, write `next`.");
+            Gives("var p = {. `type` = 1, `next` = {. `else` = 2 } }\np.type += 1\np.next.else := 5\n(p.type, p.next.else, p.`next`.else, [p] map @.next.else)", "(2, 5, 5, [5])");
+            Gives("let c = {. `next` = @x: int => x + 1 }\n(5 c.next, 5 \\ c.next, [5] map c.next)", "(6, 6, [6])");
+            Gives("type t = {. a: int, `next` -> int => a + 1 }\nlet r: t = {. a = 1 }\nr.next mod 2 = 0 ? r.next else 0", "2");
+            Fails("let r = {. a = 1 }\nr.next", "line 2, column 2: There is no field 'next' in {. a: int }.");
             Fails("let next = 1", "line 1, column 5: 'next' is a keyword. To use it as a name, write `next`.");
             Fails("func next: int 'f' => 1", "line 1, column 6: 'next' is a keyword. To use it as a name, write `next`.");
             Fails("func a: int 'next' => 1", "line 1, column 14: 'next' is a keyword. To use it as a name, write `next`.");

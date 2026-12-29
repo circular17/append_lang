@@ -20,7 +20,7 @@ namespace Append.AST
         /// </summary>
         public Variable? IndexVariable { get; set; }
 
-        public override string ToString() => FieldName != null ? "." + Parsing.Tokenizer.ToName(FieldName) : $"[{Index}]";
+        public override string ToString() => FieldName != null ? "." + FieldName : $"[{Index}]";
     }
 
     /// <summary>

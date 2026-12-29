@@ -12,11 +12,11 @@ A name is made of letters, digits and `_`, and does not start with a digit. Thes
 
 `type` `func` `var` `let` `loop` `else` `return` `break` `next` `require` `yes` `no` `not` `or` `xor` `div` `mod`
 
-To use one of them as a name, write it between backticks, everywhere it is used:
+To use one of them as a name, write it between backticks. They are not needed after a dot, as there can only be the name of a field:
 
 ```
 let page = {. title = "Home", `next` = 2 }
-page.`next` print
+page.next print
 ```
 
 After `#`, any word can be a tag, so `#next` does not need them.
@@ -434,7 +434,7 @@ let config = {.
 - The dot goes through a tag, if this is the only possibility. With a choice, use cases to know what the value contains.
 - Fields and indexes can be combined: `team[0].name := "Ada"`, `line.start.x += 1`.
 - There is no default value, so a variable needs an initial value.
-- A keyword cannot be the name of a field, unless it is written between backticks: ``node.`next` ``. See [Names](#names).
+- A keyword cannot be the name of a field, unless it is written between backticks: ``{. `next` = 2 }``. It is then read with `node.next`. See [Names](#names).
 
 ### Calculated fields
 

@@ -497,10 +497,15 @@ namespace Append.Parsing
         }
 
         /// <summary>
-        /// Name of a field. A keyword is between backticks, as elsewhere, because the calculated fields use the names alone.
+        /// Name of a field in a record. A keyword is between backticks, as elsewhere, because the calculated fields use the names alone.
         /// </summary>
         private string ParseFieldName()
             => TryIdentifier(out var name) ? name : throw NameExpected("Expecting the name of a field.");
+
+        /// <summary>
+        /// Name of a field that is read: "a.next". A keyword does not need backticks, as there can only be a name after the dot.
+        /// </summary>
+        private string ParseFieldAfterDot() => TryToken(TokenKind.Keyword, out string keyword) ? keyword : ParseFieldName();
 
         /// <summary>
         /// Error to throw when there is no name at the current position
@@ -1554,7 +1559,7 @@ namespace Append.Parsing
                 {
                     var dotPosition = CurrentPosition;
                     _index++;
-                    field = At(dotPosition, new ASTField(field ?? At(position, new ASTReadVar(name)), ParseFieldName()));
+                    field = At(dotPosition, new ASTField(field ?? At(position, new ASTReadVar(name)), ParseFieldAfterDot()));
                 }
                 function = (field?.ToString() ?? name, position, negated, field);
                 return true;
@@ -1739,7 +1744,7 @@ namespace Append.Parsing
             {
                 var position = CurrentPosition;
                 _index++;
-                body = At(position, new ASTField(body, ParseFieldName()));
+                body = At(position, new ASTField(body, ParseFieldAfterDot()));
             }
             if (!Finished && Tokens[_index] is var next && (next.Kind is TokenKind.Identifier or TokenKind.OpenSquareBracket
                 || next.Kind == TokenKind.Operator && next.ToString() is not (Operations.Piping or "?")))
@@ -1766,7 +1771,7 @@ namespace Append.Parsing
                 var position = CurrentPosition;
                 if (TryToken(TokenKind.Dot))
                 {
-                    expr = At(position, new ASTField(expr, ParseFieldName()));
+                    expr = At(position, new ASTField(expr, ParseFieldAfterDot()));
                     continue;
                 }
                 var indexes = ParseItems();

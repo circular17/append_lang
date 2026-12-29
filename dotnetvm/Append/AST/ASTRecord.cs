@@ -61,7 +61,7 @@ namespace Append.AST
         }
 
         internal override string ToString(int surroundingPriority)
-            => $"{Record.ToString(Operations.Priorty(Operations.Indexing))}.{Tokenizer.ToName(FieldName)}";
+            => $"{Record.ToString(Operations.Priorty(Operations.Indexing))}.{FieldName}";
     }
 
     /// <summary>
@@ -82,6 +82,6 @@ namespace Append.AST
         internal override string? CalledFunctionName => null;
 
         internal override string ToString(int surroundingPriority)
-            => IsOwn ? Tokenizer.ToName(Function.Name) : $"{GetSubNode(0).ToString(Operations.Priorty(Operations.Indexing))}.{Tokenizer.ToName(Function.Name)}";
+            => IsOwn ? Tokenizer.ToName(Function.Name) : $"{GetSubNode(0).ToString(Operations.Priorty(Operations.Indexing))}.{Function.Name}";
     }
 }
