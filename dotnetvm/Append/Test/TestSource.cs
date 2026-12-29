@@ -63,6 +63,7 @@ namespace Append.Test
             TestUserInput();
             TestSession();
             TestDrawings();
+            TestPlay();
             TestTagContent();
             TestAngle();
             TestMixedNumbers();
@@ -2428,8 +2429,69 @@ namespace Append.Test
             }
         }
 
+        /// <summary>
+        /// Games with a window of three images: see <see cref="TestWindow"/>
+        /// </summary>
+        private void TestPlay()
+        {
+            foreach (var (source, expected) in new[] {
+                ("func t: float 'dot' => (t, 0) circle 1\n0.0 play {. size = (9, 9), draw = dot, step = @t; @i => t + i.seconds } \\ print", "(0, 0) circle 1\n(0.5, 0) circle 1\n(1, 0) circle 1\nclosed\n1.0\n"),
+                ("0 play {. size = (9, 9), draw = @n => (n, 0) circle 1, step = @n; @i => (i.held has #right ? n + 1 else n) } \\ print", "(0, 0) circle 1\n(1, 0) circle 1\n(2, 0) circle 1\nclosed\n2\n"),
+                ("0 play {.\n  step = @n; @i => i.held has #right ? n + 1 else n\n  draw = @n => (n, 0) circle 1\n  size = (9, 9)\n} \\ print", "(0, 0) circle 1\n(1, 0) circle 1\n(2, 0) circle 1\nclosed\n2\n"),
+                ("0 play {. size = (9, 9), draw = @n => [(n, 0) circle 1], step = @n; @i => n + (i.pressed count) } \\ print", "(0, 0) circle 1\n(2, 0) circle 1\n(2, 0) circle 1\nclosed\n2\n"),
+                ("func i: input 'step' n: int -> int {\ni print\nn }\n0 play {. size = (9, 9), draw = @n => [], step = @n; @i => i step n }", "{. seconds = 0.0, held = [], pressed = [], mouse = (0.0, 0.0), clicked = no }\n\n{. seconds = 0.5, held = [#right, #letter \"q\"], pressed = [#right, #digit 4], mouse = (3.0, 4.0), clicked = no }\n\n{. seconds = 0.5, held = [#right], pressed = [], mouse = (5.0, 6.0), clicked = yes }\n\nclosed\n"),
+                ("0 play {. size = (9, 9), draw = @n => (n, 0) circle 1, step = @n; @i => (i.held has #letter \"q\" ? n + 1 else n) } \\ print", "(0, 0) circle 1\n(1, 0) circle 1\n(1, 0) circle 1\nclosed\n1\n"),
+                ("0 play {. size = (9, 9), draw = @n => (n, 0) circle 1, step = @n; @i => (i.pressed has #digit 4 ? n + 1 else n) } \\ print", "(0, 0) circle 1\n(1, 0) circle 1\n(1, 0) circle 1\nclosed\n1\n"),
+                ("(0.0, no) play {. size = (9, 9), draw = @p => ((0, 0) text \"{p}\"), step = @_; @i => { let (@x, _) = i.mouse\n(x, i.clicked) } } \\ print", "(0, 0) text \"(0.0, no)\"\n(0, 0) text \"(3.0, no)\"\n(0, 0) text \"(5.0, yes)\"\nclosed\n(5.0, yes)\n"),
+                ("[0] play {. size = (9, 9), draw = @l => ((0, 0) text \"{l}\"), step = @l; @_ => { var m = l\nm ++= [m count]\nm } } \\ print", "(0, 0) text \"[0, 1]\"\n(0, 0) text \"[0, 1, 2]\"\n(0, 0) text \"[0, 1, 2, 3]\"\nclosed\n[0, 1, 2, 3]\n"),
+                ("0 play {. size = (9, 9), draw = @n => (n, 0) circle 1, step = @n; @i => 1 div n } \\ print", "closed\nERROR line 1, column 46: A drawing cannot be drawn with inf."),
+                ("(0 play {. size = (9, 9), draw = @n => (n, 0) circle 1, step = @n; @i => 1 div n }) except 7 \\ print", "closed\n7\n"),
+                ("func start: int 'game' { let k = 2\nreturn start play {. size = (9, 9), draw = @n => ((n * k, 0) circle 1), step = @n; @i => n + k } }\n1 game \\ print\n2 game \\ print", "(6, 0) circle 1\n(10, 0) circle 1\n(14, 0) circle 1\nclosed\n7\n(8, 0) circle 1\n(12, 0) circle 1\n(16, 0) circle 1\nclosed\n8\n"),
+                ("let draw: (int => [drawing]) = @n => [(n, 0) circle 1]\nlet step: (int; input => int) = @n; @_ => n + 1\n0 play {. size = (9, 9), draw = draw, step = step } \\ print", "(1, 0) circle 1\n(2, 0) circle 1\n(3, 0) circle 1\nclosed\n3\n"),
+                ("0 play {. size = (9, 9), draw = @n => (n, 0) circle 1, step = @n; @i => 1.5 }", "ERROR line 1, column 73: The lambda returns int but the value is of type float."),
+                ("0 play {. size = (9, 9), draw = @n => n, step = @n; @i => n }", "ERROR line 1, column 39: The lambda returns (drawing | [drawing]) but the value is of type int."),
+                ("0 play {. size = (9, 9), draw = @n => (n, 0) circle 1, step = @n => n }", "ERROR line 1, column 63: The type of '@n' is not known here, write it: '@n: type'."),
+                ("0 play {. size = (0, 9), draw = @n => (n, 0) circle 1, step = @n; @i => n }", "ERROR line 1, column 3: The width and the height go from 1 to 10000, but the size is (0, 9)."),
+                ("0 play {. size = 9, draw = @n => (n, 0) circle 1, step = @n; @i => n }", "ERROR line 1, column 3: There is no function 'play' for (int, {. size: int, draw: int => (drawing | [drawing]), step: int; input => int }). It exists for (any T, {. size: (int, int), draw: any T => (drawing | [drawing]), step: any T; input => any T })."),
+                ("0 play (9, 9); @n => []; @n; @i => n", "ERROR line 1, column 16: The type of '@n' is not known here, write it: '@n: type'."),
+                ("0 play {. size = (9, 9), draw = @n => [] }", "ERROR line 1, column 3: There is no function 'play' for (int, {. size: (int, int), draw: int => (drawing | [drawing]) }). It exists for (any T, {. size: (int, int), draw: any T => (drawing | [drawing]), step: any T; input => any T })."),
+                ("0 play {. size = (9, 9), draw = @n => { (n, 0) circle 1 }, step = @n; @i => {\nn = 0 ? return 5\nn + 1 } } \\ print", "(5, 0) circle 1\n(6, 0) circle 1\n(7, 0) circle 1\nclosed\n7\n"),
+                ("0 play (9, 9)", "ERROR line 1, column 3: There is no function 'play' for (int, (int, int)). It exists for (any T, {. size: (int, int), draw: any T => (drawing | [drawing]), step: any T; input => any T })."),
+                ("type T = int\nlet n: T = 0\nn play {. size = (9, 9), draw = @n => (n, 0) circle 1, step = @n; @i => n + 1 } \\ print", "(1, 0) circle 1\n(2, 0) circle 1\n(3, 0) circle 1\nclosed\n3\n"),
+                ("func a: int 'play' b: int => a + b\n1 play 2 \\ print\n0 play {. size = (9, 9), draw = @n => (n, 0) circle 1, step = @n; @i => n + 1 } \\ print", "3\n(1, 0) circle 1\n(2, 0) circle 1\n(3, 0) circle 1\nclosed\n3\n"),
+                ("0 play {. size = (9, 9), draw = @n => (n, 0) circle 1, step = @n; @i => (i.held has #lft ? n + 1 else n) } \\ print", "ERROR line 1, column 81: There is no function 'has' for ([inputKey], #lft). It exists for (string, string) or (string, codepoint) or ([inputKey], inputKey) or ([drawing], drawing)."),
+                ("0 play {. size = (9, 9), draw = @n => (n, 0) circle 1, step = @n; @i => (i.held has #letter \"ab\" ? n + 1 else n) } \\ print", "ERROR line 1, column 81: There is no function 'has' for ([inputKey], #letter string). It exists for (string, string) or (string, codepoint) or ([inputKey], inputKey) or ([drawing], drawing)."),
+                ("0 play {. size = (9, 9), draw = @n => (n, 0) circle 1, step = @n; @i => { i.pressed loop\n| #letter @c -> c print\n| #digit @d -> d print\n| _ -> \"other\" print\nn } }", "(0, 0) circle 1\nother\n4\n(0, 0) circle 1\n(0, 0) circle 1\nclosed\n"),
+            })
+            {
+                var played = Play(source, out var regenerated);
+                Compare(source, expected, played);
+                if (!played.Contains("ERROR"))
+                    Compare("(regenerated) " + regenerated, expected, Play(regenerated, out _));
+            }
+
+            // what is drawn is written with what is printed
+            string Play(string source, out string regenerated)
+            {
+                var usual = Drawings.DrawingFunctions.Open;
+                try
+                {
+                    Drawings.DrawingFunctions.Open = (size, isAnimated) => new TestWindow(3, Console.Write);
+                    var result = Run(source, out var output, out regenerated);
+                    return output + (result.StartsWith("ERROR") || result.StartsWith("CRASH") ? result : "");
+                }
+                finally
+                {
+                    Drawings.DrawingFunctions.Open = usual;
+                }
+            }
+        }
+
         private void TestTagContent()
         {
+            // the first value tells the type of the parameter of the lambda, even if it is inside a record or a tuple
+            Gives("any T func x: T 'use' r: {. f: (T => T) } -> T { let f = r.f\nreturn x f }\n5 use {. f = @n => n + 1 }", "6");
+            Gives("any T func x: T 'use' (@f: (T => T), @n: int) -> T => x f\n5 use (@a => a + 1, 2)", "6");
             Fails("type msg = #none | #some int\nfunc m: msg 'send' => \"sent {m}\"\n#none send", "line 3, column 7: What follows a tag is its content. To apply 'send' to #none, write '#none \\ send'. To use it as a value, write it between quotes.");
             Fails("type msg = #none | #some int\nfunc m: msg 'send' => \"sent {m}\"\n#some 5 send", null);
             Fails("#none print", "line 1, column 7: What follows a tag is its content. To apply 'print' to #none, write '#none \\ print'. To use it as a value, write it between quotes.");

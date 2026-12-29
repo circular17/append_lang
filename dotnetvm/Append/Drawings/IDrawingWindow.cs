@@ -16,6 +16,11 @@
         double Time { get; }
 
         /// <summary>
+        /// Tells what happened on the keyboard and the mouse since the last time something was drawn
+        /// </summary>
+        WindowInput ReadInput();
+
+        /// <summary>
         /// Replaces what is shown, and waits until something else can be shown
         /// </summary>
         void Draw(IReadOnlyList<Drawing> drawings);

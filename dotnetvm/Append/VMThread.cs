@@ -460,7 +460,8 @@
             }
             catch (RunException e) when (e.Position < 0 && _currentNode != null)
             {
-                e.Position = _currentNode.Position;
+                // what is native in "play" has no position, so the one of the call is given
+                e.Position = _nodeStack.Select(n => n.Node).Prepend(_currentNode).FirstOrDefault(n => n.Position >= 0)?.Position ?? -1;
                 throw;
             }
             finally

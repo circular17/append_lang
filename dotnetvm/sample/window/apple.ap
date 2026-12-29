@@ -1,0 +1,36 @@
+// Catch the apples with the basket. Move it with the arrows, or click where it should go. Close the window to end the game.
+
+type game = {. basket: float, appleX: float, appleY: float, score: int }
+
+func g: game 'drawGame' -> [drawing] => [
+  (0, 0) rectangle (800, 400) \ color #rgb (200, 230, 255)
+  (0, 390) rectangle (800, 10) \ color #green
+  (g.basket, 380) rectangle (80, 10) \ color #brown
+  (g.appleX, g.appleY) circle 10 \ color #red
+  (20, 20) text "Score: {g.score}"
+]
+
+// Gives the game as it is after a very short time, according to the keyboard and the mouse
+func g: game 'stepGame' i: input -> game {
+  var new = g
+  let distance = 400 * i.seconds
+  i.held has #left ? { new.basket -= distance }
+  i.held has #right ? { new.basket += distance }
+  i.clicked ? {
+    let (@x, _) = i.mouse
+    new.basket := x - 40
+  }
+  new.basket := new.basket max 0 \ min 720
+
+  new.appleY += 200 * i.seconds
+  new.appleY > 380 ? {
+    new.appleX >= new.basket & new.appleX <= new.basket + 80 ? { new.score += 1 }
+    new.appleX := (g.appleX * 7 + 130) mod 800
+    new.appleY := 0
+  }
+  return new
+}
+
+let startGame: game = {. basket = 360, appleX = 100, appleY = 0, score = 0 }
+let end = startGame play {. size = (800, 400), draw = drawGame, step = stepGame }
+"Your score: {end.score}" print
