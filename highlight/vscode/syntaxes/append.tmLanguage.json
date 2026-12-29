@@ -11,6 +11,7 @@
 		{ "include": "#specialNumbers" },
 		{ "include": "#tags" },
 		{ "include": "#numbers" },
+		{ "name": "support.variable.property.append", "match": "(?<![\\w.])app\\.(folder|culture|arguments|lineEnding)\\b" },
 		{ "include": "#keywords" },
 		{ "include": "#types" },
 		{ "include": "#operators" }

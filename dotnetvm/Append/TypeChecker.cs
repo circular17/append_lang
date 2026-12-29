@@ -80,11 +80,18 @@ namespace Append
         /// </summary>
         public List<CompileWarning> Warnings { get; } = [];
 
+        private ASTMain? _library;
+
+        private bool IsBuiltIn(ASTFunction function)
+            => function.IsIntrinsic || _library != null && function.Parent == _library;
+
         internal void LoadStandardLibrary(ASTMain library)
         {
             foreach (var instruction in library.Instructions)
                 if (instruction is not ASTFunction)
                     throw new CompileException("Only function declarations are supported in the standard library.", instruction.Position);
+            _library = library;
+            StandardLibrary.ClearPositions(library);
             Check(library, library, GlobalScope);
         }
 
@@ -682,7 +689,7 @@ namespace Append
                 CreateDrawingFunctions();
             else if (functionName == GameFunctions.Play)
                 CreatePlay();
-            else if (functionName is "at" or "first" or "last" or "codepoint")
+            else if (functionName is "at" or "codepoint")
                 FindOutcomeType(TypeId.Codepoint, canFail: false);
             else if (functionName == "codes")
                 FindListType(TypeId.Codepoint);
@@ -2387,7 +2394,7 @@ namespace Append
                 // a function accepting more than what is needed
                 var accepting = functions.Where(f => AreAccepted(parameters, ParameterTypes(f))
                     && (returnType == TypeId.None || f.ReturnType == TypeId.None || AreAccepted([f.ReturnType], [returnType]))).ToArray();
-                var accepted = FindMostSpecific([.. accepting.Where(f => f.Intrinsic == null)], parameters) 
+                var accepted = FindMostSpecific([.. accepting.Where(f => !IsBuiltIn(f))], parameters)
                     ?? FindMostSpecific(accepting, parameters);
                 suitable = accepted == null ? [] : [accepted];
             }
@@ -2416,8 +2423,8 @@ namespace Append
             if (suitable.Length == 0)
                 throw new CompileException($"There is no function '{reference.FunctionName}' of type "
                     + string.Join(" or ", expected!.Select(e => FunctionTypeName(e.Parameters, e.ReturnType))) + ".", reference.Position);
-            // the one of the program replaces the native ones
-            if (expected is not { Length: 1 } && suitable.Where(f => f.Intrinsic == null).ToArray() is [var own])
+            // the one of the program replaces the built-in ones
+            if (expected is not { Length: 1 } && suitable.Where(f => !IsBuiltIn(f)).ToArray() is [var own])
                 suitable = [own];
             if (expected is not { Length: 1 } && suitable.Length > 1)
                 throw new CompileException($"There are several functions '{reference.FunctionName}': "
@@ -2741,7 +2748,7 @@ namespace Append
             {
                 var index = Array.IndexOf(types, TypeId.Int);
                 var other = types[1 - index];
-                if (scope.FindFunctions(call.FunctionName).Any(f => f.Intrinsic != null && f.SameParameterTypes([other, other])))
+                if (scope.FindFunctions(call.FunctionName).Any(f => IsBuiltIn(f) && f.SameParameterTypes([other, other])))
                     call.Parameters[index] = new ASTUnaryIntrinsic(call.Parameters[index], 
                         other == TypeId.Decimal ? UnaryIntrinsic.IntToDecimal : UnaryIntrinsic.IntToFloat) 
                         { Type = types[index] = other, Position = call.Parameters[index].Position };
@@ -2893,19 +2900,19 @@ namespace Append
 
         /// <summary>
         /// Chooses between functions that accept these types, the innermost being first. 
-        /// The ones of the program replace the native ones.
+        /// The ones of the program replace the built-in ones.
         /// </summary>
         private ASTFunction? ChooseFunction(ASTFunction[] candidates, TypeId[] types, ASTCall call)
         {
             // for precise types, a native function is not replaced by the one of a choice.
             // Comparing values of two different types is not a comparison of choices.
-            candidates = [.. candidates.Where(f => f.Intrinsic == null || types.Length < 2 
+            candidates = [.. candidates.Where(f => !IsBuiltIn(f) || types.Length < 2
                 || types.Where((t, i) => f.Variables[i].TypeId == t).Any())];
             if (types.All(IsPrecise) && candidates.FirstOrDefault(f => f.SameParameterTypes(types)) is ASTFunction precise)
                 return precise;
-            foreach (var isNative in new[] { false, true })
+            foreach (var builtIn in new[] { false, true })
             {
-                var functions = candidates.Where(f => f.Intrinsic != null == isNative).ToArray();
+                var functions = candidates.Where(f => IsBuiltIn(f) == builtIn).ToArray();
                 if (functions.Length == 0)
                     continue;
                 return FindMostSpecific(functions, types) ?? throw new CompileException(

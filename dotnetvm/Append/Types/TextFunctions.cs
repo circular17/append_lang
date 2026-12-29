@@ -40,21 +40,19 @@ namespace Append.Types
         }
 
         /// <summary>
-        /// Splits a string after a number of code points, counted from the start or from the end
+        /// Splits a string after a number of code points, counted from the start
         /// </summary>
-        private static (Value Start, Value End) Split(Value text, Value count, bool fromEnd)
+        private static (Value Start, Value End) Split(Value text, Value count)
         {
             var value = StringTypeDef.GetValue(text);
             var available = CountCodes(value);
             var index = ListValue.LimitCount(count, available);
-            var position = FindCode(value, fromEnd ? available - index : index);
+            var position = FindCode(value, index);
             return (Value.FromString(value[..position]), Value.FromString(value[position..]));
         }
 
-        public static Value Take(Value text, Value count) => Split(text, count, fromEnd: false).Start;
-        public static Value Skip(Value text, Value count) => Split(text, count, fromEnd: false).End;
-        public static Value TakeLast(Value text, Value count) => Split(text, count, fromEnd: true).End;
-        public static Value SkipLast(Value text, Value count) => Split(text, count, fromEnd: true).Start;
+        public static Value Take(Value text, Value count) => Split(text, count).Start;
+        public static Value Skip(Value text, Value count) => Split(text, count).End;
 
         /// <summary>
         /// Code point at this index, or null if there is none
@@ -66,8 +64,6 @@ namespace Append.Types
                 return null;
             return ReadCode(value, FindCode(value, (int)index));
         }
-
-        public static Value? Last(Value text) => At(text, CountCodes(StringTypeDef.GetValue(text)) - 1);
 
         /// <summary>
         /// Code point with this number, or null if there is none

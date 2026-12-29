@@ -90,6 +90,8 @@ namespace Append
             made = generic.Instantiate(choice.ToDictionary(c => c.Key, c => TypeName.ToArgument(NameOf(c.Value))));
             made.Depth = function.Depth;
             made.Parent = function.Parent;
+            if (_library != null && made.Parent == _library)
+                StandardLibrary.ClearPositions(made);
             generic.Instances.Add(key, made);
             FindSignature(made);
             if (generic.Scope == null)

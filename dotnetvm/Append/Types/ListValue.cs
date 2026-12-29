@@ -192,16 +192,6 @@
         internal static Value Without(Value list, Value element)
             => MakeList(Of(list).Items.Where(i => !NestedValue.AreEqual(i, element)), list.TypeId);
 
-        /// <summary>
-        /// Same list without the element at this index
-        /// </summary>
-        internal static Value DropAt(Value list, Value index)
-        {
-            var source = Of(list);
-            var dropped = source.CheckIndex(index.Data.Int, -1);
-            return MakeList(source.Items.Where((_, i) => i != dropped), list.TypeId);
-        }
-
         internal static Value Take(Value list, Value count)
             => Part(list, 0, LimitCount(count, Of(list)._count));
 
@@ -210,15 +200,6 @@
             var skipped = LimitCount(count, Of(list)._count);
             return Part(list, skipped, Of(list)._count - skipped);
         }
-
-        internal static Value TakeLast(Value list, Value count)
-        {
-            var taken = LimitCount(count, Of(list)._count);
-            return Part(list, Of(list)._count - taken, taken);
-        }
-
-        internal static Value SkipLast(Value list, Value count)
-            => Part(list, 0, Of(list)._count - LimitCount(count, Of(list)._count));
 
         internal static Value Part(Value list, int index, int count)
             => Value.FromObject(Of(list).Slice(index, count), list.TypeId);

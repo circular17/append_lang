@@ -301,7 +301,7 @@ any T func xs: [T] 'first' -> T? => xs at 0
 
 Only a top-level function in the standard library can use `native` in place of its body. It must declare its return type. The backend must supply an implementation matching the signature, even if the program never calls it. Elsewhere `native` remains available as a name.
 
-The library currently defines list functions and declares primitives for lists and [files](stdlib/file.ap). Other built-in functions are still registered by the VM.
+The library includes [list](stdlib/list.ap), [string](stdlib/string.ap), [range](stdlib/range.ap), [dictionary](stdlib/dictionary.ap), [number](stdlib/number.ap) and [file](stdlib/file.ap) functions. For example, `readLines` uses `readText`, and `writeLines` uses `writeText`. The VM still registers other built-ins directly.
 
 ### Arguments
 
@@ -971,6 +971,7 @@ The record `app` tells what is known about the program that runs. It does not ch
 |---|---|
 | `app.folder` | folder containing the program |
 | `app.culture` | culture of the system, for example `"fr-FR"` |
+| `app.lineEnding` | system line separator as a string (CRLF on Windows, LF on Linux and macOS) |
 | `app.arguments` | what is written after the name of the program when it is run, as a `[string]` |
 
 It is not a reserved word: a variable named `app` hides it.
@@ -1009,6 +1010,10 @@ lines where !isEmpty \ writeLines "copy.txt" \ require
 | `path readText` | `string \| err` | the whole content |
 | `lines writeLines path` | `#done \| err` | writes each line. The file is replaced if it already exists. |
 | `text writeText path` | `#done \| err` | the same with a string |
+
+`readLines` accepts LF, CRLF and CR, even in the same file. It keeps empty lines. A final separator ends the last line. An empty file gives an empty list.
+
+`writeLines` adds `app.lineEnding` after every line, including the last one. An empty list creates an empty file. To control the separators yourself, use `writeText`.
 
 A problem with a file is an error that must be handled, as there can be one even if the program is right. The files are in UTF-8.
 

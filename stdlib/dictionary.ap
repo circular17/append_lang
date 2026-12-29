@@ -1,0 +1,1 @@
+any K, V func d: [K -> V] 'isEmpty' -> bool => d count = 0

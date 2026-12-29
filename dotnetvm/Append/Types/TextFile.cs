@@ -13,15 +13,8 @@ namespace Append.Types
         public static Value ReadText(Value path, OutcomeTypeDef result, TypeId type)
             => Try(path, "read", result, type, p => Value.FromString(File.ReadAllText(p, _encoding)));
 
-        public static Value ReadLines(Value path, OutcomeTypeDef result, TypeId type)
-            => Try(path, "read", result, type, p => Value.FromObject(
-                new ListValue([.. File.ReadAllLines(p, _encoding).Select(Value.FromString)]), result.ValueType));
-
         public static Value WriteText(Value text, Value path, OutcomeTypeDef result, TypeId type)
             => Try(path, "written", result, type, p => Write(p, StringTypeDef.GetValue(text)));
-
-        public static Value WriteLines(Value lines, Value path, OutcomeTypeDef result, TypeId type)
-            => Try(path, "written", result, type, p => Write(p, string.Concat(ListValue.Of(lines).Items.Select(l => l + "\n"))));
 
         /// <summary>
         /// Path made of several parts, with the separator of the system. A full path replaces the parts before it.

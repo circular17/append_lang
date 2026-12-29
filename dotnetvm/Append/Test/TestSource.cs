@@ -417,6 +417,10 @@ namespace Append.Test
 
         private void TestStandardLibrary()
         {
+            Gives("([1, 2] takeLast inf, [1] skipLast (-inf), [1] takeLast (-1))", "([1, 2], [1], [])");
+            Gives("(\"abc\" takeLast inf, \"abc\" skipLast (-1))", "(\"abc\", \"abc\")");
+            Fails("[1] skipLast undef", "line 1, column 5: The number of elements cannot be undef.");
+            Fails("\"abc\" takeLast undef", "line 1, column 7: The number of elements cannot be undef.");
             Gives("var xs: [int]\n(xs isEmpty, xs first, xs last)", "(yes, #none, #none)");
             Gives("func xs: [int] 'count' => 99\n([1, 2] count, [1, 2] last)", "(99, #ok 2)");
             Gives("func xs: [int] 'at' i: int => 99\n([1] at 0, [1] first)", "(99, #ok 1)");
@@ -1812,7 +1816,16 @@ namespace Append.Test
             {
                 var file = $"\"{folder}/a.txt\"";
                 Gives($"[\"one\", \"\", \"\u00E9t\u00E9\"] writeLines {file} \\ require\n{file} readLines", "[\"one\", \"\", \"\u00E9t\u00E9\"]");
-                Gives($"{file} readText", "\"one\n\n\u00E9t\u00E9\n\"");
+                var ending = Environment.NewLine;
+                Gives("app.lineEnding", $"\"{ending}\"");
+                Gives($"{file} readText", $"\"one{ending}{ending}\u00E9t\u00E9{ending}\"");
+                Gives($"[\"\"] writeLines {file}", "#done");
+                Gives($"{file} readText", $"\"{ending}\"");
+                Gives($"{file} readLines", "[\"\"]");
+                File.WriteAllText($"{folder}/a.txt", "\r\none\rtwo\n\nthree\r\n\r", System.Text.Encoding.UTF8);
+                Gives($"{file} readLines", "[\"\", \"one\", \"two\", \"\", \"three\", \"\"]");
+                File.WriteAllText($"{folder}/a.txt", "a\r\r\nb\nc");
+                Gives($"{file} readLines", "[\"a\", \"\", \"b\", \"c\"]");
                 Gives($"\"a\" writeText {file}", "#done");
                 Gives($"{file} readText \\ require", "\"a\"");
                 Gives($"var none: [string]\nnone writeLines {file} \\ require\n{file} readLines \\ require", "[]");
@@ -1820,6 +1833,8 @@ namespace Append.Test
                 Gives($"{file} readLines \\ require \\ map count", "[1, 1]");
                 Gives($"func p: string 'load' -> [string] | err => p readLines \\ require \\ map trim\n{file} load", "[\"x\", \"y\"]");
                 File.WriteAllBytes($"{folder}/a.txt", [0xE9, 0x74]);
+                Gives($"{file} readLines", $"#err \"The file '{folder}/a.txt' is not a text in UTF-8.\"");
+                Gives($"[\"x\"] writeLines \"{folder}/c/b.txt\"", $"#err \"The folder of '{folder}/c/b.txt' does not exist.\"");
                 Gives($"{file} readText", $"#err \"The file '{folder}/a.txt' is not a text in UTF-8.\"");
                 Gives($"\"{folder}/b.txt\" readLines", $"#err \"There is no file '{folder}/b.txt'.\"");
                 Gives($"\"{folder}/c/b.txt\" readText", $"#err \"The folder of '{folder}/c/b.txt' does not exist.\"");
@@ -1838,7 +1853,7 @@ namespace Append.Test
                 Gives("var parts: [string]\nparts combinePath", "\"\"");
                 Gives("let a = app\na.folder = app.folder", "yes");
                 Fails("app.folder := \"x\"", "line 1, column 12: 'app' describes the program that runs, so it cannot be modified.");
-                Fails("app.size", "line 1, column 4: There is no field 'size' in {. folder: string, culture: string, arguments: [string] }.");
+                Fails("app.size", "line 1, column 4: There is no field 'size' in {. folder: string, culture: string, arguments: [string], lineEnding: string }.");
                 Warns("app\n1", "1", "line 1, column 1: This has no effect, as its value is not used.");
                 Gives("\"\" readText", "#err \"The name of the file is empty.\"");
                 Gives($"\"{folder}/b.txt\" readText \\ recover \"?\"", "\"?\"");
@@ -2600,6 +2615,10 @@ namespace Append.Test
             Gives("2 sqrt", "1.4142135623730951");
             Gives("2.25 sqrt", "1.5");
             Gives("-1.0 sqrt", "undef");
+            Gives("(-0.0) abs", "0.0");
+            Gives("((0% / 0) min 3%, 1° max (0° / 0))", "(undef, undef)");
+            Gives("let a: int = -inf\na abs", "inf");
+            Gives("[1, 2, 3] reduce 0; 'max'", "3");
             Gives("-5 abs", "5");
             Gives("-2.5 abs", "2.5");
             Gives("-5% abs", "5%");

@@ -1,0 +1,1 @@
+func r: range 'isEmpty' -> bool => r count = 0

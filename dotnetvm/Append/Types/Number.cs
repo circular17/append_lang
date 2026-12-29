@@ -97,23 +97,6 @@
             }
         }
 
-        /// <summary>
-        /// The least of two numbers of the same type, or undef if one of them is
-        /// </summary>
-        /// <param name="isMax">To have the greatest one instead</param>
-        public static Value Choose(Value a, Value b, bool isMax)
-        {
-            if (IsUndefined(a) || IsUndefined(b))
-                return IsUndefined(a) ? a : b;
-            var isLess = a.TypeId switch
-            {
-                TypeId.Int => IsLess(a.Data.Int, b.Data.Int),
-                TypeId.Float => a.Data.Float < b.Data.Float,
-                _ => DecimalNumber.IsLess(a, b)
-            };
-            return isLess != isMax ? a : b;
-        }
-
         // contrary to .NET, undef is always kept
         public static double Power(double a, double b) 
             => double.IsNaN(a) || double.IsNaN(b) ? double.NaN : a == 0 && b < 0 ? double.PositiveInfinity : Math.Pow(a, b) + 0.0;

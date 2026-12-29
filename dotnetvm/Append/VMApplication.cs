@@ -99,7 +99,7 @@ namespace Append
             var checker = new TypeChecker(_globalScope, _types)
             {
                 AppProperties = [("folder", ProgramFolder ?? Environment.CurrentDirectory), ("culture", CultureInfo.CurrentCulture.Name),
-                    ("arguments", Arguments)]
+                    ("arguments", Arguments), ("lineEnding", Environment.NewLine)]
             };
             checker.LoadStandardLibrary(StandardLibrary.Parse());
             return checker;

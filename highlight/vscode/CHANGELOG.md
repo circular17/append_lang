@@ -1,5 +1,9 @@
 # Change Log
 
+## 0.1.6
+
+- Highlight the properties of `app`, including `app.lineEnding`.
+
 ## 0.1.5
 
 - Highlight `native` at the end of a standard library function declaration.

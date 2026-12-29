@@ -73,8 +73,6 @@ namespace Append.Types
         public static Value Negate(Value value)
             => IsFinite(value) ? Value.FromDecimal(-Get(value)) : FromSpecial(Number.Negate(value.Data.Int));
 
-        public static Value Abs(Value value) => IsLess(value, Value.FromDecimal(0)) ? Negate(value) : value;
-
         public static Value Add(Value a, Value b) => Apply(a, b, decimal.Add, (a, b) => a + b);
         public static Value Subtract(Value a, Value b) => Apply(a, b, decimal.Subtract, (a, b) => a - b);
         public static Value Multiply(Value a, Value b) => Apply(a, b, decimal.Multiply, (a, b) => a * b);

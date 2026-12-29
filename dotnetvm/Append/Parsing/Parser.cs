@@ -41,10 +41,20 @@ namespace Append.Parsing
         /// <param name="start">Position of the first instruction to parse</param>
         public ASTMain Parse(int start = 0) => ParseFrom(start, ParseProgram);
 
+        // Reuse the tokens of embedded sources. Each check needs a fresh tree.
+        internal static Func<ASTMain> PrepareProgram(string source)
+        {
+            var tokens = Tokenize(source, 0);
+            return () => new Parser(source) { Tokens = tokens }.ParseProgram();
+        }
+
+        private static List<Token> Tokenize(string source, int start)
+            => [.. Tokenizer.Tokenize(source, start).Where(t => t.Kind != TokenKind.Comment)];
+
         private T ParseFrom<T>(int start, Func<T> parse)
         {
             _index = 0;
-            Tokens = [.. Tokenizer.Tokenize(Text, start).Where(t => t.Kind != TokenKind.Comment)];
+            Tokens = Tokenize(Text, start);
             try
             {
                 return parse();

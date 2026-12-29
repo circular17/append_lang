@@ -2,13 +2,19 @@ any T func xs: [T] 'count' -> int native
 any T func xs: [T] 'at' index: int -> T? native
 any T func xs: [T] 'has' item: T -> bool native
 any T func xs: [T] 'without' item: T -> [T] native
-any T func xs: [T] 'dropAt' index: int -> [T] native
 any T func xs: [T] '++' ys: [T] -> [T] native
 any T func xs: [T] 'take' n: int -> [T] native
 any T func xs: [T] 'skip' n: int -> [T] native
-any T func xs: [T] 'takeLast' n: int -> [T] native
-any T func xs: [T] 'skipLast' n: int -> [T] native
 
 any T func xs: [T] 'isEmpty' -> bool => xs count = 0
 any T func xs: [T] 'first' -> T? => xs at 0
 any T func xs: [T] 'last' -> T? => xs at (xs count - 1)
+
+any T func xs: [T] 'takeLast' n: int -> [T] => xs skip (xs count - n)
+any T func xs: [T] 'skipLast' n: int -> [T] => xs take (xs count - n)
+
+any T func xs: [T] 'dropAt' index: int -> [T] {
+  // Indexing also checks the bounds, unlike take and skip.
+  let removed = xs[index]
+  (xs take index) ++ (xs skip (index + 1))
+}

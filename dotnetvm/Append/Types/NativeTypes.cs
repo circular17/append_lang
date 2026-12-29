@@ -42,7 +42,6 @@ namespace Append.Types
             AddCommonFunctions(typeManager, scope, TypeId.Range);
             AddCommonFunctions(typeManager, scope, TypeId.Drawing);
             AddUnary(typeManager, scope, new("count", TypeId.Range, r => Value.FromInt(RangeValue.Of(r).Count), TypeId.Int));
-            AddUnary(typeManager, scope, new("isEmpty", TypeId.Range, r => Value.FromBool(RangeValue.Of(r).Count == 0), TypeId.Bool));
             AddBinary(typeManager, scope, new(RangeValue.Included, TypeId.Int, TypeId.Int, 
                 (start, end) => MakeRange(start, end, true), TypeId.Range));
             AddBinary(typeManager, scope, new(RangeValue.Excluded, TypeId.Int, TypeId.Int, 
@@ -127,7 +126,6 @@ namespace Append.Types
 
             AddCommonFunctions(typeManager, scope, type);
             AddUnary(typeManager, scope, new("count", type, d => Value.FromInt(DictionaryValue.Of(d).Count), TypeId.Int));
-            AddUnary(typeManager, scope, new("isEmpty", type, d => Value.FromBool(DictionaryValue.Of(d).Count == 0), TypeId.Bool));
             AddUnary(typeManager, scope, new("keys", type, d => MakeList(DictionaryValue.Of(d).Keys, keys), keys));
             AddUnary(typeManager, scope, new("values", type, d => MakeList(DictionaryValue.Of(d).Values, values), values));
             AddBinary(typeManager, scope, new("has", type, definition.KeyType, 
@@ -193,8 +191,6 @@ namespace Append.Types
                 Value ToOptional(Value? code) => Value.FromObject(code != null 
                     ? new TagValue(definition.Ok, code.Value) : new TagValue(definition.Missing, Value.Void), type);
                 AddBinary(typeManager, scope, new("at", TypeId.String, TypeId.Int, (s, i) => ToOptional(TextFunctions.At(s, i.Data.Int)), type));
-                AddUnary(typeManager, scope, new("first", TypeId.String, s => ToOptional(TextFunctions.At(s, 0)), type));
-                AddUnary(typeManager, scope, new("last", TypeId.String, s => ToOptional(TextFunctions.Last(s)), type));
                 AddUnary(typeManager, scope, new("codepoint", TypeId.Int, n => ToOptional(TextFunctions.FromNumber(n.Data.Int)), type));
             }
 
