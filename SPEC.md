@@ -1045,7 +1045,7 @@ drawing svg (800, 400) \ writeText "drawing.svg" \ require
 | `a move (x, y)` | the same drawing somewhere else |
 | `a show`, `a show (width, height)` | opens a window and waits until it is closed, with the button or the Escape key |
 | `(width, height) animate f` | opens a window where the drawing changes with time |
-| `start play (width, height); draw; step` | the same with the keyboard and the mouse, see [Games](#games) |
+| `start play {. size, draw, step }` | the same with the keyboard and the mouse, see [Games](#games) |
 | `a svg`, `a svg (width, height)` | vector image as a `string`, that a browser can show |
 
 - `(0, 0)` is the top left corner, and `y` goes down. The numbers can be `int` or `float`. The size is `(800, 600)` by default.
@@ -1066,24 +1066,32 @@ There is only one window at a time: `show`, `animate` and `play` cannot be used 
 
 ### Games
 
-`play` keeps a state, that changes with time and with what the user does. It is written `start play (width, height); draw; step`:
+`play` keeps a state, that changes with time and with what the user does. It takes the initial state, and a record with the size of the window and two functions:
 
 ```
-func x: float 'draw' => (x, 200) circle 20
+func x: float 'drawState' => (x, 200) circle 20
 
-func x: float 'step' i: input -> float {
+func x: float 'stepState' i: input -> float {
   i.held has #left ? return x - 300 * i.seconds
   i.held has #right ? return x + 300 * i.seconds
   x
 }
 
-let end = 400.0 play (800, 400); draw; step
+let end = 400.0 play {. size = (800, 400), draw = drawState, step = stepState }
 ```
 
 - The state can be of any type, for example a record. A function given as a value cannot modify the variables outside of it, so everything that changes is in the state.
 - For each image, `step` gives the new state from the previous one, then `draw` gives the drawing of it, or a list of them.
 - When the window is closed, the result is the last state.
-- To write a lambda that ends with a call, put brackets around the lambda: `(@x => (x, 200) circle 20); step`. Otherwise, what is after `;` is for `circle`.
+- The functions can also be lambdas:
+
+```
+400.0 play {.
+  size = (800, 400)
+  draw = @x => (x, 200) circle 20
+  step = @x; @i => i.held has #right ? x + 300 * i.seconds else x
+}
+```
 
 The second parameter of `step` is of type `input`, which is a record:
 

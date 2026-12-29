@@ -2,7 +2,7 @@
 
 type game = {. basket: float, appleX: float, appleY: float, score: int }
 
-func g: game 'draw' -> [drawing] => [
+func g: game 'drawGame' -> [drawing] => [
   (0, 0) rectangle (800, 400) \ color #rgb (200, 230, 255)
   (0, 390) rectangle (800, 10) \ color #green
   (g.basket, 380) rectangle (80, 10) \ color #brown
@@ -11,7 +11,7 @@ func g: game 'draw' -> [drawing] => [
 ]
 
 // Gives the game as it is after a very short time, according to the keyboard and the mouse
-func g: game 'step' i: input -> game {
+func g: game 'stepGame' i: input -> game {
   var new = g
   let distance = 400 * i.seconds
   i.held has #left ? { new.basket -= distance }
@@ -31,6 +31,6 @@ func g: game 'step' i: input -> game {
   return new
 }
 
-let start: game = {. basket = 360, appleX = 100, appleY = 0, score = 0 }
-let end = start play (800, 400); draw; step
+let startGame: game = {. basket = 360, appleX = 100, appleY = 0, score = 0 }
+let end = startGame play {. size = (800, 400), draw = drawGame, step = stepGame }
 "Your score: {end.score}" print

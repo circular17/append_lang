@@ -4,7 +4,7 @@ using Append.Types;
 namespace Append.AST
 {
     /// <summary>
-    /// Body of the function "start play size; draw; step". For each image, "step" gives the new state 
+    /// Body of the function "start play {. size, draw, step }". For each image, "step" gives the new state 
     /// and "draw" shows it. The result is the last state.
     /// </summary>
     internal class ASTPlay(ASTNode[] parameters, Func<double, WindowInput, Value> makeInput) : ASTNode
@@ -21,8 +21,8 @@ namespace Append.AST
             public double Time { get; set; } = window.Time;
         }
 
-        private const int StepDone = 5;
-        private const int DrawDone = 6;
+        private const int StepDone = 3;
+        private const int DrawDone = 4;
 
         internal override int SubNodeCount => parameters.Length;
         internal override ASTNode GetSubNode(int index) => parameters[index];
@@ -55,16 +55,15 @@ namespace Append.AST
                     return NextImage(context, progress, ref step);
 
                 default:
-                    var update = FunctionValue.Of(context.Value);
-                    context.PopValue();
-                    var draw = FunctionValue.Of(context.Value);
-                    context.PopValue();
-                    var size = context.Value;
+                    var game = RecordValue.Of(context.Value);
                     context.PopValue();
                     var start = context.Value.Share();
-                    var window = DrawingFunctions.OpenWindow(size, isAnimated: true);
+                    var window = DrawingFunctions.OpenWindow(Field(GameFunctions.Size), isAnimated: true);
                     context.Own(window);
-                    return NextImage(context, new Progress(window, draw, update, start), ref step);
+                    return NextImage(context, new Progress(window, FunctionValue.Of(Field(GameFunctions.Draw)), 
+                        FunctionValue.Of(Field(GameFunctions.Step)), start), ref step);
+
+                    Value Field(string name) => game.Items[Array.IndexOf(game.FieldNames, name)];
             }
         }
 

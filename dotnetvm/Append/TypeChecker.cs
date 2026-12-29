@@ -576,6 +576,13 @@ namespace Append
             };
 
         /// <summary>
+        /// Whether there is a function in what is written, which parameters may depend on the values before it
+        /// </summary>
+        private static bool HasFunction(ASTNode node)
+            => node is ASTLambda or ASTFunctionRef
+                || node is ASTRecord or ASTTuple or ASTList or ASTTag && Enumerable.Range(0, node.SubNodeCount).Any(i => HasFunction(node.GetSubNode(i)));
+
+        /// <summary>
         /// Inside of a list or a dictionary, "a" is a string if both are possible
         /// </summary>
         private static TypeId[] PreferString(IEnumerable<TypeId> types)
@@ -2676,7 +2683,7 @@ namespace Append
 
             // in "inf - x", the second value tells the type
             IEnumerable<int> order = [.. Enumerable.Range(0, types.Length)];
-            if (ASTListOperation.ParameterCountOf(call.FunctionName) != types.Length && !call.Parameters.Any(p => p is ASTLambda or ASTFunctionRef))
+            if (ASTListOperation.ParameterCountOf(call.FunctionName) != types.Length && !call.Parameters.Any(HasFunction))
                 order = [.. order.OrderBy(i => Flexibility(call.Parameters[i]))];
             foreach (var i in order)
             {

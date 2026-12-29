@@ -15,7 +15,12 @@ namespace Append.Drawings
         /// </summary>
         /// <param name="free">Name of the type of the state, which must not be the one of another type</param>
         public static string PlayHeader(string free) 
-            => $"any {free} func start: {free} '{Play}' size: int^2; draw: ({free} => (drawing | [drawing])); step: ({free}; {InputTypeName} => {free}) -> {free}";
+            => $"any {free} func start: {free} '{Play}' game: {{. {Size}: int^2, {Draw}: ({free} => (drawing | [drawing])), "
+                + $"{Step}: ({free}; {InputTypeName} => {free}) }} -> {free}";
+
+        public const string Size = "size";
+        public const string Draw = "draw";
+        public const string Step = "step";
 
         public const string InputTypeName = "input";
         public const string KeyTypeName = "inputKey";
