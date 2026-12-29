@@ -1,8 +1,13 @@
 {
   "name": "append-lang",
   "displayName": "Append Lang",
-  "description": "Syntax highlight for Append language",
-  "version": "0.0.1",
+  "description": "Syntax highlighting for the Append language",
+  "publisher": "circular17",
+  "version": "0.1.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/circular17/append_lang.git"
+  },
   "engines": {
     "vscode": "^1.87.0"
   },

@@ -1,81 +1,104 @@
 {
 	"$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
 	"name": "Append",
+	"scopeName": "source.ap",
 	"patterns": [
-		{
-			"name": "comment.line.double-dash",
-			"match": "//[^\n]*."
-		},
-		{
-			"name": "comment.block",
-			"match": "/\\*.*\\*/"
-		},
-		{
-			"include": "#keywords"
-		},
-		{
-			"include": "#strings"
-		},
-		{
-			"include": "#implicitParameters"
-		},
-		{
-			"include": "#captures"
-		},
-		{
-			"include": "#tags"
-		},
-		{
-			"include": "#operatorNames"
-		},
-		{
-			"include": "#operators"
-		}
+		{ "include": "#comments" },
+		{ "include": "#strings" },
+		{ "include": "#functionNames" },
+		{ "include": "#captures" },
+		{ "include": "#specialNumbers" },
+		{ "include": "#tags" },
+		{ "include": "#numbers" },
+		{ "include": "#keywords" },
+		{ "include": "#types" },
+		{ "include": "#operators" }
 	],
 	"repository": {
-		"keywords": {
-			"patterns": [{
-				"name": "keyword.control.append",
-				"match": "\\b(let|var|func|fun|loop|sub|mut|do|end|return|yield|state|new|const|init|base|prop|me|with|type|any|like|enum|set|dict|yes|no|trait|alias|wise|else|while|repeat|each|next|break|require|when|resume|in|by|or|xor|not|export|use|async|defer)\\b"
-			}]
+		"comments": {
+			"patterns": [
+				{
+					"name": "comment.line.double-slash.append",
+					"match": "//.*$"
+				},
+				{
+					"name": "comment.block.append",
+					"begin": "/\\*",
+					"end": "\\*/"
+				}
+			]
 		},
 		"strings": {
 			"name": "string.quoted.double.append",
 			"begin": "\"",
-			"end": "\"",
+			"end": "\"(?!\")|$",
 			"patterns": [
 				{
 					"name": "constant.character.escape.append",
-					"match": "{{|}}|\"\""
+					"match": "\\{\\{|\\}\\}|\"\""
 				},
 				{
 					"name": "meta.embedded.append",
-					"begin": "{",
-					"end": "}",
-					"patterns": [{ "include": "$self" }]
+					"begin": "\\{",
+					"end": "\\}",
+					"beginCaptures": { "0": { "name": "punctuation.section.embedded.begin.append" } },
+					"endCaptures": { "0": { "name": "punctuation.section.embedded.end.append" } },
+					"patterns": [{ "include": "#braces" }, { "include": "$self" }]
 				}
 			]
 		},
+		"braces": {
+			"begin": "\\{",
+			"end": "\\}",
+			"patterns": [{ "include": "#braces" }, { "include": "$self" }]
+		},
+		"functionNames": {
+			"name": "entity.name.function.append",
+			"match": "'[^'\\n]*'"
+		},
 		"captures": {
-			"name": "variable.parameter",
-			"match": "@_?[A-Za-z][A-Za-z0-9_]*"
+			"name": "variable.parameter.append",
+			"match": "@\\w*"
+		},
+		"specialNumbers": {
+			"name": "constant.numeric.append",
+			"match": "#(inf|undef)\\b"
 		},
 		"tags": {
-			"name": "entity.name.tag",
-			"match": "#[A-Za-z_][A-Za-z0-9_]*"
+			"name": "entity.name.tag.append",
+			"match": "#\\w+"
 		},
-		"implicitParameters": {
-			"name": "variable.parameter",
-			"match": "\\$[a-z]"
+		"numbers": {
+			"name": "constant.numeric.append",
+			"match": "(?<!\\w)([0-9]+(\\.[0-9]+)?|\\.[0-9]+)([eE][-+]?[0-9]+)?[%°]?"
 		},
-		"operatorNames": {
-			"name": "entity.name.function",
-			"match": "\\([-+*/\\\\!$%&=?^:;,.<>|@#]\\)"
+		"keywords": {
+			"patterns": [
+				{
+					"name": "storage.type.append",
+					"match": "(?<!\\.)\\b(type|func|var|let|any|like)\\b"
+				},
+				{
+					"name": "keyword.control.append",
+					"match": "(?<!\\.)\\b(loop|else|return|break|next|require)\\b"
+				},
+				{
+					"name": "constant.language.append",
+					"match": "(?<!\\.)\\b(yes|no)\\b"
+				},
+				{
+					"name": "keyword.operator.word.append",
+					"match": "(?<!\\.)\\b(not|or|xor|div|mod)\\b"
+				}
+			]
+		},
+		"types": {
+			"name": "support.type.append",
+			"match": "(?<!\\.)\\b(int|float|decimal|percent|angle|bool|string|codepoint|range|picture|void)\\b"
 		},
 		"operators": {
-			"name": "keyword.operator",
-			"match": "[-+*/\\\\!$%&=?^:;,.<>|@#]"
+			"name": "keyword.operator.append",
+			"match": "->|=>|[-+*/\\\\!&=?^:;<>|]|\\.\\.[.=<]?"
 		}
-	},
-	"scopeName": "source.ap"
+	}
 }
