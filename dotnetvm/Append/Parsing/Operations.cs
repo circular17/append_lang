@@ -23,6 +23,7 @@
         public const string IntDivision = "div";
         public const string Modulo = "mod";
         public const string Percent = "%";
+        public const string Degree = "°";
         public const string Ternary = "? else";
         public const string Case = "|";
         public const string Piping = "\\";
@@ -32,7 +33,7 @@
         {
             return c < '0' || c > '9' && c < 'A'
                 || c > 'Z' && c < 'a'
-                || c > 'z' && c <= '~';
+                || c > 'z' && c <= '~' || c == Degree[0];
         }
 
         public static bool IsOperator(string name)

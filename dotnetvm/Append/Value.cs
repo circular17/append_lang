@@ -45,7 +45,8 @@ namespace Append
         /// </summary>
         public static Value DefaultFor(TypeId Type)
             => Type == TypeId.String ? FromString("") : Type == TypeId.Decimal ? FromDecimal(0)
-                : Type == TypeId.Percent ? PercentNumber.FromDecimal(FromDecimal(0)) : new(Type, new Data64());
+                : Type == TypeId.Percent ? PercentNumber.FromDecimal(FromDecimal(0))
+                : Type == TypeId.Angle ? AngleNumber.FromDecimal(FromDecimal(0)) : new(Type, new Data64());
 
         /// <summary>
         /// Tells that the value is going to be used in several places
@@ -76,6 +77,7 @@ namespace Append
                 TypeId.Float => FloatTypeDef.Format(Data.Float),
                 TypeId.Decimal => DecimalNumber.Format(this),
                 TypeId.Percent => PercentNumber.Format(this),
+                TypeId.Angle => AngleNumber.Format(this),
                 TypeId.Codepoint => CodepointTypeDef.Format(Data.Int),
                 TypeId.String => (string)Object!,
                 TypeId.Range or TypeId.Picture => Object!.ToString()!,

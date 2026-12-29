@@ -1616,6 +1616,13 @@ namespace Append.Parsing
                 return new ASTConst(Types.PercentNumber.FromLiteral(text) ?? throw new ParsingException(
                     $"The number {text} cannot be exactly a percentage, which has up to 28 digits.", position));
             }
+            if (TryToken(TokenKind.Operator, Operations.Degree))
+            {
+                if (!Finished && Tokens[_index].Start == percentPosition + 1 && Tokens[_index].ToString() is "C" or "F")
+                    throw new ParsingException($"'{Operations.Degree}' is for angles, and there is no type for temperatures.", percentPosition);
+                return new ASTConst(Types.AngleNumber.FromLiteral(text) ?? throw new ParsingException(
+                    $"The number {text} cannot be exactly an angle, which has up to 28 digits.", position));
+            }
             if (text.AsSpan().IndexOfAny(".eE") >= 0)
             {
                 if (double.TryParse(text, CultureInfo.InvariantCulture, out var floatValue) 
@@ -1652,6 +1659,8 @@ namespace Append.Parsing
             }
             if (IsToken(TokenKind.Operator) && Tokens[_index].ToString() == Operations.Percent)
                 throw MisplacedPercent(CurrentPosition);
+            if (IsToken(TokenKind.Operator) && Tokens[_index].ToString() == Operations.Degree)
+                throw new ParsingException("'°' only follows a number, like in '90°'. For something else, multiply it by 1°, like in 'n * 1°'.", CurrentPosition);
             return true;
         }
 

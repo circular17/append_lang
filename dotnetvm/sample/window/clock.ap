@@ -1,0 +1,33 @@
+// A clock that starts at ten past ten. Close the window to end the program.
+
+let start = 36600.0  // in seconds
+let minute = 60.0
+let hour = 3600.0
+
+// Point of the clock. 0° is at the top and the angle turns to the right.
+func a: angle 'at' distance: float -> (float, float)
+  => (200 + distance * (a sin), 200 - distance * (a cos))
+
+func time: float 'clock' -> [picture] {
+  var picture = [
+    (200, 200) circle 180 \ color #gray
+    (200, 200) circle 170 \ color #white
+  ]
+  0..<60 loop @i {
+    let mark = i * 6°
+    let length = i mod 5 = 0 ? 20.0 else 8.0
+    picture ++= [mark at 160 \ line (mark at (160 - length))]
+  }
+  let seconds = start + time
+  let hours = seconds / (12 * hour) * 360°
+  let minutes = seconds / hour * 360°
+  let quick = seconds / minute * 360°
+  return picture ++ [
+    (200, 200) line (hours at 90)
+    (200, 200) line (minutes at 130)
+    (200, 200) line (quick at 145) \ color #red
+    (200, 200) circle 6 \ color #red
+  ]
+}
+
+(400, 400) animate clock

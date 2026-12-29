@@ -20,6 +20,7 @@ namespace Append.Types
             RegisterType(typeManager, scope, TypeId.Codepoint, new CodepointTypeDef());
             RegisterType(typeManager, scope, TypeId.Decimal, new DecimalTypeDef());
             RegisterType(typeManager, scope, TypeId.Percent, new PercentTypeDef());
+            RegisterType(typeManager, scope, TypeId.Angle, new AngleTypeDef());
 
             RegisterType(typeManager, scope, TypeId.BoxedBool, boolType);
             RegisterType(typeManager, scope, TypeId.BoxedInt, intType);
@@ -45,6 +46,21 @@ namespace Append.Types
             AddBinary(typeManager, scope, new(RangeValue.Excluded, TypeId.Int, TypeId.Int, 
                 (start, end) => MakeRange(start, end, false), TypeId.Range));
         }
+
+        /// <param name="pairs">Types of two numbers: an int and a float can be mixed</param>
+        public static void AddDirection(TypeManager typeManager, Scope scope, TypeId[] pairs)
+        {
+            foreach (var pair in pairs)
+                AddUnary(typeManager, scope, new(Direction, pair, p =>
+                {
+                    var items = ((TupleValue)p.Object!).Items;
+                    return AngleNumber.Direction(ToFloat(items[0]), ToFloat(items[1]));
+                }, TypeId.Angle));
+
+            static double ToFloat(Value number) => number.TypeId == TypeId.Int ? Number.ToFloat(number.Data.Int) : number.Data.Float;
+        }
+
+        public const string Direction = "direction";
 
         public static void AddPictureFunctions(TypeManager typeManager, Scope scope, TypeId list, TypeId color, TypeId[] pairs, 
             TypeId[] animations)
@@ -204,11 +220,11 @@ namespace Append.Types
                     (s, culture) => ToOptional(ParseWithCulture(s, culture)), type));
             }
 
-            if (!definition.CanFail && definition.ValueType is TypeId.Int or TypeId.Float or TypeId.Decimal or TypeId.Percent)
+            if (!definition.CanFail && definition.ValueType is TypeId.Int or TypeId.Float or TypeId.Decimal or TypeId.Percent or TypeId.Angle)
                 AddUnary(typeManager, scope, new(Finite, definition.ValueType, n => Value.FromObject(n.TypeId switch
                 {
                     TypeId.Float => double.IsFinite(n.Data.Float),
-                    TypeId.Decimal or TypeId.Percent => DecimalNumber.IsFinite(n),
+                    TypeId.Decimal or TypeId.Percent or TypeId.Angle => DecimalNumber.IsFinite(n),
                     _ => Number.IsFinite(n.Data.Int)
                 } ? new TagValue(definition.Ok, n) : new TagValue(definition.Missing, Value.Void), type), type));
         }

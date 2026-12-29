@@ -62,6 +62,7 @@ namespace Append.Test
             TestSession();
             TestPictures();
             TestTagContent();
+            TestAngle();
             TestSharedLists();
             TestAmbiguousCalls();
             TestMatch();
@@ -919,7 +920,7 @@ namespace Append.Test
             IsFormatted("type a = int | [string] | #x\nvar v: int | string = 5\nv\n| @n: int -> n\n| _: string -> 0");
 
             const string v5 = "var v: (int | string) = 5\n";
-            Fails(v5 + "v + 1", "line 2, column 3: There is no function '+' for ((int | string), int). It exists for (int, int) or (float, float) or (decimal, decimal) or (percent, percent).");
+            Fails(v5 + "v + 1", "line 2, column 3: There is no function '+' for ((int | string), int). It exists for (int, int) or (float, float) or (decimal, decimal) or (percent, percent) or other types.");
             Fails(v5 + "var n: int = v", "line 2, column 14: The variable 'n' is of type int but the value is of type (int | string).");
             Fails(v5 + "v := 2.5", "line 2, column 6: The variable 'v' is of type (int | string) but the value is of type float.");
             Fails(v5 + "v | @n: int -> n", "line 2, column 1: The value _: string is not handled.");
@@ -1083,7 +1084,7 @@ namespace Append.Test
             Gives("type T-t = #a T-opt | #b T\ntype T-opt = T-t | #no\nlet x: int-t = #a (#a #no)\nx", "#a (#a #no)");
             Gives("var like = 5\nlike + 1", "6");
             IsFormatted("type K-V-table = [(K, V)]\nany T func list: [T] 'second' -> T? => list at 1\nany T like int, U\nfunc {. x = @ax: T, y = @ay: U } 'plus' {. x = @bx: T, y = @by: U }\n  => {. x = ax + bx, y = ay }\nany T func t: T-int-table 'f' {\n  1\n}");
-            Fails("any T like int func a: T 'add' b: T => a + b\nyes add no", "line 2, column 5: 'add' cannot be used with T = bool: There is no function '+' for (bool, bool). It exists for (int, int) or (float, float) or (decimal, decimal) or (percent, percent).");
+            Fails("any T like int func a: T 'add' b: T => a + b\nyes add no", "line 2, column 5: 'add' cannot be used with T = bool: There is no function '+' for (bool, bool). It exists for (int, int) or (float, float) or (decimal, decimal) or (percent, percent) or other types.");
             Fails("any T func a: T 'add' b: T => a + b", "line 1, column 33: There is no function '+' for (any T, any T). As T can be anything, write for example 'any T like int' to use what an int can do.");
             Fails("any T like int func a: T 'add' b: T => a ++ b", null);
             Fails("any T func a: T 'same' b: T => a = b\n1 same \"a\"", "line 2, column 3: There is no function 'same' for (int, string). It exists for (any T, any T).");
@@ -2267,6 +2268,105 @@ namespace Append.Test
             Gives("#some 5 float", "#some 5.0");
         }
 
+        private void TestAngle()
+        {
+            Gives("90°", "90°");
+            Gives("12.50°", "12.5°");
+            Gives("-90°", "-90°");
+            Gives("90 °", "90°");
+            Gives("90°sin", "1.0");
+            Gives("0.1° + 0.2°", "0.3°");
+            Gives("90° - 100°", "-10°");
+            Gives("350° + 20°", "370°");
+            Gives("370.5° mod 360°", "10.5°");
+            Gives("-90° mod 360°", "-90°");
+            Gives("800° div 360°", "2");
+            Gives("90° / 360°", "0.25");
+            Gives("90° / 2", "45°");
+            Gives("90° / 2.5", "36°");
+            Gives("2 * 45°", "90°");
+            Gives("45° * 2", "90°");
+            Gives("2.5 * 90°", "225°");
+            Gives("50% * 90°", "45°");
+            Gives("0.1° * 3600", "360°");
+            Gives("1° / 3 * 3 = 1°", "no");
+            Gives("90° = 90.0°", "yes");
+            Gives("10° < 9°", "no");
+            Gives("[20°, 5°] sort '<'", "[5°, 20°]");
+            Gives("[10°, 20°] reduce 0°; '+'", "30°");
+            Gives("\"{45°}\"", "\"45°\"");
+            Gives("45° string", "\"45°\"");
+            Gives("12.5° string \"fr-FR\"", "\"12,5°\"");
+            Gives("100° / 3 \\ round 1", "33.3°");
+            Gives("100° / 3 \\ decimals 2", "\"33.33°\"");
+            Gives("90° / 0", "#inf");
+            Gives("90° / 0 \\ sin", "#undef");
+            Gives("90° / 0 \\ finite", "#none");
+            Gives("90° finite", "#ok 90°");
+            Gives("90° | 90° -> \"a\" | _ -> \"b\"", "\"a\"");
+            Gives("#ok (-5°)", "#ok (-5°)");
+            Gives("[0°, 30°, 45°, 60°, 90°, 180°, 270°, 360°, -30°, 720°] map sin", "[0.0, 0.5, 0.7071067811865476, 0.8660254037844386, 1.0, 0.0, -1.0, 0.0, -0.5, 0.0]");
+            Gives("[0°, 30°, 45°, 60°, 90°, 180°, 270°, 360°, -60°, 720°] map cos", "[1.0, 0.8660254037844386, 0.7071067811865476, 0.5, 0.0, -1.0, 0.0, 1.0, 0.5, 1.0]");
+            Gives("[0°, 45°, 60°, 90°, 135°, 180°, 270°, -45°] map tan", "[0.0, 1.0, 1.7320508075688772, #inf, -1.0, 0.0, -#inf, -1.0]");
+            Gives("[0.0, 0.5, 0.5 sqrt, 0.75 sqrt, 1.0, -0.5, -1.0, 1.5] map asin", "[0°, 30°, 45°, 60°, 90°, -30°, -90°, #undef]");
+            Gives("[0.0, 0.5, 0.5 sqrt, 0.75 sqrt, 1.0, -0.5, -1.0, 1.5] map acos", "[90°, 60°, 45°, 30°, 0°, 120°, 180°, #undef]");
+            Gives("[0.0, 1.0, 3 sqrt, -1.0, #inf, -#inf] map atan", "[0°, 45°, 60°, -45°, 90°, -90°]");
+            Gives("1 asin", "90°");
+            Gives("0.0 sin", "0.0");
+            Gives("1.0 cos", "0.5403023058681398");
+            Gives("180° radians", "3.141592653589793");
+            Gives("90° radians", "1.5707963267948966");
+            Gives("180° radians \\ angle", "180°");
+            Gives("1.5 angle", "85.9436692696235°");
+            Gives("[(1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1), (0, -1)] map direction", "[0°, 45°, 90°, 135°, 180°, -135°, -90°]");
+            Gives("(1.5, 1.5) direction", "45°");
+            Gives("(0, 0) direction", "#undef");
+            Gives("2 sqrt", "1.4142135623730951");
+            Gives("2.25 sqrt", "1.5");
+            Gives("-1.0 sqrt", "#undef");
+            Gives("-5 abs", "5");
+            Gives("-2.5 abs", "2.5");
+            Gives("-5% abs", "5%");
+            Gives("-5° abs", "5°");
+            Gives("5 abs", "5");
+            Gives("(-1 / 0) abs", "#inf");
+            Gives("3 min 5", "3");
+            Gives("3 max 5", "5");
+            Gives("1.5 min 2.5", "1.5");
+            Gives("10° max 5°", "10°");
+            Gives("10% min 5%", "5%");
+            Gives("(0.0 / 0) min 1.0", "#undef");
+            Gives("1.0 max (0.0 / 0)", "#undef");
+            Gives("[3, 9, 2] reduce #inf; min", "2");
+            Gives("let n = 45\nn * 1°", "45°");
+            Gives("let a = 45°\na / 1°", "45");
+            Gives("let d: decimal = -2.5\nd abs", "2.5");
+            Gives("var a: angle\na += 30°\na *= 2\na", "60°");
+            Gives("func a: angle 'half' => a / 2\n90° half", "45°");
+            Gives("let n = 16\nn sqrt", "4.0");
+            Gives("func a: int 'sin' => a * 2\n90 sin", "180");
+            Gives("func a: int 'min' b: int => 0\n3 min 5", "0");
+            Gives("type t = float | angle\nlet a: t = 20°\na | @n: float -> \"n\" | @b: angle -> \"{b}\"", "\"20°\"");
+            Gives("var s = 0°\n0..<3600 loop @i { s += 0.1° }\ns = 360°", "yes");
+            Gives("-900..=900 \\ where @i => ((i * 0.1° \\ sin \\ asin) != i * 0.1°)", "[]");
+            Gives("0..=1800 \\ where @i => ((i * 0.1° \\ cos \\ acos) != i * 0.1°)", "[]");
+            Gives("-899..=899 \\ where @i => ((i * 0.1° \\ tan \\ atan) != i * 0.1°)", "[]");
+            Gives("-1799..=1800 \\ where @i => ((i * 0.1° \\ cos, i * 0.1° \\ sin) direction != i * 0.1°)", "[]");
+            Gives("-3600..=3600 \\ where @i => ((i * 0.1° \\ radians \\ angle) != i * 0.1°)", "[]");
+            Gives("-3600..=3600 \\ where @i => (((i * 0.1° \\ sin) - (i * 0.1° \\ radians \\ sin) \\ abs) > 0.000000000000003)", "[]");
+            Gives("-3600..=3600 \\ where @i => (((i * 0.1° \\ cos) - (i * 0.1° \\ radians \\ cos) \\ abs) > 0.000000000000003)", "[]");
+            Gives("-360..=360 \\ where @i => ((i * 1° \\ sin) != ((i + 360) * 1° \\ sin) or (i * 1° \\ cos) != ((90 - i) * 1° \\ sin))", "[]");
+            Fails("90 sin", "line 1, column 4: An integer can be confused with degrees: write '90°' for degrees or '90.0' for radians.");
+            Fails("45 angle", "line 1, column 4: An integer can be confused with degrees: write '45°' for degrees or '45.0' for radians.");
+            Fails("let n = 45\nn cos", "line 2, column 3: There is no function 'cos' for (int). To convert the int, write 'n * 1°' if it is in degrees or 'n float' if it is in radians.");
+            Fails("let n = 45\nn°", "line 2, column 2: '°' only follows a number, like in '90°'. For something else, multiply it by 1°, like in 'n * 1°'.");
+            Fails("20°C", "line 1, column 3: '°' is for angles, and there is no type for temperatures.");
+            Fails("90° float", "line 1, column 5: There is no function 'float' for (angle). Write 'a / 1°' for degrees or 'a radians'.");
+            Fails("90° + 1", null);
+            Fails("90° * 90°", null);
+            Fails("5 / 90°", null);
+        }
+
         private void TestMatch()
         {
             const string opt = "type opt = #some int | #none\n";
@@ -2510,7 +2610,7 @@ namespace Append.Test
             Fails("\"a {1 print}\"", "line 1, column 7: There is no value to write in the string.");
             Fails("\"a\" ++ 1", "line 1, column 5: There is no function '++' for (string, int). It exists for (string, string) or (string, codepoint) or (codepoint, string).");
             Fails("\"a\" ++ 1 + 2 string", "line 1, column 10: There is no function '+' for (int, string). "
-                + "It exists for (int, int) or (float, float) or (decimal, decimal) or (percent, percent).");
+                + "It exists for (int, int) or (float, float) or (decimal, decimal) or (percent, percent) or other types.");
             Fails("9223372036854775808", "line 1, column 1: Number out of range: 9223372036854775808");
             Fails("func a 'f' => a", "line 1, column 8: Missing type.");
             Fails("func a: int '&' b: int => a", null);

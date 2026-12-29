@@ -537,15 +537,28 @@ namespace Append
                 + "or store it in a variable with a type.", number.Position);
         }
 
+        /// <summary>
+        /// Types of two numbers, each one being an int or a float
+        /// </summary>
+        private TypeId[] FindPairTypes()
+        {
+            TypeId[] numbers = [TypeId.Int, TypeId.Float];
+            return [.. numbers.SelectMany(x => numbers.Select(y => FindTupleType([x, y])))];
+        }
+
+        /// <summary>
+        /// Functions that need either an angle or a float in radians
+        /// </summary>
+        private static bool UsesRadians(string functionName) => functionName is "sin" or "cos" or "tan" or "angle";
+
         private void CreatePictureFunctions()
         {
             if (GlobalScope.FindFunctions("svg").Any())
                 return;
-            TypeId[] numbers = [TypeId.Int, TypeId.Float];
             var list = FindListType(TypeId.Picture);
             NativeTypes.AddPictureFunctions(Types, GlobalScope, list, 
                 FindType(PictureFunctions.ColorTypeName, _definitions[PictureFunctions.ColorTypeName]),
-                [.. numbers.SelectMany(x => numbers.Select(y => FindTupleType([x, y])))],
+                FindPairTypes(),
                 [FindFunctionType([TypeId.Float], list), FindFunctionType([TypeId.Float], TypeId.Picture)]);
         }
 
@@ -555,8 +568,13 @@ namespace Append
         private void CreateTypesFor(string functionName)
         {
             if (functionName == NativeTypes.Finite)
-                foreach (var type in new[] { TypeId.Int, TypeId.Float, TypeId.Decimal, TypeId.Percent })
+                foreach (var type in new[] { TypeId.Int, TypeId.Float, TypeId.Decimal, TypeId.Percent, TypeId.Angle })
                     FindOutcomeType(type, canFail: false);
+            else if (functionName == NativeTypes.Direction)
+            {
+                if (!GlobalScope.FindFunctions(functionName).Any(f => f.Intrinsic != null))
+                    NativeTypes.AddDirection(Types, GlobalScope, FindPairTypes());
+            }
             else if (PictureFunctions.Names.Contains(functionName))
                 CreatePictureFunctions();
             else if (functionName is "at" or "first" or "last" or "codepoint")
@@ -750,6 +768,7 @@ namespace Append
                 TypeId.Float => "0.0",
                 TypeId.Decimal => "0",
                 TypeId.Percent => "0%",
+                TypeId.Angle => "0°",
                 TypeId.Bool => "no",
                 TypeId.String => "\"\"",
                 _ => FindList(type) != null || FindDictionary(type) != null ? "[]" : "(...)"
@@ -2097,7 +2116,7 @@ namespace Append
         /// </summary>
         private bool CanBe(ASTNode node, TypeId type)
         {
-            var isSimple = type is TypeId.Int or TypeId.Float or TypeId.Decimal or TypeId.Percent or TypeId.Bool or TypeId.String or TypeId.Codepoint;
+            var isSimple = type is TypeId.Int or TypeId.Float or TypeId.Decimal or TypeId.Percent or TypeId.Angle or TypeId.Bool or TypeId.String or TypeId.Codepoint;
             return node switch
             {
                 ASTConst when type == TypeId.Codepoint => IsCodepointLiteral(node, out _),
@@ -2174,6 +2193,11 @@ namespace Append
             if (call is { FunctionName: "percent", Parameters: [ASTConst { Value: { TypeId: TypeId.Int } number }] }
                 && scope.FindFunctions("percent").All(f => f.Intrinsic != null))
                 throw new CompileException($"Write '{number}%' for a percentage.", call.Position);
+
+            // "90 sin" was probably written without thinking of radians
+            if (UsesRadians(call.FunctionName) && call.Parameters is [ASTConst { Value: { TypeId: TypeId.Int } integer }]
+                && scope.FindFunctions(call.FunctionName).All(f => f.Intrinsic != null))
+                throw new CompileException($"An integer can be confused with degrees: write '{integer}°' for degrees or '{integer}.0' for radians.", call.Position);
 
             if (call.FunctionName == "list")
                 FindListType(TypeId.Int); // for the conversion of a range
@@ -2265,6 +2289,10 @@ namespace Append
                     };
                 else if (call.FunctionName == "percent" && types is [TypeId.Int])
                     message += " If it is the number before the sign, divide it by 100: '(n / 100) percent'.";
+                else if (UsesRadians(call.FunctionName) && types is [TypeId.Int])
+                    message += $" To convert the int, write '{NameIn(call)} * 1°' if it is in degrees or '{NameIn(call)} float' if it is in radians.";
+                else if (call.FunctionName is "float" or "decimal" && types is [TypeId.Angle])
+                    message += $" Write '{NameIn(call)} / 1°' for degrees or '{NameIn(call)} radians'.";
                 else if (call.FunctionName is "+" or "-" && types.Length == 2 && types.Contains(TypeId.Percent) && types.Any(IsNumber))
                     message += DescribePercentAddition(call);
                 else if (types.Length == 2 && types.Contains(TypeId.Int) && types.Contains(TypeId.Float)
@@ -2316,6 +2344,8 @@ namespace Append
         /// <summary>
         /// "price + 20%" could be seen as an increase of the price, as on a calculator
         /// </summary>
+        private static string NameIn(ASTCall call) => call.Parameters[0] is ASTReadVar read ? read.VarName : "a";
+
         private static string DescribePercentAddition(ASTCall call)
         {
             if (call.Parameters[1] is not ASTConst { Value: { TypeId: TypeId.Percent } percent })
