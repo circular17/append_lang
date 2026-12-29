@@ -75,6 +75,32 @@
             return IsFinite(b) ? a % b : a;
         }
 
+        /// <summary>
+        /// The result is #undef when it is not an integer, which can happen with a negative exponent
+        /// </summary>
+        public static long Power(long a, long b)
+        {
+            if (!IsFinite(a) || !IsFinite(b) || b < 0)
+            {
+                var power = Power(ToFloat(a), ToFloat(b));
+                return double.IsFinite(power) && (power != Math.Truncate(power) || power == 0 && IsFinite(a) && IsFinite(b)) ? Undefined : FromFloat(power);
+            }
+            long result = 1;
+            while (true)
+            {
+                if ((b & 1) != 0)
+                    result = Multiply(result, a);
+                b >>= 1;
+                if (b == 0)
+                    return result;
+                a = Multiply(a, a);
+            }
+        }
+
+        // contrary to .NET, #undef is always kept
+        public static double Power(double a, double b) 
+            => double.IsNaN(a) || double.IsNaN(b) ? double.NaN : a == 0 && b < 0 ? double.PositiveInfinity : Math.Pow(a, b) + 0.0;
+
         public static bool AreEqual(double a, double b) => a == b || double.IsNaN(a) && double.IsNaN(b);
 
         // #undef is not less or greater than anything

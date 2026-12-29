@@ -2192,6 +2192,10 @@ namespace Append
             if (function.Intrinsic != null)
             {
                 resolved = function.Intrinsic(call.Parameters);
+                if (function.Name == Operations.Exponentiation && types is [TypeId.Int, TypeId.Int] 
+                    && call.Parameters[1] is ASTConst { Value.Data.Int: < 0 })
+                    return new ASTBinaryIntrinsic(call.Parameters[0], call.Parameters[1], BinaryIntrinsic.InversePower) 
+                        { Type = TypeId.Float, Position = call.Position };
                 // these ones give back the parameter
                 if (function.Name is not ("fill" or "recover") && call.Parameters.All(IsPure))
                     foreach (var parameter in call.Parameters)
