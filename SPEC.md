@@ -741,7 +741,7 @@ age ticketPrice \ require           // leaves the function with the same #err
 10 divide n \ require "n is zero"    // leaves the function with #err "n is zero"
 ```
 
-- When calling the built-in `default` or `recover`, the fallback is evaluated only for `#none` or `#err`, respectively. For example, `[7] at 0 \ default [7][9]` gives 7 without reading index 9. This also works when the function is passed as a value. For a function value of type `(T?; T => T)` or `(T!; T => T)`, the function is looked up after the first argument and before the second. User-defined functions still receive both arguments.
+- When calling the built-in `default` or `recover`, the fallback is evaluated only for `#none` or `#err`, respectively. For example, `[7] at 0 \ default [7][9]` gives 7 without reading index 9. As other functions always receive all their arguments, these two cannot be used as values: write `@x => x default 0` instead of `'default'`.
 - `require` is written like a function but is a reserved word, because it can leave the function where it is. The return type of this function must be declared with `?` or `!`, according to how it leaves. The message is evaluated only if it is needed.
 - In the main program, `require` stops the program and shows the message.
 - An error cannot be ignored: calling a function that returns a type with `!` without using the result does not compile.

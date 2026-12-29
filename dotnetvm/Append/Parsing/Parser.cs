@@ -1603,9 +1603,10 @@ namespace Append.Parsing
         {
             if (arguments.Length == 0 && IsToken(TokenKind.Keyword) && Tokens[_index].ToString() == ASTRequire.Name)
                 throw MissingPipe(functionName, ASTRequire.Name, CurrentPosition);
-            if (arguments is [ASTReadVar next] && !Finished && Tokens[_index].Kind is TokenKind.Number or TokenKind.String 
+            if (arguments is [ASTReadVar next] && !Finished && (Tokens[_index].Kind is TokenKind.Number or TokenKind.String 
                 or TokenKind.Tag or TokenKind.Capture or TokenKind.AtSign or TokenKind.SingleQuote
-                or TokenKind.OpenBracket or TokenKind.OpenRecord or TokenKind.Void)
+                or TokenKind.OpenBracket or TokenKind.OpenRecord or TokenKind.Void
+                || new[] { Types.Number.InfinityName, Types.Number.UndefinedName, "yes", "no" }.Any(IsKeyword)))
                 throw MissingPipe(functionName, next.VarName, next.Position);
         }
 

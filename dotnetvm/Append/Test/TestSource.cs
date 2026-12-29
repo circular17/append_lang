@@ -1152,9 +1152,20 @@ namespace Append.Test
             Gives("let xs = [7]\nxs at 0 \\ default xs[9]", "7");
             Gives("let n: int! = #ok 4\nn recover [1][9]", "4");
             Gives("var d = [1 -> 2]\nd[1] default [1][9] += 3\nd[1]", "#ok 5");
-            Gives("let x: int? = #ok 3\nlet f: (int?; int => int) = 'default'\nx f [1][9]", "3");
-            Gives("let x: int! = #ok 4\nlet f: (int!; int => int) = 'recover'\nx f [1][9]", "4");
-            Gives("let x: int? = #none\nlet f: (int?; int => int) = 'default'\nx f 8", "8");
+            const string NotValue = "' cannot be used as a value, because it evaluates its second parameter only if it is needed. "
+                + "Write a function that calls it, for example: @x => x ";
+            Fails("let f: (int?; int => int) = 'default'", "line 1, column 29: 'default" + NotValue + "default 0");
+            Fails("let f: (int!; int => int) = 'recover'", "line 1, column 29: 'recover" + NotValue + "recover 0");
+            Fails("let f: (int?; int => int) = default", "line 1, column 29: 'default" + NotValue + "default 0");
+            Fails("let f = 'default'", "line 1, column 9: 'default" + NotValue + "default 0");
+            Fails("let f: (bool?; bool => bool) = !default", "line 1, column 33: 'default" + NotValue + "default 0");
+            Gives("let x: int? = #none\nlet f: (int?; int => int) = @a; @b => a default b\nx f 8", "8");
+            Gives("let l: [int?] = [#ok 1, #none]\nl map @x => x default 0", "[1, 0]");
+            Gives("func a: int 'default' b: int -> int => a = 0 ? b else a\nlet f: (int; int => int) = 'default'\n0 f 4", "4");
+            Fails("func a: int 'default' b: int -> int => a = 0 ? b else a\nlet f: (int?; int => int) = 'default'", null);
+            Gives("let default = 5\ndefault + 1", "6");
+            Fails("func a: int 'inc' -> int => a + 1\n2 max inc inf", "line 2, column 7: To apply 'inc' to the result of 'max', write '\\' between them: 'max \\ inc'.");
+            Fails("func a: int 'inc' -> int => a + 1\n2 max inc undef", "line 2, column 7: To apply 'inc' to the result of 'max', write '\\' between them: 'max \\ inc'.");
             Gives("func x: int? 'add' y: int => (x default 0) + y\nlet f = 'add'\nlet x: int? = #ok 3\nx f 8", "11");
             const string fallback = "func () 'other' {\n \"called\" print\n 9\n}\n";
             Prints(fallback + "let x: int? = #none\nx default () other \\ print", "called\n9\n");

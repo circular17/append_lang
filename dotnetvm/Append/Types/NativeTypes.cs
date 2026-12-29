@@ -198,7 +198,7 @@ namespace Append.Types
                 AddFileFunctions(typeManager, scope, type, definition);
             if (definition.ValueType == TypeId.Void)
                 return;
-            var name = definition.CanFail ? "recover" : "default";
+            var name = definition.CanFail ? ASTFallback.Recover : ASTFallback.Default;
             AddIntrinsic(typeManager, scope, name, [type, definition.ValueType], definition.ValueType,
                 p => new ASTFallback(name, p));
 

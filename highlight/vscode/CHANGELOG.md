@@ -1,5 +1,9 @@
 # Change Log
 
+## 0.1.2
+
+- `inf` and `undef` are written without `#`
+
 ## 0.1.1
 
 - Names between backticks, for example `` `next` ``

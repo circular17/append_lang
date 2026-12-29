@@ -1,4 +1,4 @@
-using Append.Parsing;
+﻿using Append.Parsing;
 using Append.Types;
 
 namespace Append.AST
@@ -8,6 +8,9 @@ namespace Append.AST
     /// </summary>
     internal class ASTFallback(string name, ASTNode[] parameters) : ASTNode
     {
+        public const string Default = "default";
+        public const string Recover = "recover";
+
         internal override int SubNodeCount => 2;
         internal override ASTNode GetSubNode(int index) => parameters[index];
         internal override void SetSubNode(int index, ASTNode node) => parameters[index] = node;

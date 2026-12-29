@@ -2217,6 +2217,7 @@ namespace Append
             if (node is ASTCall { FunctionName: Operations.BitNegationStrong, Parameters: [ASTReadVar or ASTFunctionRef] } negation)
             {
                 var name = negation.Parameters[0] is ASTFunctionRef reference ? reference.FunctionName : ((ASTReadVar)negation.Parameters[0]).VarName;
+                CheckCanBeValue(name, scope, negation.Parameters[0].Position);
                 // the function can itself be in a variable, which must not be hidden
                 var prefix = name.StartsWith("value") ? "item" : "value";
                 string[] parameters = [.. Enumerable.Range(1, parameterCount).Select(i => $"{prefix}{i}")];
@@ -2236,6 +2237,23 @@ namespace Append
                 && (scope.FindFunctions(read.VarName).Any() || scope.FindGenericFunctions(read.VarName).Any());
 
         /// <summary>
+        /// Whether it is the native "default" or "recover", which evaluates its second parameter only if it is needed
+        /// </summary>
+        private static bool IsNativeFallback(ASTFunction function)
+            => function.Intrinsic != null && function.Name is ASTFallback.Default or ASTFallback.Recover;
+
+        /// <summary>
+        /// A function used as a value receives all its parameters, contrary to the native "default" and "recover"
+        /// </summary>
+        private static void CheckCanBeValue(string functionName, Scope scope, int position)
+        {
+            if (functionName is ASTFallback.Default or ASTFallback.Recover && !scope.TryFindVariable(functionName, out _)
+                && scope.FindFunctions(functionName).All(IsNativeFallback) && !scope.FindGenericFunctions(functionName).Any())
+                throw new CompileException($"'{functionName}' cannot be used as a value, because it evaluates its second parameter "
+                    + $"only if it is needed. Write a function that calls it, for example: @x => x {functionName} 0", position);
+        }
+
+        /// <summary>
         /// Finds the function to use as a value
         /// </summary>
         /// <param name="expected">Types that would be suitable, with None as a result if any is suitable. 
@@ -2244,7 +2262,8 @@ namespace Append
             (TypeId[] Parameters, TypeId ReturnType)[]? expected)
         {
             CreateTypesFor(reference.FunctionName);
-            var functions = scope.FindFunctions(reference.FunctionName).ToArray();
+            CheckCanBeValue(reference.FunctionName, scope, reference.Position);
+            var functions = scope.FindFunctions(reference.FunctionName).Where(f => !IsNativeFallback(f)).ToArray();
             var generic = scope.FindGenericFunctions(reference.FunctionName).ToArray();
             if (functions.Length == 0 && generic.Length == 0)
                 throw new CompileException($"There is no function '{reference.FunctionName}'.", reference.Position);
@@ -2311,7 +2330,6 @@ namespace Append
             function.Body = intrinsic.Intrinsic!([.. function.Parameters.Select(p => 
                 new ASTReadVar(p.Name) { Variable = p, Type = p.TypeId })]);
             function.Body.Type = function.ReturnType;
-            function.IsFallbackWrapper = function.Body is ASTFallback;
             if (IsNativeDetails(intrinsic) && PrepareDetails(function.Variables[0].TypeId, function))
             {
                 // the calculated fields can use functions reading variables of the main program
@@ -2358,8 +2376,6 @@ namespace Append
             for (int i = 0; i < call.SubNodeCount; i++)
                 CheckValue(call, i, scope, context, type.Parameters[i], $"parameter {i + 1} of '{call.CalledFunctionName}'");
             call.Type = type.ReturnType;
-            call.MayBeFallback = type.Parameters is [var first, var second] && second == type.ReturnType
-                && FindOutcome(first)?.ValueType == second;
         }
 
         /// <summary>
@@ -2681,7 +2697,7 @@ namespace Append
                     return new ASTBinaryIntrinsic(call.Parameters[0], call.Parameters[1], BinaryIntrinsic.InversePower) 
                         { Type = TypeId.Float, Position = call.Position };
                 // these ones give back the parameter
-                if (function.Name is not ("default" or "recover" or ASTDetails.Inspect) && call.Parameters.All(IsPure))
+                if (function.Name is not (ASTFallback.Default or ASTFallback.Recover or ASTDetails.Inspect) && call.Parameters.All(IsPure))
                     foreach (var parameter in call.Parameters)
                         Borrow(parameter);
             }
