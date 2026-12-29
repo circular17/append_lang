@@ -1326,16 +1326,28 @@ namespace Append
             {
                 // the types of the program give an indication, in particular for "[]" and lambdas
                 var tags = suitable.Length > 0 ? suitable.Select(t => t.Tag) : _definedTags.Where(t => t.Name == node.TagName);
-                contentType = CheckSubNode(node, 0, scope, context, used: true, tail: false, 
-                    [.. tags.Where(t => t.HasContent).Select(t => t.ContentType).Distinct()]);
+                TypeId[] contentTypes = [.. tags.Where(t => t.HasContent).Select(t => t.ContentType).Distinct()];
+                var content = node.GetSubNode(0);
+                CreateTypesForNames(content);
+                if (content is ASTReadVar read && IsFunctionName(read, scope) && !contentTypes.Any(t => Types.GetTypeDef(t) is FunctionTypeDef))
+                    throw new CompileException($"What follows a tag is its content. To apply '{read.VarName}' to #{node.TagName}, "
+                        + $"write '#{node.TagName} \\ {read.VarName}'. To use it as a value, write it between quotes.", read.Position);
+                var call = content is ASTCall { Parameters.Length: > 0 } inner && !Operations.IsOperator(inner.FunctionName) ? inner : null;
+                if (call != null)
+                    call.OuterTag = node.TagName;
+                contentType = CheckSubNode(node, 0, scope, context, used: true, tail: false, contentTypes);
                 if (contentType is TypeId.None or TypeId.Void)
-                    throw new CompileException($"There is no value to put in #{node.TagName}.", PositionOf(node.GetSubNode(0), node));
+                    throw new CompileException($"There is no value to put in #{node.TagName}."
+                        + (call != null ? DescribeTagPipe(call.FunctionName, node.TagName) : ""), PositionOf(node.GetSubNode(0), node));
             }
             // without a precise expectation, the type is the tag itself, that can be converted afterwards
             node.Tag = Types.FindTag(node.TagName, contentType);
             suitable = [.. suitable.Where(t => t.Tag == node.Tag)];
             node.Type = suitable.Length == 1 ? suitable[0].Id : FindSingleTagType(node.Tag);
         }
+
+        private static string DescribeTagPipe(string functionName, string tagName)
+            => $" To apply '{functionName}' to #{tagName} with its content, write '\\' before '{functionName}'.";
 
         private TagTypeDef? FindTagType(TypeId type)
             => type == TypeId.None ? null : Types.GetTypeDef(type) as TagTypeDef;
@@ -2262,6 +2274,9 @@ namespace Append
                 else if (types is [TypeId.Decimal, TypeId.Float] or [TypeId.Float, TypeId.Decimal]
                     && functions.Any(f => f.SameParameterTypes([TypeId.Decimal, TypeId.Decimal])))
                     message += " A float is not exact: to mix them, convert one of them with 'decimal' or 'float'.";
+                else if (call.OuterTag is string tagName 
+                    && functions.Any(f => f.ParameterCount == types.Length && FindTagType(f.Variables[0].TypeId)?.FindTag(tagName) != null))
+                    message += DescribeTagPipe(call.FunctionName, tagName);
                 else if (functions.Length > 0)
                     message += $" It exists for {string.Join(" or ", functions.Take(MaxSignatures).Select(Signature))}"
                         + (functions.Length > MaxSignatures ? " or other types." : ".");

@@ -61,6 +61,7 @@ namespace Append.Test
             TestUserInput();
             TestSession();
             TestPictures();
+            TestTagContent();
             TestSharedLists();
             TestAmbiguousCalls();
             TestMatch();
@@ -2248,6 +2249,22 @@ namespace Append.Test
                 }
                 return shown;
             }
+        }
+
+        private void TestTagContent()
+        {
+            Fails("type msg = #none | #some int\nfunc m: msg 'send' => \"sent {m}\"\n#none send", "line 3, column 7: What follows a tag is its content. To apply 'send' to #none, write '#none \\ send'. To use it as a value, write it between quotes.");
+            Fails("type msg = #none | #some int\nfunc m: msg 'send' => \"sent {m}\"\n#some 5 send", "line 3, column 9: There is no function 'send' for (int). To apply 'send' to #some with its content, write '\\' before 'send'.");
+            Fails("#none print", "line 1, column 7: What follows a tag is its content. To apply 'print' to #none, write '#none \\ print'. To use it as a value, write it between quotes.");
+            Fails("#circle 5 print", "line 1, column 11: There is no value to put in #circle. To apply 'print' to #circle with its content, write '\\' before 'print'.");
+            Fails("#circle ()", null);
+            Fails("#some 5 trim", "line 1, column 9: There is no function 'trim' for (int). It exists for (string).");
+            Fails("#none unknown", "line 1, column 7: There is no variable 'unknown' here.");
+            Gives("type msg = #none | #some int\nfunc m: msg 'send' => \"sent {m}\"\n#none \\ send", "\"sent #none\"");
+            Gives("type msg = #none | #some int\nfunc m: msg 'send' => \"sent {m}\"\n#some 5 \\ send", "\"sent #some 5\"");
+            Gives("func a: int 'inc' => a + 1\nfunc () 'find' -> #ok (int => int) | #none => #ok inc\n() find\n| #ok @f -> 4 f\n| #none -> 0", "5");
+            Gives("let send = 3\n#some send", "#some 3");
+            Gives("#some 5 float", "#some 5.0");
         }
 
         private void TestMatch()
