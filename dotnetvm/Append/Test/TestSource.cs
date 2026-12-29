@@ -56,6 +56,7 @@ namespace Append.Test
             TestIntAsFloat();
             TestDecimal();
             TestDivision();
+            TestPower();
             TestAmbiguousCalls();
             TestMatch();
             TestTagErrors();
@@ -1882,6 +1883,55 @@ namespace Append.Test
             Fails(functions + "[2 add 3 add 4]", "line 5, column 10: Both 'add' and 'add' have an argument. To apply 'add' to the result of 'add', write '\\' before it. Otherwise, put brackets around the argument of 'add'.");
         }
 
+        private void TestPower()
+        {
+            Gives("2 ^ 10", "1024");
+            Gives("2 ^ 0", "1");
+            Gives("0 ^ 0", "1");
+            Gives("-2 ^ 2", "-4");
+            Gives("(-2) ^ 2", "4");
+            Gives("(-2) ^ 3", "-8");
+            Gives("2 ^ 3 ^ 2", "512");
+            Gives("(2 ^ 3) ^ 2", "64");
+            Gives("2 * 3 ^ 2", "18");
+            Gives("1 - 2 ^ 2", "-3");
+            Gives("2 ^ -1", "0.5");
+            Gives("10 ^ -2", "0.01");
+            Gives("let n = 4\nn ^ -1", "0.25");
+            Gives("let e = -1\n[2 ^ e, 1 ^ e, 0 ^ e, (-1) ^ e]", "[#undef, 1, #inf, -1]");
+            Gives("let e = -3000\n2 ^ e", "#undef");
+            Gives("2.5 ^ 2", "6.25");
+            Gives("2 ^ 0.5 > 1.41", "yes");
+            Gives("4 ^ 0.5", "2.0");
+            Gives("let x = 1.5\nlet n = 2\nx ^ n", "2.25");
+            Gives("(1.5 decimal) ^ 3", "3.375");
+            Gives("(2 decimal) ^ -2", "0.25");
+            Gives("(0 decimal) ^ -1", "#inf");
+            Gives("(10 decimal) ^ 30", "#inf");
+            Gives("(-10 decimal) ^ 31", "-#inf");
+            Gives("2 ^ 62", "4611686018427387904");
+            Gives("2 ^ 63", "#inf");
+            Gives("(-2) ^ 63", "-#inf");
+            Gives("10 ^ 100", "#inf");
+            Gives("(-1) ^ 1000000001", "-1");
+            Gives("let x: int = #undef\n[x ^ 0, 1 ^ x]", "[#undef, #undef]");
+            Gives("func () 'two' => 2\n(() two) ^ 3", "8");
+            Gives("let x: int = #inf\n[x ^ 2, x ^ 0, 2 ^ x, (-x) ^ 3]", "[#inf, 1, #inf, -#inf]");
+            Gives("(-1.0) ^ 0.5", "#undef");
+            Gives("func a: int 'add' b: int => a + b\n3^2 add 4^2", "25");
+            Gives("let a = [3]\na[0] ^ 2", "9");
+            Gives("let r = {. x = 3 }\nr.x ^ 2 + 1", "10");
+            Gives("var a = 3\na ^= 2\na", "9");
+            Gives("let x = 3\n-x ^ 2", "-9");
+            Gives("[2, 3] reduce 2; '^'", "64");
+            Gives("type p = {. x: int }\nfunc a: p '^' n: int => a.x ^ n\n{. x = 3 } ^ 2", "9");
+            Gives("2 ^\n3", "8");
+            Fails("2 ^", "line 1, column 4: Right operand expected.");
+            Fails("1.5 decimal ^ 3", "line 1, column 13: To apply '^' to the result of 'decimal', put brackets around the call.");
+            Fails("func () 'two' => 2\n() two ^ 3", "line 2, column 8: To apply '^' to the result of 'two', put brackets around the call.");
+            Fails("(1.5 decimal) ^ 0.5", "line 1, column 15: There is no function '^' for (decimal, float). It exists for (int, int) or (float, float) or (float, int) or (decimal, int).");
+        }
+
         private void TestMatch()
         {
             const string opt = "type opt = #some int | #none\n";
@@ -2128,7 +2178,7 @@ namespace Append.Test
                 + "It exists for (int, int) or (float, float) or (decimal, decimal).");
             Fails("9223372036854775808", "line 1, column 1: Number out of range: 9223372036854775808");
             Fails("func a 'f' => a", "line 1, column 8: Missing type.");
-            Fails("func a: int '^' b: int => a", null);
+            Fails("func a: int '&' b: int => a", null);
             Fails("[1)", null);
             Fails("1 := 2", null);
             Fails("a", "line 1, column 1: There is no variable 'a' here.");

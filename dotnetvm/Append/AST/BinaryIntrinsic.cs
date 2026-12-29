@@ -55,6 +55,11 @@ namespace Append.AST
                 new BinaryIntrinsic("round", TypeId.Decimal, TypeId.Int, DecimalNumber.Round, TypeId.Decimal),
                 new BinaryIntrinsic("string", TypeId.Decimal, TypeId.String, CultureFormat.ToText, TypeId.String),
 
+                new BinaryIntrinsic("^", TypeId.Int, TypeId.Int, (l, r) => Value.FromInt(Number.Power(l.Data.Int, r.Data.Int)), TypeId.Int),
+                new BinaryIntrinsic("^", TypeId.Float, TypeId.Float, (l, r) => Value.FromFloat(Number.Power(l.Data.Float, r.Data.Float)), TypeId.Float),
+                new BinaryIntrinsic("^", TypeId.Float, TypeId.Int, (l, r) => Value.FromFloat(Number.Power(l.Data.Float, Number.ToFloat(r.Data.Int))), TypeId.Float),
+                new BinaryIntrinsic("^", TypeId.Decimal, TypeId.Int, DecimalNumber.Power, TypeId.Decimal),
+
                 new BinaryIntrinsic("++", TypeId.String, TypeId.String, 
                     (l, r) => Value.FromString(StringTypeDef.GetValue(l) + StringTypeDef.GetValue(r)), TypeId.String),
                 new BinaryIntrinsic("++", TypeId.String, TypeId.Codepoint, 
@@ -91,6 +96,12 @@ namespace Append.AST
                 new BinaryIntrinsic(">=", TypeId.Codepoint, TypeId.Codepoint, (l, r) => Value.FromBool(l.Data.Int >= r.Data.Int), TypeId.Bool),
                 new BinaryIntrinsic(">", TypeId.Codepoint, TypeId.Codepoint, (l, r) => Value.FromBool(l.Data.Int > r.Data.Int), TypeId.Bool),
             ];
+
+        /// <summary>
+        /// "a ^ -1" with a negative number written in the program, which has decimals like a division
+        /// </summary>
+        internal static BinaryIntrinsic InversePower => new("^", TypeId.Int, TypeId.Int, 
+            (l, r) => Value.FromFloat(Number.Power(Number.ToFloat(l.Data.Int), Number.ToFloat(r.Data.Int))), TypeId.Float);
 
         /// <summary>
         /// Compares strings by character code, so that the result does not depend on the system language

@@ -59,6 +59,21 @@ d := d * (3 / 4)            // 0.375
 d := d * (2 * 4 / 3)        // error: this is a calculation, which gives a float
 ```
 
+### Powers
+
+```
+2 ^ 10            // 1024
+2 ^ -1            // 0.5
+2.0 ^ 0.5         // 1.4142135623730951, the square root
+-3 ^ 2            // -9, as in mathematics: write (-3) ^ 2 for 9
+2 ^ 3 ^ 2         // 512, as it is 2 ^ (3 ^ 2)
+3^2 add 4^2       // (3^2) add (4^2)
+```
+
+A power of two `int` is an `int`, and `#inf` if it is too large. With a negative number written as the exponent, it is a `float`, as with a division. If the exponent is a variable that turns out to be negative, the result is `#undef` when it is not an integer: write `2.0 ^ n` in this case. The exponent of a `decimal` is an `int`.
+
+After a function, brackets are needed: `(1.5 decimal) ^ 3`.
+
 ### Special numbers
 
 The types `int`, `float` and `decimal` contain `#inf`, `-#inf` and `#undef`, so a calculation never stops the program nor gives a wrong number:
@@ -195,7 +210,7 @@ func () 'answer' => 42
 - The return type can be written after the parameters: `func a: int 'inc' -> int => a + 1`. It is **required if the function is called before the end of its definition**, in particular if it is recursive.
 - With a declared return type, a function can be called anywhere in its block. Otherwise, only after its definition.
 - Several functions can have the same name with different parameter types.
-- The operators `* / div mod + - ++ < <= = != >= >` can be defined for other types: `func a: int '+' b: float => a float + b`.
+- The operators `^ * / div mod + - ++ < <= = != >= >` can be defined for other types: `func a: int '+' b: float => a float + b`.
 - A nested function has access to the variables of the enclosing functions.
 - A function calling itself as its last action does not use more memory.
 
@@ -219,22 +234,23 @@ Other expressions need brackets, including negative numbers: `n f (a + 1)`, `n f
 From the strongest to the weakest:
 
 1. literals, variables, brackets, `a[i]`
-2. `-a !a`
-3. function calls: `a f b; c`, `a !f b`, and tags: `#tag a`
-4. `* / div mod`
-5. `+ -`
-6. `..= ..<`
-7. `++`
-8. `< <= = != >= >`
-9. `&`
-10. `or xor`
-11. `not a`
-12. pipe: `a \ f b`
-13. `condition ? a else b`, and a pipe after it
-14. `a | pattern -> b`
-15. `:= += -= *= /= ++= &= \=`
+2. `a ^ b`
+3. `-a !a`
+4. function calls: `a f b; c`, `a !f b`, and tags: `#tag a`
+5. `* / div mod`
+6. `+ -`
+7. `..= ..<`
+8. `++`
+9. `< <= = != >= >`
+10. `&`
+11. `or xor`
+12. `not a`
+13. pipe: `a \ f b`
+14. `condition ? a else b`, and a pipe after it
+15. `a | pattern -> b`
+16. `:= += -= *= /= ^= ++= &= \=`
 
-So `6 factorial * 2` is `(6 factorial) * 2`. Operators of the same level group to the left.
+So `6 factorial * 2` is `(6 factorial) * 2`. Operators of the same level group to the left, except `^`.
 
 A pipe after `condition ? a else b` applies to the result, whichever branch it comes from. Without `else`, there is no such result, so the pipe is a part of the branch:
 
@@ -772,5 +788,4 @@ The last expression of a function or of the program gives its result, so there i
 
 ## Not available yet
 
-- exponentiation `^`
 - traits, effects, `async`, enumerators

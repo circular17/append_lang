@@ -91,6 +91,22 @@ namespace Append.Types
             return ToInt(IsFinite(quotient) ? Value.FromDecimal(decimal.Round(Get(quotient))) : quotient);
         }
 
+        public static Value Power(Value number, Value exponent)
+        {
+            var count = exponent.Data.Int;
+            if (!IsFinite(number) || !Number.IsFinite(count))
+                return FromFloat(Number.Power(ToDouble(number), Number.ToFloat(count)));
+            var result = Value.FromDecimal(1);
+            for (var remaining = Math.Abs(count); remaining > 0; remaining >>= 1)
+            {
+                if ((remaining & 1) != 0)
+                    result = Multiply(result, number);
+                if (remaining > 1)
+                    number = Multiply(number, number);
+            }
+            return count < 0 ? Divide(Value.FromDecimal(1), result) : result;
+        }
+
         private static Value Apply(Value a, Value b, Func<decimal, decimal, decimal> exact, Func<double, double, double> special)
         {
             if (IsFinite(a) && IsFinite(b))

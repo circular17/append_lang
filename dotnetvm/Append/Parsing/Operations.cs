@@ -129,6 +129,8 @@
                 span = $"{parameters[0].ToString(myPriority)} {name}";
             else if (name is Types.RangeValue.Included or Types.RangeValue.Excluded)
                 span = parameters[0].ToString(myPriority) + name + parameters[1].ToString(myPriority);
+            else if (name == Exponentiation && parameters[0].ToString(myPriority) is var number && number.StartsWith('-'))
+                span = $"({number}) {name} {ArgumentToString(parameters[1], myPriority)}";
             else
                 span = $"{parameters[0].ToString(myPriority)} {name} "
                     + string.Join("; ", parameters.Skip(1).Select(p => ArgumentToString(p, myPriority)));

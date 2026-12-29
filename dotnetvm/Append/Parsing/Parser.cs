@@ -1312,7 +1312,7 @@ namespace Append.Parsing
         /// Operators that can be used in expressions and overloaded with functions
         /// </summary>
         private static readonly string[] _definableOperators = 
-            [.. (Operations.Multiplication + " " + Operations.Addition + " " + Operations.Concat + " " + Operations.Comparison).Split(' ')];
+            [.. (Operations.Exponentiation + " " + Operations.Multiplication + " " + Operations.Addition + " " + Operations.Concat + " " + Operations.Comparison).Split(' ')];
 
         private readonly string[] _comparisonOperators = Operations.Comparison.Split(' ');
         private bool TryComparison([NotNullWhen(true)] out ASTNode? expr)
@@ -1395,6 +1395,7 @@ namespace Append.Parsing
                     }
                     else if (ParseArguments(function.Name).Length > 0)
                         throw new ParsingException($"'() {function.Name}' is a call without parameters.", function.Position);
+                    CheckPowerOfCall(function.Name);
                     return true;
                 }
                 _index = start;
@@ -1415,6 +1416,7 @@ namespace Append.Parsing
                 CheckAmbiguousCall(outerFunction, called, arguments);
                 CheckMissingPipe(called.Name, arguments);
                 expr = MakeCall(called, [expr, .. arguments]);
+                CheckPowerOfCall(called.Name);
             }
             return true;
         }
@@ -1502,6 +1504,15 @@ namespace Append.Parsing
                 throw MissingPipe(functionName, next.VarName, next.Position);
         }
 
+        /// <summary>
+        /// "a f ^ 2" would be read as "(a f) ^ 2" whereas "a f b ^ 2" is "a f (b ^ 2)"
+        /// </summary>
+        private void CheckPowerOfCall(string functionName)
+        {
+            if (IsToken(TokenKind.Operator) && Tokens[_index].ToString() == Operations.Exponentiation)
+                throw new ParsingException($"To apply '^' to the result of '{functionName}', put brackets around the call.", CurrentPosition);
+        }
+
         internal static string DescribeMissingPipe(string functionName, string nextName)
             => $"To apply '{nextName}' to the result of '{functionName}', write '\\' between them: '{functionName} \\ {nextName}'.";
 
@@ -1554,11 +1565,14 @@ namespace Append.Parsing
                 return true;
             }
             if (!TryToken(TokenKind.Operator, "-"))
-                return TryIndexed(out expr);
+                return TryPower(out expr);
 
-            if (TryToken(TokenKind.Number, out string numberStr))
+            // "-2 ^ 2" is "-(2 ^ 2)", as in mathematics
+            var isPower = _index + 1 < Tokens.Count && Tokens[_index + 1].Kind == TokenKind.Operator 
+                && Tokens[_index + 1].ToString() == Operations.Exponentiation;
+            if (!isPower && TryToken(TokenKind.Number, out string numberStr))
                 expr = At(position, NumberConstant("-" + numberStr, position));
-            else if (IsToken(TokenKind.SpecialNumber) && Tokens[_index].ToString() == Types.Number.InfinityName)
+            else if (!isPower && IsToken(TokenKind.SpecialNumber) && Tokens[_index].ToString() == Types.Number.InfinityName)
             {
                 _index++;
                 expr = At(position, new ASTSpecialNumber("-" + Types.Number.InfinityName));
@@ -1568,6 +1582,24 @@ namespace Append.Parsing
                 if (!TryUnary(out var operand))
                     throw new RightOperandExpectedException();
                 expr = At(position, new ASTCall("-", [operand]));
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// "a ^ b", where the exponent can be negative. "a ^ b ^ c" is "a ^ (b ^ c)", as in mathematics.
+        /// </summary>
+        private bool TryPower([NotNullWhen(true)] out ASTNode? expr)
+        {
+            if (!TryIndexed(out expr))
+                return false;
+            var position = CurrentPosition;
+            if (TryToken(TokenKind.Operator, Operations.Exponentiation))
+            {
+                SkipEOL();
+                if (!TryUnary(out var exponent))
+                    throw new RightOperandExpectedException();
+                expr = At(position, new ASTCall(Operations.Exponentiation, [expr, exponent]));
             }
             return true;
         }
