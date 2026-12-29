@@ -1,5 +1,7 @@
 ﻿using System.Diagnostics;
 using System.Numerics;
+using System.Runtime.InteropServices;
+using System.Text;
 using Raylib_cs;
 
 namespace Append.Drawings
@@ -67,6 +69,58 @@ namespace Append.Drawings
                 _clock.Start();
                 return time;
             }
+        }
+
+        private static readonly Dictionary<KeyboardKey, WindowKey> _keys = new()
+        {
+            [KeyboardKey.Left] = new("left"),
+            [KeyboardKey.Right] = new("right"),
+            [KeyboardKey.Up] = new("up"),
+            [KeyboardKey.Down] = new("down"),
+            [KeyboardKey.Space] = new("space"),
+            [KeyboardKey.Enter] = new("enter"),
+            [KeyboardKey.KpEnter] = new("enter"),
+            [KeyboardKey.Backspace] = new("backspace"),
+            [KeyboardKey.Tab] = new("tab"),
+            [KeyboardKey.LeftShift] = new("shift"),
+            [KeyboardKey.RightShift] = new("shift"),
+            [KeyboardKey.LeftControl] = new("control"),
+            [KeyboardKey.RightControl] = new("control"),
+            [KeyboardKey.LeftAlt] = new("alt"),
+            [KeyboardKey.RightAlt] = new("alt")
+        };
+
+        private static readonly KeyboardKey[] _allKeys = [.. Enum.GetValues<KeyboardKey>().Where(k => k != KeyboardKey.Null).Distinct()];
+
+        public WindowInput ReadInput()
+        {
+            List<KeyboardKey> pressed = [];
+            for (var key = (KeyboardKey)Raylib.GetKeyPressed(); key != KeyboardKey.Null; key = (KeyboardKey)Raylib.GetKeyPressed())
+                pressed.Add(key);
+            return new(ToKeys(_allKeys.Where(k => Raylib.IsKeyDown(k))), ToKeys(pressed),
+                new(Raylib.GetMouseX(), Raylib.GetMouseY()), Raylib.IsMouseButtonPressed(MouseButton.Left));
+        }
+
+        private static WindowKey[] ToKeys(IEnumerable<KeyboardKey> keys) => [.. keys.Select(FindKey).OfType<WindowKey>().Distinct()];
+
+        /// <summary>
+        /// The function of Raylib_cs gives a pointer, which would need unsafe code
+        /// </summary>
+        [DllImport(Raylib.NativeLibName, CallingConvention = CallingConvention.Cdecl)]
+        private static extern nint GetKeyName(KeyboardKey key);
+
+        /// <returns>The key, or null if there is no name for it</returns>
+        private static WindowKey? FindKey(KeyboardKey key)
+        {
+            if (_keys.TryGetValue(key, out var known))
+                return known;
+            if (key is >= KeyboardKey.Zero and <= KeyboardKey.Nine)
+                return new(GameFunctions.Digit, key - KeyboardKey.Zero);
+            if (key is >= KeyboardKey.Kp0 and <= KeyboardKey.Kp9)
+                return new(GameFunctions.Digit, key - KeyboardKey.Kp0);
+            // Raylib gives the place of the key on an American keyboard, but its name is the one of the actual keyboard
+            return (Marshal.PtrToStringUTF8(GetKeyName(key)) ?? "").EnumerateRunes().ToArray() is [var rune] && Rune.IsLetter(rune)
+                ? new(GameFunctions.Letter, Rune.ToLowerInvariant(rune).Value) : null;
         }
 
         public void Draw(IReadOnlyList<Drawing> drawings)

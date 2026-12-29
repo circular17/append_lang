@@ -38,7 +38,9 @@ namespace Append
         private readonly Dictionary<string, ASTTypeDef> _definitions = new()
         {
             ["err"] = new ASTTypeDef("err", ["#err string"]),
-            [DrawingFunctions.ColorTypeName] = DrawingFunctions.ColorDefinition
+            [DrawingFunctions.ColorTypeName] = DrawingFunctions.ColorDefinition,
+            [GameFunctions.KeyTypeName] = GameFunctions.KeyDefinition,
+            [GameFunctions.InputTypeName] = GameFunctions.InputDefinition
         };
 
         /// <summary>
@@ -364,6 +366,12 @@ namespace Append
                     CheckDefinition(definition, scope, context);
                     break;
 
+                case ASTPlay play:
+                    for (int i = 0; i < play.SubNodeCount; i++)
+                        CheckSubNode(play, i, scope, context, used: true, tail: false);
+                    play.Type = play.GetSubNode(0).Type;
+                    break;
+
                 case ASTDefinePattern definition:
                     CheckDefinition(definition, scope, context);
                     break;
@@ -617,6 +625,32 @@ namespace Append
         }
 
         /// <summary>
+        /// Defines the function "play" as if it was written in the program, except its body
+        /// </summary>
+        private void CreatePlay()
+        {
+            if (GlobalScope.FindGenericFunctions(GameFunctions.Play).Any())
+                return;
+            var free = "T";
+            while (GlobalScope.TryFindType(free, out _) || _definitions.ContainsKey(free) || _genericDefinitions.ContainsKey(free))
+                free += "T";
+            var function = (ASTFunction)new Parser(GameFunctions.PlayHeader(free) + " => start").Parse().GetSubNode(0);
+            var makeInput = GameFunctions.MakeConverter(Types, FindType(GameFunctions.InputTypeName, function));
+            var header = function.Generic!;
+            function.Generic = new GenericHeader(header.FreeTypes, choice =>
+            {
+                var made = header.Instantiate(choice);
+                made.Body = new ASTPlay([.. made.Parameters.Select(p => new ASTReadVar(p.Name))], makeInput);
+                return made;
+            });
+            function.Depth = 1;
+            CheckFreeTypes(function);
+            FindSignature(function);
+            GlobalScope.AddFunction(function);
+            CheckGenericFunction(function, GlobalScope);
+        }
+
+        /// <summary>
         /// Creates the types that are needed for a native function to exist
         /// </summary>
         private void CreateTypesFor(string functionName)
@@ -631,6 +665,8 @@ namespace Append
             }
             else if (DrawingFunctions.Names.Contains(functionName))
                 CreateDrawingFunctions();
+            else if (functionName == GameFunctions.Play)
+                CreatePlay();
             else if (functionName is "at" or "first" or "last" or "codepoint")
                 FindOutcomeType(TypeId.Codepoint, canFail: false);
             else if (functionName == "codes")

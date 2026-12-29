@@ -63,6 +63,7 @@ namespace Append.Test
             TestUserInput();
             TestSession();
             TestDrawings();
+            TestPlay();
             TestTagContent();
             TestAngle();
             TestMixedNumbers();
@@ -2425,6 +2426,60 @@ namespace Append.Test
                     Drawings.DrawingFunctions.Open = usual;
                 }
                 return shown;
+            }
+        }
+
+        /// <summary>
+        /// Games with a window of three images: see <see cref="TestWindow"/>
+        /// </summary>
+        private void TestPlay()
+        {
+            foreach (var (source, expected) in new[] {
+                ("func t: float 'dot' => (t, 0) circle 1\n0.0 play (9, 9); dot; @t; @i => t + i.seconds \\ print", "(0, 0) circle 1\n(0.5, 0) circle 1\n(1, 0) circle 1\nclosed\n1.0\n"),
+                ("0 play (9, 9); @n => ((n, 0) circle 1); @n; @i => (i.held has #right ? n + 1 else n) \\ print", "(0, 0) circle 1\n(1, 0) circle 1\n(2, 0) circle 1\nclosed\n2\n"),
+                ("0 play (9, 9); @n => [(n, 0) circle 1]; @n; @i => n + (i.pressed count) \\ print", "(0, 0) circle 1\n(2, 0) circle 1\n(2, 0) circle 1\nclosed\n2\n"),
+                ("func i: input 'step' n: int -> int {\ni print\nn }\n0 play (9, 9); @n => []; @n; @i => i step n", "{. seconds = 0.0, held = [], pressed = [], mouse = (0.0, 0.0), clicked = no }\n\n{. seconds = 0.5, held = [#right, #letter \"q\"], pressed = [#right, #digit 4], mouse = (3.0, 4.0), clicked = no }\n\n{. seconds = 0.5, held = [#right], pressed = [], mouse = (5.0, 6.0), clicked = yes }\n\nclosed\n"),
+                ("0 play (9, 9); @n => ((n, 0) circle 1); @n; @i => (i.held has #letter \"q\" ? n + 1 else n) \\ print", "(0, 0) circle 1\n(1, 0) circle 1\n(1, 0) circle 1\nclosed\n1\n"),
+                ("0 play (9, 9); @n => ((n, 0) circle 1); @n; @i => (i.pressed has #digit 4 ? n + 1 else n) \\ print", "(0, 0) circle 1\n(1, 0) circle 1\n(1, 0) circle 1\nclosed\n1\n"),
+                ("(0.0, no) play (9, 9); @p => ((0, 0) text \"{p}\"); @_; @i => { let (@x, _) = i.mouse\n(x, i.clicked) } \\ print", "(0, 0) text \"(0.0, no)\"\n(0, 0) text \"(3.0, no)\"\n(0, 0) text \"(5.0, yes)\"\nclosed\n(5.0, yes)\n"),
+                ("[0] play (9, 9); @l => ((0, 0) text \"{l}\"); @l; @_ => { var m = l\nm ++= [m count]\nm } \\ print", "(0, 0) text \"[0, 1]\"\n(0, 0) text \"[0, 1, 2]\"\n(0, 0) text \"[0, 1, 2, 3]\"\nclosed\n[0, 1, 2, 3]\n"),
+                ("0 play (9, 9); @n => ((n, 0) circle 1); @n; @i => 1 div n \\ print", "closed\nERROR line 1, column 30: A drawing cannot be drawn with inf."),
+                ("(0 play (9, 9); @n => ((n, 0) circle 1); @n; @i => 1 div n) except 7 \\ print", "closed\n7\n"),
+                ("func start: int 'game' { let k = 2\nreturn start play (9, 9); @n => ((n * k, 0) circle 1); @n; @i => n + k }\n1 game \\ print\n2 game \\ print", "(6, 0) circle 1\n(10, 0) circle 1\n(14, 0) circle 1\nclosed\n7\n(8, 0) circle 1\n(12, 0) circle 1\n(16, 0) circle 1\nclosed\n8\n"),
+                ("let draw: (int => [drawing]) = @n => [(n, 0) circle 1]\nlet step: (int; input => int) = @n; @_ => n + 1\n0 play (9, 9); draw; step \\ print", "(1, 0) circle 1\n(2, 0) circle 1\n(3, 0) circle 1\nclosed\n3\n"),
+                ("0 play (9, 9); @n => ((n, 0) circle 1); @n; @i => 1.5", "ERROR line 1, column 51: The lambda returns int but the value is of type float."),
+                ("0 play (9, 9); @n => n; @n; @i => n", "ERROR line 1, column 22: The lambda returns (drawing | [drawing]) but the value is of type int."),
+                ("0 play (9, 9); @n => ((n, 0) circle 1); @n => n", "ERROR line 1, column 41: The type of '@n' is not known here, write it: '@n: type'."),
+                ("0 play (0, 9); @n => ((n, 0) circle 1); @n; @i => n", "ERROR line 1, column 3: The width and the height go from 1 to 10000, but the size is (0, 9)."),
+                ("0 play 9; @n => ((n, 0) circle 1); @n; @i => n", "ERROR line 1, column 11: The type of '@n' is not known here, write it: '@n: type'."),
+                ("0 play (9, 9)", "ERROR line 1, column 3: There is no function 'play' for (int, (int, int)). It exists for (any T, (int, int), (any T => (drawing | [drawing])), (any T; input => any T))."),
+                ("type T = int\nlet n: T = 0\nn play (9, 9); @n => ((n, 0) circle 1); @n; @i => n + 1 \\ print", "(1, 0) circle 1\n(2, 0) circle 1\n(3, 0) circle 1\nclosed\n3\n"),
+                ("func a: int 'play' b: int => a + b\n1 play 2 \\ print\n0 play (9, 9); @n => ((n, 0) circle 1); @n; @i => n + 1 \\ print", "3\n(1, 0) circle 1\n(2, 0) circle 1\n(3, 0) circle 1\nclosed\n3\n"),
+                ("0 play (9, 9); @n => ((n, 0) circle 1); @n; @i => (i.held has #lft ? n + 1 else n) \\ print", "ERROR line 1, column 59: There is no function 'has' for ([inputKey], #lft). It exists for (string, string) or (string, codepoint) or ([inputKey], inputKey) or ([drawing], drawing)."),
+                ("0 play (9, 9); @n => ((n, 0) circle 1); @n; @i => (i.held has #letter \"ab\" ? n + 1 else n) \\ print", "ERROR line 1, column 59: There is no function 'has' for ([inputKey], #letter string). It exists for (string, string) or (string, codepoint) or ([inputKey], inputKey) or ([drawing], drawing)."),
+                ("0 play (9, 9); @n => ((n, 0) circle 1); @n; @i => { i.pressed loop\n| #letter @c -> c print\n| #digit @d -> d print\n| _ -> \"other\" print\nn }", "(0, 0) circle 1\nother\n4\n(0, 0) circle 1\n(0, 0) circle 1\nclosed\n"),
+            })
+            {
+                var played = Play(source, out var regenerated);
+                Compare(source, expected, played);
+                if (!played.Contains("ERROR"))
+                    Compare("(regenerated) " + regenerated, expected, Play(regenerated, out _));
+            }
+
+            // what is drawn is written with what is printed
+            string Play(string source, out string regenerated)
+            {
+                var usual = Drawings.DrawingFunctions.Open;
+                try
+                {
+                    Drawings.DrawingFunctions.Open = (size, isAnimated) => new TestWindow(3, Console.Write);
+                    var result = Run(source, out var output, out regenerated);
+                    return output + (result.StartsWith("ERROR") || result.StartsWith("CRASH") ? result : "");
+                }
+                finally
+                {
+                    Drawings.DrawingFunctions.Open = usual;
+                }
             }
         }
 
