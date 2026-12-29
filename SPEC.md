@@ -834,7 +834,32 @@ Each branch is an instruction or a block `{ ... }`. The `else` can be on the nex
 
 ## Output
 
-`value print` writes any value and ends the line.
+`value print` writes a value and ends the line.
+
+It writes the text given by `value string`, like a value in the braces of a string. To choose the text of a type, define `string` once:
+
+```
+type rect = {. width: int, height: int, area => int }
+
+func r: rect 'string' -> string => "{r.width} x {r.height}"
+
+let r = {. width = 2, height = 3, area => width * height }
+r \ print                 // 2 x 3
+"The size is {r}." print  // The size is 2 x 3.
+```
+
+- Inside a list or another value, the data is written instead: `[r] print` gives `[{. width = 2, height = 3 }]`. In the same way, `"a" print` gives `a` and `["a"] print` gives `["a"]`.
+- Inside the function `string` itself, `{r}` is the data.
+- A function has no text, so `f print` is an error.
+
+To find a mistake, `value inspect` shows everything: the calculated fields, with their result, and the types of the functions. It gives the value back, so it can be added in the middle of a calculation:
+
+```
+r \ inspect                                              // {. width = 2, height = 3, area => 6 }
+[1, 5, 8] \ where @x => x > 2 \ inspect \ count \ print  // [5, 8], then 2
+```
+
+`value details` gives this text without writing it. These two functions cannot be defined again, so they always show what the value really contains.
 
 ## Errors
 
@@ -893,7 +918,7 @@ A path starts from the current folder, which is where the program is run from. F
 
 ## Console
 
-Without a program, `Append.exe` opens a console. Each instruction is run at once, and its value is written.
+Without a program, `Append.exe` opens a console. Each instruction is run at once, and its value is written, with all its details.
 
 ```
 > let list = [3, 1, 2]

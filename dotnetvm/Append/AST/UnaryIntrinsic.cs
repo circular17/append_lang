@@ -60,6 +60,7 @@ namespace Append.AST
                 new UnaryIntrinsic("string", TypeId.Int, ToText, TypeId.String),
                 new UnaryIntrinsic("string", TypeId.Float, ToText, TypeId.String),
 
+                new UnaryIntrinsic("string", TypeId.String, v => v, TypeId.String),
                 new UnaryIntrinsic("string", TypeId.Codepoint, ToText, TypeId.String),
                 new UnaryIntrinsic("print", TypeId.Codepoint, Print, TypeId.Void),
                 new UnaryIntrinsic("ordinal", TypeId.Codepoint, c => Value.FromInt(c.Data.Int), TypeId.Int),
@@ -88,6 +89,8 @@ namespace Append.AST
         /// Tells the type of a number written in the program
         /// </summary>
         internal static UnaryIntrinsic DecimalLiteral => new("decimal", TypeId.Decimal, v => v, TypeId.Decimal);
+
+        internal static UnaryIntrinsic PrintText => new("print", TypeId.String, Print, TypeId.Void);
 
         internal static Value ToText(Value value) => Value.FromString(value.ToString());
 

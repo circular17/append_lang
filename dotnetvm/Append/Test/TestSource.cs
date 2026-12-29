@@ -65,6 +65,7 @@ namespace Append.Test
             TestAngle();
             TestMixedNumbers();
             TestProperties();
+            TestOwnText();
             TestSharedLists();
             TestAmbiguousCalls();
             TestMatch();
@@ -2078,7 +2079,8 @@ namespace Append.Test
                     string actual;
                     try
                     {
-                        actual = session.ToLiteral(session.RunNext(source));
+                        session.RunNext(source);
+                        actual = session.Description ?? "()";
                     }
                     catch (AppendException e)
                     {
@@ -2123,6 +2125,11 @@ namespace Append.Test
                 ("l ++ l", "[10, 10]"),
                 ("previous count", "2"),
                 ("l[0] := 0\nl", "[0]"));
+            Check(("let r = {. a = 1, b => a * 2 }\nr", "{. a = 1, b => 2 }"),
+                ("previous", "{. a = 1, b => 2 }"),
+                ("@x: int => x", "(int => int)"),
+                ("{. l => [1][3] }", "ERR line 1, column 12: There is no element 3: the list goes from 0 to 0."),
+                ("5", "5"));
             Check(("\"12\" parseInt", "#ok 12"),
                 ("| #ok @n -> n\n| #none -> 0", "12"),
                 ("| \"a\" -> 0", null));
@@ -2497,6 +2504,58 @@ namespace Append.Test
                 + "As 'a a' and 'a.a' can be confused, rename one of them.");
             Warns("type pair = {. a: int, b: int }\nfunc r: pair 'a' => r.b\n{. a = 1, b = 2 } a", "2", "line 2, column 1: The function 'a' has the name of a field of pair. "
                 + "As 'a a' and 'a.a' can be confused, rename one of them.");
+        }
+
+        private void TestOwnText()
+        {
+            void Prints(string source, string expected)
+            {
+                Run(source, out var output, out var regenerated);
+                Compare("output: " + source, expected, output);
+                Run(regenerated, out output, out _);
+                Compare("output: (regenerated) " + regenerated, expected, output);
+            }
+
+            const string Size = "func r: {. w: int, h: int } 'string' -> string => \"{r.w} x {r.h}\"\nlet r = {. w = 2, h = 3 }\n";
+            Gives(Size + "r string", "\"2 x 3\"");
+            Gives(Size + "\"it is {r}.\"", "\"it is 2 x 3.\"");
+            Gives(Size + "[r] map 'string'", "[\"2 x 3\"]");
+            Gives(Size + "\"{[r]}\"", "\"[{{. w = 2, h = 3 }}]\""); // the data, as for the strings in a list
+            Gives(Size + "r details", "\"{{. w = 2, h = 3 }}\"");
+            Prints(Size + "r \\ print", "2 x 3\n");
+            Prints(Size + "[r] print", "[{. w = 2, h = 3 }]\n");
+            Prints(Size + "[r, r] loop print", "2 x 3\n2 x 3\n");
+            Prints(Size + "[r] loop 'print'", "2 x 3\n");
+            Prints(Size + "let f: ({. w: int, h: int } => void) = 'print'\nr f", "2 x 3\n");
+            Prints(Size + "any T func l: [T] 'showAll' { l loop print }\n[r] showAll", "2 x 3\n");
+            Prints(Size + "func r: {. w: int, h: int } 'print' { \"own\" print }\nr print", "own\n");
+            // the function can write the data
+            Gives("\"a\" string", "\"a\"");
+            Gives("any T func l: [T] 'texts' => l map @x => x string\n([\"a\"] texts, [1] texts)", "([\"a\"], [\"1\"])");
+            Gives("func r: {. w: int } 'string' -> string => \"<{r}>\"\n{. w = 2 } string", "\"<{{. w = 2 }}>\"");
+            // type of a choice, and variable outside of the function
+            Prints("type shape = #circle float | #empty\nlet k = 2\nfunc s: shape 'string' -> string => \"{s} {k}\"\n"
+                + "#circle 2.0 \\ print\nlet s: shape = #empty\n[s] loop print", "#circle 2.0 2\n#empty 2\n");
+            Prints("any T func l: [T] 'string' -> string => \"{l count} elements\"\n[1, 2] print", "[1, 2]\n"); // like '[1, 2] string'
+            // without its type, it is not known yet when it is used before
+            Fails("func () 'f' { {. w = 2 } print }\nfunc r: {. w: int } 'string' => \"a\"", null);
+
+            // details
+            Gives("{. a = 1, b => a * 2, c => {. d => 5 } } details", "\"{{. a = 1, b => 2, c => {{. d => 5 }} }}\"");
+            Gives("[#a 1, #a (-2)] details", "\"[#a 1, #a (-2)]\"");
+            Gives("(@x: int => x, \"a\") details", "\"((int => int), \"\"a\"\")\"");
+            Gives("\"a\" details", "\"\"\"a\"\"\"");
+            Gives("[1, 2] map details", "[\"1\", \"2\"]");
+            Gives("type t = #end | #n {. a: int, next => t }\nfunc a: int 'from' -> t => #n {. a = a, next => (a + 1) from }\n1 from \\ details", 
+                "\"#n {{. a = 1, next => #n {{. a = 2, next => #n {{. a = 3, next => #n {{. a = 4, next => ... }} }} }} }}\"");
+            Prints("let r = {. a = 1, b => a * 2 }\nr \\ inspect \\ print", "{. a = 1, b => 2 }\n{. a = 1 }\n");
+            Prints("[1, 2] \\ inspect \\ map @x => x * 2 \\ print", "[1, 2]\n[2, 4]\n");
+            Prints("[1, 2] loop inspect", "1\n2\n");
+            Prints("(@x: int => x) inspect", "(int => int)\n");
+            Prints("var l = [1]\nvar m = l inspect\nl[0] := 5\nm print", "[1]\n[1]\n");
+            Fails("func a: int 'details' => 1", "line 1, column 1: 'details' shows what a value really contains, so it cannot be defined again. "
+                + "To choose the text of a value, define 'string'.");
+            Fails("let f = @x: int => x\nf print", "line 2, column 3: A function has no text. To show its result, call it first. To show its type, use 'inspect'.");
         }
 
         private void TestMatch()

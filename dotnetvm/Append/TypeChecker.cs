@@ -296,6 +296,7 @@ namespace Append
                         if (type is TypeId.None or TypeId.Void)
                             throw new CompileException("There is no value to write in the string.",
                                 PositionOf(node.GetSubNode(i), node));
+                        node.SetSubNode(i, UseOwnText(node.GetSubNode(i), scope, context));
                     }
                     break;
 
@@ -1050,6 +1051,9 @@ namespace Append
             if (function.Generic != null)
                 CheckFreeTypes(function);
             FindSignature(function);
+            if (function.ParameterCount == 1 && function.Name is ASTDetails.Details or ASTDetails.Inspect)
+                throw new CompileException($"'{function.Name}' shows what a value really contains, so it cannot be defined again. "
+                    + "To choose the text of a value, define 'string'.", function.Position);
             WarnIfNameOfField(function);
             try
             {
@@ -2113,6 +2117,10 @@ namespace Append
                     + "store it in a variable with a type to choose.", reference.Position);
 
             var function = suitable[0]; // the innermost
+            if (IsNativePrint(function) && FindOwnText(function.Variables[0].TypeId, scope, context, reference.Position) != null)
+                return CheckLambda(new ASTLambda([new Parameter("value", "")], new ASTCall(function.Name, [new ASTReadVar("value") { Position = reference.Position }]) 
+                    { IsQuoted = true, Position = reference.Position }) { Position = reference.Position }, scope, context, 
+                    [function.Variables[0].TypeId], TypeId.Void);
             if (function.ReturnType == TypeId.None)
                 throw new CompileException($"The return type of '{function.Name}' must be declared (-> type), "
                     + "because it is used before the end of its definition.", reference.Position);
@@ -2147,6 +2155,7 @@ namespace Append
                 return found.RefTypeId;
             var id = Types.AddRefType(function);
             GlobalScope.AddType(id, function);
+            NativeTypes.AddDetails(Types, GlobalScope, id);
             return id;
         }
 
@@ -2447,6 +2456,8 @@ namespace Append
                     };
                 else if (call.FunctionName == "percent" && types is [TypeId.Int])
                     message += " If it is the number before the sign, divide it by 100: '(n / 100) percent'.";
+                else if (call.FunctionName is "print" or "string" && types is [var given] && Types.GetTypeDef(given) is FunctionTypeDef)
+                    message = "A function has no text. To show its result, call it first. To show its type, use 'inspect'.";
                 else if (UsesRadians(call.FunctionName) && types is [TypeId.Int])
                     message += $" To convert the int, write '{NameIn(call)} * 1°' if it is in degrees or '{NameIn(call)} float' if it is in radians.";
                 else if (call.FunctionName is "float" or "decimal" && types is [TypeId.Angle])
@@ -2477,7 +2488,9 @@ namespace Append
             if (function.Intrinsic == null)
                 context.Container.UsedFunctions.Add(function);
             ASTNode resolved;
-            if (function.Intrinsic != null)
+            if (IsNativePrint(function) && UseOwnText(call.Parameters[0], scope, context) is var text && text != call.Parameters[0])
+                resolved = new ASTUnaryIntrinsic(text, UnaryIntrinsic.PrintText);
+            else if (function.Intrinsic != null)
             {
                 resolved = function.Intrinsic(call.Parameters);
                 if (function.Name == Operations.Exponentiation && types is [TypeId.Int, TypeId.Int] 
@@ -2485,7 +2498,7 @@ namespace Append
                     return new ASTBinaryIntrinsic(call.Parameters[0], call.Parameters[1], BinaryIntrinsic.InversePower) 
                         { Type = TypeId.Float, Position = call.Position };
                 // these ones give back the parameter
-                if (function.Name is not ("fill" or "recover") && call.Parameters.All(IsPure))
+                if (function.Name is not ("fill" or "recover" or ASTDetails.Inspect) && call.Parameters.All(IsPure))
                     foreach (var parameter in call.Parameters)
                         Borrow(parameter);
             }
@@ -2497,6 +2510,49 @@ namespace Append
             resolved.Type = function.ReturnType;
             resolved.Position = call.Position;
             return resolved;
+        }
+
+        private static bool IsNativePrint(ASTFunction function) => function is { Intrinsic: not null, Name: "print", ParameterCount: 1 };
+
+        /// <summary>
+        /// Finds the function 'string' of the program for this type, or null if there is none.
+        /// Inside of this function, the value is written as if it did not exist.
+        /// </summary>
+        private ASTFunction? FindOwnText(TypeId type, Scope scope, Context context, int position)
+        {
+            if (type is TypeId.None or TypeId.Void or TypeId.String)
+                return null;
+            const string Name = "string";
+            TypeId[] types = [type];
+            ASTFunction[] candidates = [.. scope.FindFunctions(Name).Where(f => f.ParameterCount == 1 && AreAccepted(types, ParameterTypes(f)))];
+            var generic = scope.FindGenericFunctions(Name).Where(f => f.ParameterCount == 1).Select(f => new GenericCall(f)).ToList();
+            generic.RemoveAll(c => !Unify(c.Function.Variables[0].TypeId, type, c.Choice));
+            if (generic.Count == 0 && candidates.All(f => f.Intrinsic != null))
+                return null;
+            var function = ChooseFunction(candidates, types, new ASTCall(Name, []) { Position = position })
+                ?? ChooseGeneric(generic, types, Name, position);
+            if (function == null || function.Intrinsic != null)
+                return null;
+            for (var container = (ASTVarContainer?)context.Container; container != null; container = container.Parent)
+                if (container == function)
+                    return null;
+            if (function.ReturnType == TypeId.None)
+                throw new CompileException($"The return type of '{Name}' must be declared (-> string), "
+                    + "because it is used before the end of its definition.", position);
+            return function.ReturnType == TypeId.String ? function : null;
+        }
+
+        /// <summary>
+        /// Applies the function 'string' of the program to a value that is going to be written. The value is already checked.
+        /// </summary>
+        /// <returns>The same node if there is no such function</returns>
+        private ASTNode UseOwnText(ASTNode value, Scope scope, Context context)
+        {
+            if (FindOwnText(value.Type, scope, context, value.Position) is not ASTFunction function)
+                return value;
+            context.Container.UsedFunctions.Add(function);
+            return new ASTResolvedCall(function, [Convert(value, function.Variables[0].TypeId)], context.Container.Depth - function.Depth + 1)
+                { Type = TypeId.String, Position = value.Position };
         }
 
         /// <summary>
