@@ -23,6 +23,14 @@ namespace Append.AST
                 IntToDecimal,
                 new UnaryIntrinsic("decimal", TypeId.Float, v => DecimalNumber.FromFloat(v.Data.Float), TypeId.Decimal),
 
+                new UnaryIntrinsic("-", TypeId.Percent, v => PercentNumber.FromDecimal(DecimalNumber.Negate(v)), TypeId.Percent),
+                new UnaryIntrinsic("percent", TypeId.Decimal, PercentNumber.FromRatio, TypeId.Percent),
+                new UnaryIntrinsic("percent", TypeId.Float, v => PercentNumber.FromRatio(DecimalNumber.FromFloat(v.Data.Float)), TypeId.Percent),
+                new UnaryIntrinsic("decimal", TypeId.Percent, PercentNumber.ToRatio, TypeId.Decimal),
+                new UnaryIntrinsic("float", TypeId.Percent, v => Value.FromFloat(PercentNumber.ToFloat(v)), TypeId.Float),
+                new UnaryIntrinsic("string", TypeId.Percent, ToText, TypeId.String),
+                new UnaryIntrinsic("print", TypeId.Percent, Print, TypeId.Void),
+
                 new UnaryIntrinsic("string", TypeId.Decimal, ToText, TypeId.String),
                 new UnaryIntrinsic("print", TypeId.Decimal, Print, TypeId.Void),
                 new UnaryIntrinsic("string", TypeId.Bool, ToText, TypeId.String),

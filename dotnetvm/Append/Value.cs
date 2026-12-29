@@ -44,7 +44,8 @@ namespace Append
         /// Value of a variable before it is defined. There is none for a type with tags, a tuple or a record.
         /// </summary>
         public static Value DefaultFor(TypeId Type)
-            => Type == TypeId.String ? FromString("") : Type == TypeId.Decimal ? FromDecimal(0) : new(Type, new Data64());
+            => Type == TypeId.String ? FromString("") : Type == TypeId.Decimal ? FromDecimal(0)
+                : Type == TypeId.Percent ? PercentNumber.FromDecimal(FromDecimal(0)) : new(Type, new Data64());
 
         /// <summary>
         /// Tells that the value is going to be used in several places
@@ -74,6 +75,7 @@ namespace Append
                 TypeId.Int => IntTypeDef.Format(Data.Int),
                 TypeId.Float => FloatTypeDef.Format(Data.Float),
                 TypeId.Decimal => DecimalNumber.Format(this),
+                TypeId.Percent => PercentNumber.Format(this),
                 TypeId.Codepoint => CodepointTypeDef.Format(Data.Int),
                 TypeId.String => (string)Object!,
                 TypeId.Range => Object!.ToString()!,

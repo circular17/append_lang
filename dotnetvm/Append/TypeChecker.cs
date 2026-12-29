@@ -486,7 +486,7 @@ namespace Append
         private void CreateTypesFor(string functionName)
         {
             if (functionName == NativeTypes.Finite)
-                foreach (var type in new[] { TypeId.Int, TypeId.Float, TypeId.Decimal })
+                foreach (var type in new[] { TypeId.Int, TypeId.Float, TypeId.Decimal, TypeId.Percent })
                     FindOutcomeType(type, canFail: false);
             else if (functionName is "at" or "first" or "last" or "codepoint")
                 FindOutcomeType(TypeId.Codepoint, canFail: false);
@@ -676,6 +676,7 @@ namespace Append
                 TypeId.Int => "0",
                 TypeId.Float => "0.0",
                 TypeId.Decimal => "0",
+                TypeId.Percent => "0%",
                 TypeId.Bool => "no",
                 TypeId.String => "\"\"",
                 _ => FindList(type) != null || FindDictionary(type) != null ? "[]" : "(...)"
@@ -2008,7 +2009,7 @@ namespace Append
         /// </summary>
         private bool CanBe(ASTNode node, TypeId type)
         {
-            var isSimple = type is TypeId.Int or TypeId.Float or TypeId.Decimal or TypeId.Bool or TypeId.String or TypeId.Codepoint;
+            var isSimple = type is TypeId.Int or TypeId.Float or TypeId.Decimal or TypeId.Percent or TypeId.Bool or TypeId.String or TypeId.Codepoint;
             return node switch
             {
                 ASTConst when type == TypeId.Codepoint => IsCodepointLiteral(node, out _),
@@ -2078,6 +2079,11 @@ namespace Append
                 && scope.FindFunctions("decimal").All(f => f.Intrinsic != null))
                 return new ASTUnaryIntrinsic(Check(literal, scope, context, used: true, tail: false, [TypeId.Decimal]), 
                     UnaryIntrinsic.DecimalLiteral) { Type = TypeId.Decimal, Position = call.Position };
+
+            // the conversion keeps the value, whereas "20 percent" looks like 20%
+            if (call is { FunctionName: "percent", Parameters: [ASTConst { Value: { TypeId: TypeId.Int } number }] }
+                && scope.FindFunctions("percent").All(f => f.Intrinsic != null))
+                throw new CompileException($"Write '{number}%' for a percentage.", call.Position);
 
             if (call.FunctionName == "list")
                 FindListType(TypeId.Int); // for the conversion of a range
@@ -2168,6 +2174,10 @@ namespace Append
                         ASTListOperation.Reduce => " Write for example: a reduce 0; '+'.",
                         _ => $" Write for example: a {call.FunctionName} @x => ..."
                     };
+                else if (call.FunctionName == "percent" && types is [TypeId.Int])
+                    message += " If it is the number before the sign, divide it by 100: '(n / 100) percent'.";
+                else if (call.FunctionName is "+" or "-" && types.Length == 2 && types.Contains(TypeId.Percent) && types.Any(IsNumber))
+                    message += DescribePercentAddition(call);
                 else if (types.Length == 2 && types.Contains(TypeId.Int) && types.Contains(TypeId.Float)
                     && functions.Any(f => f.SameParameterTypes([TypeId.Float, TypeId.Float])))
                     message += $" To convert the int, write 'float' after it"
@@ -2209,6 +2219,18 @@ namespace Append
             resolved.Type = function.ReturnType;
             resolved.Position = call.Position;
             return resolved;
+        }
+
+        /// <summary>
+        /// "price + 20%" could be seen as an increase of the price, as on a calculator
+        /// </summary>
+        private static string DescribePercentAddition(ASTCall call)
+        {
+            if (call.Parameters[1] is not ASTConst { Value: { TypeId: TypeId.Percent } percent })
+                return " A percentage applies to a number with '*'.";
+            var whole = PercentNumber.FromDecimal(Value.FromDecimal(100));
+            return call.FunctionName == "+" ? $" To increase by {percent}, write '* {PercentNumber.Add(whole, percent)}'."
+                : $" To decrease by {percent}, write '* {PercentNumber.Subtract(whole, percent)}'.";
         }
 
         /// <summary>

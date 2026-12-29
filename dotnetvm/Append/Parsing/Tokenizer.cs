@@ -380,8 +380,6 @@
                 return TokenKind.EndOfLine;
             else
             {
-                if (c == '%')
-                    throw new ParsingException($"The remainder of a division is written with '{Operations.Modulo}', and not '%'.", pos - 1);
                 if (c2 == '=' && "*/^&\\".Contains(c))
                 {
                     pos++;

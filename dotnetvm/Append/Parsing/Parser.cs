@@ -1604,8 +1604,17 @@ namespace Append.Parsing
             return true;
         }
 
-        private static ASTConst NumberConstant(string text, int position)
+        private ASTConst NumberConstant(string text, int position)
         {
+            var percentPosition = CurrentPosition;
+            if (TryToken(TokenKind.Operator, Operations.Percent))
+            {
+                // "5 % 2" is written as if it was the remainder
+                if (!Finished && Tokens[_index].Kind is TokenKind.Number or TokenKind.OpenBracket)
+                    throw MisplacedPercent(percentPosition);
+                return new ASTConst(Types.PercentNumber.FromLiteral(text) ?? throw new ParsingException(
+                    $"The number {text} cannot be exactly a percentage, which has up to 28 digits.", position));
+            }
             if (text.AsSpan().IndexOfAny(".eE") >= 0)
             {
                 if (double.TryParse(text, CultureInfo.InvariantCulture, out var floatValue) 
@@ -1616,6 +1625,9 @@ namespace Append.Parsing
                 return new ASTConst(Value.FromInt(intValue));
             throw new ParsingException($"Number out of range: {text}", position);
         }
+
+        private static ParsingException MisplacedPercent(int position)
+            => new($"'%' only follows a number, like in '20%'. The remainder of a division is written with '{Operations.Modulo}'.", position);
 
         /// <summary>
         /// Value that can be followed by indexes and fields: "a[i][j]", "a.name"
@@ -1637,6 +1649,8 @@ namespace Append.Parsing
                     throw new ParsingException("Expecting one index.", position);
                 expr = At(position, new ASTIndex(expr, indexes[0]));
             }
+            if (IsToken(TokenKind.Operator) && Tokens[_index].ToString() == Operations.Percent)
+                throw MisplacedPercent(CurrentPosition);
             return true;
         }
 

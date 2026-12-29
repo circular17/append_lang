@@ -13,6 +13,7 @@ A program is a sequence of instructions, one per line. Comments are `// ...` and
 | `int` | `42`, `-3` | 64 bits |
 | `float` | `1.5`, `4.0`, `1e3` | 64 bits |
 | `decimal` | `23.40` where a `decimal` is expected | exact, up to 28 digits, see [Decimal numbers](#decimal-numbers) |
+| `percent` | `20%`, `12.5%` | exact like a `decimal`, see [Percentages](#percentages) |
 | `bool` | `yes`, `no` | |
 | `string` | `"hello"` | see [Strings](#strings) |
 | `codepoint` | `"a"` | one [code point](#code-points) of a string |
@@ -74,9 +75,29 @@ A power of two `int` is an `int`, and `#inf` if it is too large. With a negative
 
 After a function, brackets are needed: `(1.5 decimal) ^ 3`.
 
+### Percentages
+
+```
+let price: decimal = 50
+price * 20%               // 10
+price * 120%              // 60, so increased by 20%
+price * (100% - 20%)      // 40
+60 / 120%                 // 50, the price before the increase
+var margin = 10%
+margin += 20%             // 30%
+(1 / 4) percent           // 25%
+```
+
+- The result follows the other number: a `decimal` with a `decimal` or an `int`, as it is exact, and a `float` only with a `float`.
+- Percentages can be added and compared. `50% * 20%` is `10%`, `30% / 4` is `7.5%`, and `20% / 40%` is the `decimal` `0.5`.
+- `price + 20%` is an error, as it could be understood as an increase of the price. Write `price * 120%`.
+- `20% decimal` and `20% float` are `0.2`. The other way round, `0.2 percent` is `20%`. For an `int` variable containing the number before the sign, write `(n / 100) percent`.
+- `x round 1` gives a `percent` and `x decimals 1` a string, for example `"33.3%"`.
+- `%` only follows a number written in the program. The remainder of a division is written with `mod`.
+
 ### Special numbers
 
-The types `int`, `float` and `decimal` contain `#inf`, `-#inf` and `#undef`, so a calculation never stops the program nor gives a wrong number:
+The types `int`, `float`, `decimal` and `percent` contain `#inf`, `-#inf` and `#undef`, so a calculation never stops the program nor gives a wrong number:
 
 | | |
 |---|---|

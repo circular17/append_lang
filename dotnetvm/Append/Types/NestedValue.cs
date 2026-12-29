@@ -111,7 +111,7 @@ namespace Append.Types
                 TypeId.Bool => a.Data.Bool == b.Data.Bool,
                 TypeId.Int or TypeId.Codepoint => a.Data.Int == b.Data.Int,
                 TypeId.Float => Number.AreEqual(a.Data.Float, b.Data.Float),
-                TypeId.Decimal => DecimalNumber.AreEqual(a, b),
+                TypeId.Decimal or TypeId.Percent => DecimalNumber.AreEqual(a, b),
                 TypeId.String => StringTypeDef.GetValue(a) == StringTypeDef.GetValue(b),
                 TypeId.Range => RangeValue.Of(a) == RangeValue.Of(b),
                 _ when a.Object is FunctionValue => throw new RunException("Functions cannot be compared."),
@@ -191,7 +191,7 @@ namespace Append.Types
         private static void PushTagContent(Stack<object> remaining, Value value)
         {
             var brackets = value.Object is TagValue { Tag.HasContent: true } or RangeValue
-                || value.TypeId is TypeId.Int or TypeId.Float or TypeId.Decimal && value.ToString().StartsWith('-');
+                || value.TypeId is TypeId.Int or TypeId.Float or TypeId.Decimal or TypeId.Percent && value.ToString().StartsWith('-');
             if (brackets)
                 remaining.Push(")");
             remaining.Push(value);

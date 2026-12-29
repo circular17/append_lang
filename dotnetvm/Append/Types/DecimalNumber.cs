@@ -32,7 +32,7 @@ namespace Append.Types
         /// <summary>
         /// Special value, or an approximation of a usual one
         /// </summary>
-        private static double ToDouble(Value value)
+        internal static double ToDouble(Value value)
             => IsFinite(value) ? (double)Get(value) : Number.ToFloat(value.Data.Int);
 
         public static Value FromInt(Value value)
@@ -148,9 +148,9 @@ namespace Append.Types
             var count = decimals.Data.Int;
             if (count is < 0 or > MaxDecimalsInText)
                 throw new RunException($"The number of decimals must be between 0 and {MaxDecimalsInText} but it is {decimals}.");
-            if (value.TypeId == TypeId.Decimal ? !IsFinite(value) : !double.IsFinite(value.Data.Float))
+            if (value.TypeId != TypeId.Float ? !IsFinite(value) : !double.IsFinite(value.Data.Float))
                 return Value.FromString(value.ToString());
-            var text = value.TypeId == TypeId.Decimal ? Get(value).ToString("F" + count, CultureInfo.InvariantCulture)
+            var text = value.TypeId != TypeId.Float ? Get(value).ToString("F" + count, CultureInfo.InvariantCulture)
                 : value.Data.Float.ToString("F" + count, CultureInfo.InvariantCulture);
             return Value.FromString(text.StartsWith('-') && text.All(c => c is '-' or '0' or '.') ? text[1..] : text);
         }

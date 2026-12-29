@@ -18,6 +18,7 @@ namespace Append.Types
             RegisterType(typeManager, scope, TypeId.Float, floatType);
             RegisterType(typeManager, scope, TypeId.Codepoint, new CodepointTypeDef());
             RegisterType(typeManager, scope, TypeId.Decimal, new DecimalTypeDef());
+            RegisterType(typeManager, scope, TypeId.Percent, new PercentTypeDef());
 
             RegisterType(typeManager, scope, TypeId.BoxedBool, boolType);
             RegisterType(typeManager, scope, TypeId.BoxedInt, intType);
@@ -182,13 +183,15 @@ namespace Append.Types
                 AddUnary(typeManager, scope, new(Name, TypeId.String, s => ToOptional(Parse(s)), type));
                 AddBinary(typeManager, scope, new(Name, TypeId.String, TypeId.String, 
                     (s, culture) => ToOptional(ParseWithCulture(s, culture)), type));
-                AddUnary(typeManager, scope, new(Finite, definition.ValueType, n => ToOptional(n.TypeId switch
+            }
+
+            if (!definition.CanFail && definition.ValueType is TypeId.Int or TypeId.Float or TypeId.Decimal or TypeId.Percent)
+                AddUnary(typeManager, scope, new(Finite, definition.ValueType, n => Value.FromObject(n.TypeId switch
                 {
                     TypeId.Float => double.IsFinite(n.Data.Float),
-                    TypeId.Decimal => DecimalNumber.IsFinite(n),
+                    TypeId.Decimal or TypeId.Percent => DecimalNumber.IsFinite(n),
                     _ => Number.IsFinite(n.Data.Int)
-                } ? n : null), type));
-            }
+                } ? new TagValue(definition.Ok, n) : new TagValue(definition.Missing, Value.Void), type), type));
         }
 
         /// <summary>
