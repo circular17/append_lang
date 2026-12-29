@@ -8,7 +8,7 @@ func time: float 'height' {
   return moment * (1 - moment) * 800
 }
 
-func time: float 'scene' -> [picture] {
+func time: float 'scene' -> [drawing] {
   let y = ground - 20 - (time height)
   return [
     (0, 0) rectangle (800, 400) \ color #rgb (200, 230, 255)

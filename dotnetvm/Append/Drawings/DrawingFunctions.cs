@@ -1,12 +1,12 @@
 ﻿using Append.AST;
 using Append.Types;
 
-namespace Append.Pictures
+namespace Append.Drawings
 {
     /// <summary>
-    /// Functions of the language on pictures
+    /// Functions of the language on drawings
     /// </summary>
-    internal static class PictureFunctions
+    internal static class DrawingFunctions
     {
         /// <summary>
         /// The types of these functions are only created when one of them is used
@@ -15,7 +15,7 @@ namespace Append.Pictures
 
         public const string Animate = "animate";
 
-        public const string ColorTypeName = "pictureColor";
+        public const string ColorTypeName = "drawingColor";
 
         private const string MadeColor = "rgb";
 
@@ -42,7 +42,7 @@ namespace Append.Pictures
         /// <summary>
         /// Opens a window of the given size, telling whether what it shows changes with time
         /// </summary>
-        internal static Func<Point, bool, IPictureWindow> Open { get; set; } = (size, isAnimated) => new PictureWindow(size, isAnimated);
+        internal static Func<Point, bool, IDrawingWindow> Open { get; set; } = (size, isAnimated) => new DrawingWindow(size, isAnimated);
 
         /// <param name="pairs">Types of two numbers: an int and a float can be mixed</param>
         public static IEnumerable<BinaryIntrinsic> MakeBinary(TypeId list, TypeId color, TypeId[] pairs)
@@ -56,38 +56,38 @@ namespace Append.Pictures
                     yield return Make("rectangle", other, (p, size) => new Rectangle(p, ToPoint(size)));
                     yield return Make("line", other, (p, end) => new Line(p, ToPoint(end)));
                 }
-                yield return Make("text", TypeId.String, (p, text) => new TextPicture(p, StringTypeDef.GetValue(text)));
+                yield return Make("text", TypeId.String, (p, text) => new TextDrawing(p, StringTypeDef.GetValue(text)));
 
                 foreach (var transformed in ForAll("move", pair, (p, distance) => p.Move(ToPoint(distance))))
                     yield return transformed;
 
-                BinaryIntrinsic Make(string name, TypeId type, Func<Point, Value, Picture> make)
-                    => new(name, pair, type, (p, v) => ToValue(make(ToPoint(p), v)), TypeId.Picture);
+                BinaryIntrinsic Make(string name, TypeId type, Func<Point, Value, Drawing> make)
+                    => new(name, pair, type, (p, v) => ToValue(make(ToPoint(p), v)), TypeId.Drawing);
             }
             foreach (var colored in ForAll("color", color, (p, c) => p with { Color = ToColor(c) }))
                 yield return colored;
 
             var size = pairs[0]; // integers
-            yield return new("show", TypeId.Picture, size, (p, s) => ShowAll([Of(p)], ToPoint(s)), TypeId.Void);
+            yield return new("show", TypeId.Drawing, size, (p, s) => ShowAll([Of(p)], ToPoint(s)), TypeId.Void);
             yield return new("show", list, size, (l, s) => ShowAll(All(l), ToPoint(s)), TypeId.Void);
-            yield return new("svg", TypeId.Picture, size, (p, s) => ToSvg([Of(p)], ToPoint(s)), TypeId.String);
+            yield return new("svg", TypeId.Drawing, size, (p, s) => ToSvg([Of(p)], ToPoint(s)), TypeId.String);
             yield return new("svg", list, size, (l, s) => ToSvg(All(l), ToPoint(s)), TypeId.String);
 
-            // the same function applies to a picture and to a list of them
-            IEnumerable<BinaryIntrinsic> ForAll(string name, TypeId type, Func<Picture, Value, Picture> change)
-                => [new(name, TypeId.Picture, type, (p, v) => ToValue(change(Of(p), v)), TypeId.Picture),
+            // the same function applies to a drawing and to a list of them
+            IEnumerable<BinaryIntrinsic> ForAll(string name, TypeId type, Func<Drawing, Value, Drawing> change)
+                => [new(name, TypeId.Drawing, type, (p, v) => ToValue(change(Of(p), v)), TypeId.Drawing),
                     new(name, list, type, (l, v) => Value.FromObject(new ListValue([.. All(l).Select(p => ToValue(change(p, v)))]), list), list)];
         }
 
         public static UnaryIntrinsic[] MakeUnary(TypeId list)
-            => [new("show", TypeId.Picture, p => ShowAll([Of(p)], _defaultSize), TypeId.Void),
+            => [new("show", TypeId.Drawing, p => ShowAll([Of(p)], _defaultSize), TypeId.Void),
                 new("show", list, l => ShowAll(All(l), _defaultSize), TypeId.Void),
-                new("svg", TypeId.Picture, p => ToSvg([Of(p)], _defaultSize), TypeId.String),
+                new("svg", TypeId.Drawing, p => ToSvg([Of(p)], _defaultSize), TypeId.String),
                 new("svg", list, l => ToSvg(All(l), _defaultSize), TypeId.String)];
 
-        private static Picture Of(Value value) => (Picture)value.Object!;
-        private static Picture[] All(Value list) => [.. ListValue.Of(list).Items.Select(Of)];
-        private static Value ToValue(Picture picture) => Value.FromObject(picture, TypeId.Picture);
+        private static Drawing Of(Value value) => (Drawing)value.Object!;
+        private static Drawing[] All(Value list) => [.. ListValue.Of(list).Items.Select(Of)];
+        private static Value ToValue(Drawing drawing) => Value.FromObject(drawing, TypeId.Drawing);
 
         private static Point ToPoint(Value pair)
         {
@@ -98,10 +98,10 @@ namespace Append.Pictures
         private static double ToDouble(Value value)
         {
             var number = value.TypeId == TypeId.Int ? Number.ToFloat(value.Data.Int) : value.Data.Float;
-            return double.IsFinite(number) ? number : throw new RunException($"A picture cannot be drawn with {value}.");
+            return double.IsFinite(number) ? number : throw new RunException($"A drawing cannot be drawn with {value}.");
         }
 
-        private static PictureColor ToColor(Value value)
+        private static DrawingColor ToColor(Value value)
         {
             var tag = (TagValue)value.Object!;
             if (tag.Tag.Name != MadeColor)
@@ -114,29 +114,29 @@ namespace Append.Pictures
             return new(parts[0], parts[1], parts[2], value.ToString());
         }
 
-        private static Value ShowAll(Picture[] pictures, Point size)
+        private static Value ShowAll(Drawing[] drawings, Point size)
         {
             CheckSize(size);
             using var window = Open(size, false);
             while (!window.IsClosed)
-                window.Draw(pictures);
+                window.Draw(drawings);
             return Value.Void;
         }
 
-        internal static IPictureWindow OpenWindow(Value size, bool isAnimated)
+        internal static IDrawingWindow OpenWindow(Value size, bool isAnimated)
         {
             var point = ToPoint(size);
             CheckSize(point);
             return Open(point, isAnimated);
         }
 
-        /// <param name="value">A picture or a list of them</param>
-        internal static Picture[] ToPictures(Value value) => value.Object is Picture picture ? [picture] : All(value);
+        /// <param name="value">A drawing or a list of them</param>
+        internal static Drawing[] ToDrawings(Value value) => value.Object is Drawing drawing ? [drawing] : All(value);
 
-        private static Value ToSvg(Picture[] pictures, Point size)
+        private static Value ToSvg(Drawing[] drawings, Point size)
         {
             CheckSize(size);
-            return Value.FromString(SvgFormat.Write(pictures, size));
+            return Value.FromString(SvgFormat.Write(drawings, size));
         }
 
         private static void CheckSize(Point size)

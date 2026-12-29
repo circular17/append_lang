@@ -20,6 +20,6 @@
 
         String = RefTypeFlag + 4,
         Range = RefTypeFlag + 5,
-        Picture = RefTypeFlag + 6
+        Drawing = RefTypeFlag + 6
     }
 }

@@ -1,9 +1,9 @@
-﻿namespace Append.Pictures
+﻿namespace Append.Drawings
 {
     /// <summary>
-    /// Window that shows pictures, until it is disposed
+    /// Window that shows drawings, until it is disposed
     /// </summary>
-    internal interface IPictureWindow : IDisposable
+    internal interface IDrawingWindow : IDisposable
     {
         /// <summary>
         /// Whether the user has asked to close it
@@ -18,6 +18,6 @@
         /// <summary>
         /// Replaces what is shown, and waits until something else can be shown
         /// </summary>
-        void Draw(IReadOnlyList<Picture> pictures);
+        void Draw(IReadOnlyList<Drawing> drawings);
     }
 }
