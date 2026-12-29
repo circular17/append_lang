@@ -415,7 +415,9 @@ func p: #point int^2 'x'
   | #point (@x, _) -> x
 ```
 
-The value after a tag follows the same rules as an argument, so `#circle 5.0 double` is `#circle (5.0 double)`. Use a pipe to apply a function to the whole: `#circle 5.0 \ area`.
+The value after a tag follows the same rules as an argument, so `#circle 5.0 double` is `#circle (5.0 double)`. Use a pipe to apply a function to the whole, even if there is no content: `#circle 5.0 \ area`, `#empty \ area`. Writing `#empty area` is an error if `area` is a function.
+
+The content can be a function. Its name is enough when the type is known, for example with `return #ok f` in a function that returns `#ok (int => int)`. Otherwise, it is between quotes: `#ok 'f'`.
 
 In a type, `#a int?` is a tag containing an `int?`, and `(#a int)?` is an optional tag.
 

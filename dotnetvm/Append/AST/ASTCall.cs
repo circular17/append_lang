@@ -7,6 +7,11 @@ namespace Append.AST
     /// </summary>
     internal class ASTCall(string FunctionName, ASTNode[] Parameters) : ASTNode
     {
+        /// <summary>
+        /// Name of the tag just before, if the call is its content
+        /// </summary>
+        internal string? OuterTag { get; set; }
+
         public string FunctionName { get; } = FunctionName;
         public ASTNode[] Parameters { get; } = Parameters;
 
