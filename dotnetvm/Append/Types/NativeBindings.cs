@@ -27,20 +27,14 @@ namespace Append.Types
                     case ("at", [_, TypeId.Int], _) when types.GetTypeDef(result) is OutcomeTypeDef { CanFail: false } optional
                         && optional.ValueType == element:
                         return Binary((value, i) => ListValue.At(value, i.Data.Int, optional, result));
-                    case ("has", [_, var item], TypeId.Bool) when item == element:
-                        return Binary(ListValue.Has);
                     case ("combinePath", [_], TypeId.String) when element == TypeId.String:
                         return Unary(TextFile.CombinePath);
                 }
 
-                if (result == xs)
-                    switch (name, args)
-                    {
-                        case ("without", [_, var item]) when item == element: return Binary(ListValue.Without);
-                        case ("++", [_, var other]) when other == xs: return Binary(ListValue.Concat);
-                        case ("take", [_, TypeId.Int]): return Binary(ListValue.Take);
-                        case ("skip", [_, TypeId.Int]): return Binary(ListValue.Skip);
-                    }
+                if (result == xs && name == "++" && args is [_, var other] && other == xs)
+                    return Binary(ListValue.Concat);
+                if (result == xs && name == "slice" && args is [_, TypeId.Int, TypeId.Int])
+                    return p => new ASTTernaryIntrinsic(name, p, ListValue.Slice);
             }
 
             if (types.GetTypeDef(result) is OutcomeTypeDef { CanFail: true, Optional: false } outcome)

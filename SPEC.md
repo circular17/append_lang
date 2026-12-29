@@ -145,8 +145,9 @@ margin += 20%             // 30%
 | `x sqrt` | square root of an `int` or a `float`, which is a `float`. It is `undef` for a negative number. |
 | `x abs` | the number without its sign |
 | `a min b`, `a max b` | the least and the greatest of two numbers. They can be used on a list: `list reduce inf; min` |
+| `x clamp low; high` | `x` limited to the inclusive interval from `low` to `high`. An empty interval or an `undef` argument gives `undef`. |
 
-`abs`, `min` and `max` apply to all the types of numbers, including `percent` and `angle`.
+`abs`, `min`, `max` and `clamp` apply to all the types of numbers, including `percent` and `angle`.
 
 ### Special numbers
 
@@ -270,15 +271,14 @@ A function is defined the way it is called: the first parameter comes before the
 
 ```
 func a: int 'inc' => a + 1
-func a: int 'clamp' low: int; high: int {
-  a < low ? return low
-  a > high ? return high
-  a                            // the last value is returned
+func n: int 'between' low: int; high: int {
+  n < low ? return no
+  n <= high                     // the last value is returned
 }
 func () 'answer' => 42
 
 5 inc
-15 clamp 0; 10
+15 between 0; 10
 () answer
 ```
 
@@ -848,6 +848,7 @@ grid[1][0] := 9
 |---|---|
 | `a count`, `a isEmpty` | number of elements, whether there is none |
 | `a first`, `a last`, `a at 5` | optional value: `#ok` or `#none` |
+| `a slice 1; 3` | exactly three elements starting at index 1 |
 | `a take 3`, `a takeLast 3` | the first or last elements, or all of them if there are fewer |
 | `a skip 3`, `a skipLast 3` | the other ones |
 | `a has 5` | whether this value is in the list |
@@ -858,6 +859,19 @@ grid[1][0] := 9
 | `a where @x => x > 1` | elements for which it is true |
 | `a sort '<'` | sorted list, the function telling if the first value goes before the second. Equal elements stay in the same order. |
 | `a reduce 0; '+'` | combines all the elements, starting with a value: `((0 + a) + b) + c` |
+
+For `a slice start; count`, the start and count must be finite and nonnegative. The entire slice must fit in the list. An empty slice at the end is valid. An invalid slice raises a runtime exception.
+
+```
+let xs = [10, 20, 30]
+xs slice 1; 2            // [20, 30]
+xs slice 3; 0            // []
+xs slice 1; 3            // runtime exception
+```
+
+`take`, `skip`, `takeLast` and `skipLast` first limit the requested number to the available range. Negative numbers including `-inf` act as zero, and `inf` selects the full count. `undef` raises a runtime exception.
+
+`has` and `without` use equality and inequality. They cannot be applied to lists of functions.
 
 ## Dictionaries
 

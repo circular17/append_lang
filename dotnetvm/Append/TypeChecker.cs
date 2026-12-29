@@ -110,14 +110,22 @@ namespace Append
         {
             Warnings.Clear();
             var restore = TakeSnapshot();
+            _newInstances = [];
             try
             {
                 Check(main, next, scope);
             }
             catch
             {
+                foreach (var (header, key) in _newInstances)
+                    header.Instances.Remove(key);
+                _genericDepth = 0;
                 restore();
                 throw;
+            }
+            finally
+            {
+                _newInstances = null;
             }
         }
 
@@ -1160,17 +1168,18 @@ namespace Append
         private static bool IsPure(ASTNode node)
             => node is ASTConst or ASTNativeValue or ASTReadVar or ASTMatchedValue or ASTCurrentElement or ASTMakeFunction
                 || node is ASTCallValue or ASTListOperation // functions used as values do not modify variables
-                    or ASTUnaryIntrinsic or ASTBinaryIntrinsic or ASTFallback or ASTLogical or ASTIndex or ASTField or ASTCalculatedField
+                    or ASTUnaryIntrinsic or ASTBinaryIntrinsic or ASTTernaryIntrinsic or ASTFallback or ASTLogical or ASTIndex or ASTField or ASTCalculatedField
                     or ASTInterpolation or ASTList or ASTDictionary or ASTTuple or ASTRecord or ASTTag or ASTConvert
                 && Enumerable.Range(0, node.SubNodeCount).All(i => IsPure(node.GetSubNode(i)));
 
         /// <summary>
         /// Whether the node only gives a value. Calling a function, even in a variable, may have an effect.
         /// </summary>
-        private static bool HasNoEffect(ASTNode node)
+        private bool HasNoEffect(ASTNode node)
             => node is ASTConst or ASTNativeValue or ASTReadVar or ASTMatchedValue or ASTCurrentElement or ASTMakeFunction
-                || node is ASTUnaryIntrinsic { Operation.Name: not "ask" } or ASTBinaryIntrinsic or ASTFallback or ASTLogical or ASTIndex or ASTField or ASTCalculatedField
-                    or ASTInterpolation or ASTList or ASTDictionary or ASTTuple or ASTRecord or ASTTag or ASTConvert
+                || (node is ASTResolvedCall call && IsBuiltIn(call.Function) && FindOutcome(call.Type)?.CanFail != true
+                    || node is ASTUnaryIntrinsic { Operation.Name: not "ask" } or ASTBinaryIntrinsic or ASTTernaryIntrinsic or ASTFallback or ASTLogical or ASTIndex or ASTField or ASTCalculatedField
+                    or ASTInterpolation or ASTList or ASTDictionary or ASTTuple or ASTRecord or ASTTag or ASTConvert)
                 && Enumerable.Range(0, node.SubNodeCount).All(i => HasNoEffect(node.GetSubNode(i)));
 
         private static string DescribeNoEffect(ASTNode node)
@@ -2727,6 +2736,10 @@ namespace Append
                 bool IsPossibleWith(TypeId type)
                     => FindCandidates().Any(f => f.Variables[i].TypeId == type
                         && Enumerable.Range(0, types.Length).All(j => types[j] != TypeId.None || CanBe(call.Parameters[j], f.Variables[j].TypeId)));
+                // The types already inspected (including library lambdas) say
+                // nothing about the type of the next value to inspect.
+                if (call.FunctionName is ASTDetails.Inspect or ASTDetails.Details && types.Length == 1)
+                    suitable = [];
                 // the functions of a type of list only exist once it has been used
                 if (generic.Count == 0 && FindCandidates().Any(f => f.Intrinsic != null) && !suitable.Any(t => CanBe(call.Parameters[i], t)))
                     suitable = [];

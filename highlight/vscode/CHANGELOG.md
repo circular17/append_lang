@@ -1,5 +1,9 @@
 # Change Log
 
+## 0.1.8
+
+- Highlight the argument separator in calls such as `xs slice 1; 3` and `n clamp 0; 10`.
+
 ## 0.1.7
 
 - Highlight decimal code point literals such as `#10` separately from tags.

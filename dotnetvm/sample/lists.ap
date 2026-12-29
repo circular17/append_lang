@@ -24,6 +24,9 @@ func values: [int] 'sum' {
 
 let found = 30 primes
 found print
+// A slice must fit. Limit the requested size before taking it.
+let size = 4 clamp 0; (found count)
+found slice 0; size \ print
 // first and last come from stdlib/list.ap
 "{found count} primes, sum {found sum}, first {found first}, last {found last}" print
 

@@ -51,6 +51,7 @@ namespace Append.Test
             TestPipeAssignment();
             TestSeveralLines();
             TestMissingPipe();
+            TestSlice();
             TestTakeAndSkip();
             TestCodepoints();
             TestParsing();
@@ -1610,6 +1611,35 @@ namespace Append.Test
             Fails(point + "{. x = 1 } f", "line 3, column 12: There is no function 'f' for ({. x: int }).");
         }
 
+        private void TestSlice()
+        {
+            const string xs = "let xs = [1, 2, 3]\n";
+            Gives(xs + "(xs slice 0; 3, xs slice 1; 2, xs slice 3; 0)", "([1, 2, 3], [2, 3], [])");
+            Gives("var a: [int]\na slice 0; 0", "[]");
+            Gives(xs + "let f: ([int]; int; int => [int]) = 'slice'\nxs f 1; 1", "[2]");
+            Gives("var a = [1, 2, 3]\na \\= slice 1; 2\na", "[2, 3]");
+            Gives("var n = 0\nfunc () 'advance' -> int { n += 1\n n }\n[1, 2, 3, 4] slice (() advance); (() advance)", "[2, 3]");
+            Gives("var a = [[1], [2], [3]]\nvar b = a slice 1; 2\nb[0][0] := 9\n(a, b)", "([[1], [2], [3]], [[9], [3]])");
+            Gives(xs + "(xs skip inf, xs take inf, xs skip (-inf), xs take (-inf))", "([], [1, 2, 3], [1, 2, 3], [])");
+            Gives(xs + "(xs skip 4, xs take (-2), xs skip (-2))", "([], [], [1, 2, 3])");
+            foreach (var start in new[] { "-1", "4", "inf", "-inf" })
+                Fails(xs + $"xs slice ({start}); 0", $"line 2, column 4: The slice cannot start at {start}. Choose a start from 0 to 3.");
+            foreach (var count in new[] { "-1", "2", "inf", "9223372036854775806" })
+                Fails(xs + $"xs slice 2; ({count})", $"line 2, column 4: The slice cannot have {count} elements. Choose a count from 0 to 1.");
+            foreach (var call in new[] { "slice undef; 1", "slice 0; undef", "skip undef" })
+                Fails(xs + "xs " + call, "line 2, column 4: The number of elements cannot be undef.");
+            foreach (var (name, comparison) in new[] { ("has", "="), ("without", "!=") })
+                Fails($"let f: (int => int) = @x => x\n[f] {name} f",
+                    $"line 2, column 5: '{name}' cannot be used with T = (int => int): There is no function '{comparison}' for ((int => int), (int => int)). "
+                    + "It exists for (int, int) or (float, float) or (decimal, decimal) or (percent, percent) or other types.");
+            Gives("var a: [int]\n(a has 1, a without 1)", "(no, [])");
+            Gives("var a = [[1], [2], [1]]\nvar b = a without [1]\nb[0][0] := 9\n(a, b)", "([[1], [2], [1]], [[9]])");
+            Gives("(15 clamp 0; 10, 5 clamp 0; 10, (-2) clamp 0; 10)", "(10, 5, 0)");
+            Gives("let x = 1.5\nlet n = 2\n(n clamp 0; x, 30% clamp 0%; 20%, 30° clamp 45°; 90°)", "(1.5, 20%, 45°)");
+            Gives("(5 clamp 10; 0, 5 clamp 2; 2, 1° clamp 2°; 0°)", "(undef, 2, undef)");
+            Gives("(undef clamp 0; 1, 0 clamp undef; 1, 0 clamp 1; undef)", "(undef, undef, undef)");
+        }
+
         private void TestTakeAndSkip()
         {
             Gives("[1, 2, 3] take 2", "[1, 2]");
@@ -2345,6 +2375,10 @@ namespace Append.Test
                 }
             }
 
+            Check(("let f: (int => int) = @x => x", "()"),
+                ("[f] has f", null), ("[f] has f", null),
+                ("[f] without f", null), ("[f] without f", null),
+                ("[1, 2] without 1", "[2]"));
             Check(("[1] first", "#ok 1"),
                 ("func x: int 'bad' -> int native", null),
                 ("[\"hi\"] last", "#ok \"hi\""),

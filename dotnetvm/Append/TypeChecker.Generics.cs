@@ -25,6 +25,8 @@ namespace Append
         /// How many generic functions or types are being made for the needs of another one
         /// </summary>
         private int _genericDepth;
+        // A failed console entry must not leave partially checked specializations.
+        private List<(GenericHeader Header, string Key)>? _newInstances;
         private const int MaxGenericDepth = 40;
 
         /// <summary>
@@ -93,6 +95,7 @@ namespace Append
             if (_library != null && made.Parent == _library)
                 StandardLibrary.ClearPositions(made);
             generic.Instances.Add(key, made);
+            _newInstances?.Add((generic, key));
             FindSignature(made);
             if (generic.Scope == null)
                 generic.Pending.Add((made, choice, position));

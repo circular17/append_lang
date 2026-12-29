@@ -15,6 +15,7 @@
 		{ "name": "support.variable.property.append", "match": "(?<![\\w.])app\\.(folder|culture|arguments|lineEnding)\\b" },
 		{ "include": "#keywords" },
 		{ "include": "#types" },
+		{ "name": "punctuation.separator.append", "match": ";" },
 		{ "include": "#operators" }
 	],
 	"repository": {
@@ -105,7 +106,7 @@
 		},
 		"operators": {
 			"name": "keyword.operator.append",
-			"match": "->|=>|[-+*/\\\\!&=?^:;<>|]|\\.\\.[.=<]?"
+			"match": "->|=>|[-+*/\\\\!&=?^:<>|]|\\.\\.[.=<]?"
 		}
 	}
 }
