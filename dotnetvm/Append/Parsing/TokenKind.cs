@@ -34,6 +34,5 @@
         Semicolon,        // ;
         SingleArrow,      // ->
         ThreeDots,        // ...
-        EmptyLinkedList,  // <>
     }
 }

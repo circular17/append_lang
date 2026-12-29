@@ -12,7 +12,6 @@
         public const string Addition = "+ -";
         public const string Range = Types.RangeValue.Included + " " + Types.RangeValue.Excluded;
         public const string Concat = "++";
-        public const string Link = "::";
         public const string Coalescing = "??";
         public const string Comparison = "< <= = != >= >";
         public const string BitAnd = "&";
@@ -59,7 +58,6 @@
             Addition,
             Range,
             Concat,
-            Link,
             Coalescing,
             Comparison,
             BitAnd,
