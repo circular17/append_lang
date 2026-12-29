@@ -52,9 +52,19 @@ namespace Append.Parsing
             catch (ParsingException e) when (e.Position < 0)
             {
                 e.Position = CurrentPosition;
+                if (FindHiddenName() is string name)
+                    throw new ParsingException(e.Message + Tokenizer.DescribeHiddenName(name), e.Position);
                 throw;
             }
         }
+
+        /// <summary>
+        /// Finds a keyword around the current position which is also a name written before, like "@next"
+        /// </summary>
+        private string? FindHiddenName()
+            => Tokens.Skip(_index - 1).Take(_index == 0 ? 1 : 2).Where(t => t.Kind == TokenKind.Keyword).Select(t => t.ToString())
+                .FirstOrDefault(k => Tokens.Take(_index).Any(t => t.Kind == TokenKind.Identifier && t.ToString() == k 
+                    || t.Kind == TokenKind.Capture && t.ToString() == "@" + k));
 
         private int CurrentPosition => Finished ? Text.Length : Tokens[_index].Start;
 
@@ -258,15 +268,17 @@ namespace Append.Parsing
             }
 
             if (_blockDepth > 0)
-                throw new ParsingException("A type must be defined outside of blocks.", position);
+                throw new ParsingException("A type must be defined outside of blocks."
+                    + (FindHiddenName() is string name ? Tokenizer.DescribeHiddenName(name) : ""), position);
             if (!TryIdentifier(out var typeName))
-                throw new ExpectedTokenException(TokenKind.Identifier);
+                throw NameExpected();
             List<string> freeNames = [];
+            typeName = Tokenizer.ToName(typeName);
             while (TryToken(TokenKind.Operator, "-"))
             {
                 freeNames.Add(typeName);
                 if (!TryIdentifier(out typeName))
-                    throw new ExpectedTokenException(TokenKind.Identifier);
+                    throw NameExpected();
             }
             if (!TryToken(TokenKind.Operator, "="))
                 throw new ParsingException("Expecting '=' and a type.");
@@ -326,7 +338,7 @@ namespace Append.Parsing
                 while (TryToken(TokenKind.Semicolon))
                 {
                     if (!TryParameter(out variable))
-                        throw new ExpectedTokenException(TokenKind.Identifier);
+                        throw NameExpected();
                     variables.Add(variable);
                 }
             }
@@ -496,11 +508,22 @@ namespace Append.Parsing
         }
 
         /// <summary>
-        /// Name of a field, which can be a keyword as there is no ambiguity
+        /// Name of a field in a record. A keyword is between backticks, as elsewhere, because the calculated fields use the names alone.
         /// </summary>
         private string ParseFieldName()
-            => TryIdentifier(out var name) || TryToken(TokenKind.Keyword, out name) ? name
-                : throw new ParsingException("Expecting the name of a field.");
+            => TryIdentifier(out var name) ? name : throw NameExpected("Expecting the name of a field.");
+
+        /// <summary>
+        /// Name of a field that is read: "a.next". A keyword does not need backticks, as there can only be a name after the dot.
+        /// </summary>
+        private string ParseFieldAfterDot() => TryToken(TokenKind.Keyword, out string keyword) ? keyword : ParseFieldName();
+
+        /// <summary>
+        /// Error to throw when there is no name at the current position
+        /// </summary>
+        private ParsingException NameExpected(string? message = null)
+            => IsToken(TokenKind.Keyword) ? new ParsingException(Tokenizer.DescribeKeyword(Tokens[_index].ToString()), CurrentPosition)
+                : message != null ? new ParsingException(message) : new ExpectedTokenException(TokenKind.Identifier);
 
         private const string CalculatedFieldInType = "A calculated field is written in the definition of a type, for example "
             + "'type square = {. side: int, area -> int => side * side }'.";
@@ -642,7 +665,7 @@ namespace Append.Parsing
             }
 
             if (!TryIdentifier(out var varName))
-                throw new ExpectedTokenException(TokenKind.Identifier);
+                throw NameExpected();
             var typeName = TryToken(TokenKind.Colon) ? ParseTypeBeforeEqual() : "";
             var variable = At(position, new ASTDefineVar(varName, typeName) { IsConstant = isConstant });
             def = variable;
@@ -684,7 +707,7 @@ namespace Append.Parsing
                 throw new FunctionNameExpected();
             if (!TryIdentifier(out var funcName) &&
                 !TryOperator(out funcName, _definableOperators))
-                throw new FunctionNameExpected();
+                throw IsToken(TokenKind.Keyword) ? NameExpected() : new FunctionNameExpected();
             ExpectToken(TokenKind.SingleQuote);
 
             if (parameters.Count > 0)
@@ -821,6 +844,8 @@ namespace Append.Parsing
             var name = "";
             if (!isUnused && !TryIdentifier(out name))
             {
+                if (IsToken(TokenKind.Keyword) && IsToken(TokenKind.Colon, _index + 1))
+                    throw NameExpected();
                 parameter = null;
                 return false;
             }
@@ -962,7 +987,7 @@ namespace Append.Parsing
             else if (IsToken(TokenKind.SpecialNumber))
                 throw new ParsingException($"'{Tokens[_index]}' is a number, so it cannot be the name of a tag.", CurrentPosition);
             else if (TryIdentifier(out typeName))
-                typeName = _typeChoice.GetValueOrDefault(typeName, typeName);
+                typeName = _typeChoice.GetValueOrDefault(typeName, Tokenizer.ToName(typeName));
             else
                 return false;
             return true;
@@ -1545,7 +1570,7 @@ namespace Append.Parsing
                 {
                     var dotPosition = CurrentPosition;
                     _index++;
-                    field = At(dotPosition, new ASTField(field ?? At(position, new ASTReadVar(name)), ParseFieldName()));
+                    field = At(dotPosition, new ASTField(field ?? At(position, new ASTReadVar(name)), ParseFieldAfterDot()));
                 }
                 function = (field?.ToString() ?? name, position, negated, field);
                 return true;
@@ -1730,7 +1755,7 @@ namespace Append.Parsing
             {
                 var position = CurrentPosition;
                 _index++;
-                body = At(position, new ASTField(body, ParseFieldName()));
+                body = At(position, new ASTField(body, ParseFieldAfterDot()));
             }
             if (!Finished && Tokens[_index] is var next && (next.Kind is TokenKind.Identifier or TokenKind.OpenSquareBracket
                 || next.Kind == TokenKind.Operator && next.ToString() is not (Operations.Piping or "?")))
@@ -1757,7 +1782,7 @@ namespace Append.Parsing
                 var position = CurrentPosition;
                 if (TryToken(TokenKind.Dot))
                 {
-                    expr = At(position, new ASTField(expr, ParseFieldName()));
+                    expr = At(position, new ASTField(expr, ParseFieldAfterDot()));
                     continue;
                 }
                 var indexes = ParseItems();

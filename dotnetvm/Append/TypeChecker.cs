@@ -412,8 +412,11 @@ namespace Append
 
                 case ASTBreak:
                 case ASTNext:
+                    var hidden = scope.TryFindVariable(node.ToString(), out _) ? Tokenizer.DescribeHiddenName(node.ToString()) : "";
                     if (context.Loops.Count == 0)
-                        throw new CompileException($"'{node}' is outside of a loop.", node.Position);
+                        throw new CompileException($"'{node}' is outside of a loop.{hidden}", node.Position);
+                    if (hidden != "")
+                        Warnings.Add(new CompileWarning($"'{node}' is an instruction for the loop.{hidden}", node.Position));
                     if (node is ASTBreak)
                         context.Loops.Peek().HasBreak = true;
                     node.Type = TypeId.None;

@@ -108,7 +108,7 @@
             {
                 var negatedParameters = Enumerable.Range(0, parameters[0].SubNodeCount)
                     .Select(parameters[0].GetSubNode).ToArray();
-                return NamedCallToString(name + negated, negatedParameters, _functionCallPriority, surroundingPriority);
+                return NamedCallToString(name + FunctionToString(negated), negatedParameters, _functionCallPriority, surroundingPriority);
             }
 
             if (parameters.Length == 1 && IsOperator(name))
@@ -120,9 +120,15 @@
             return NamedCallToString(name, parameters, Priorty(name), surroundingPriority);
         }
 
+        /// <summary>
+        /// Name of a function, between backticks if it is a keyword but not an operator
+        /// </summary>
+        internal static string FunctionToString(string name) => IsOperator(name) || name == AST.ASTRequire.Name ? name : Tokenizer.ToName(name);
+
         private static string NamedCallToString(string name, AST.ASTNode[] parameters, int myPriority, int surroundingPriority)
         {
             string span;
+            name = FunctionToString(name);
             if (parameters.Length == 0)
                 span = $"() {name}";
             else if (parameters.Length == 1)

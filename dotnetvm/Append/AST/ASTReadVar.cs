@@ -30,6 +30,6 @@ namespace Append.AST
         }
 
         internal override string ToString(int surroundingPriority)
-            => VarName;
+            => Parsing.Tokenizer.ToName(VarName);
     }
 }

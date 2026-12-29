@@ -91,7 +91,7 @@ namespace Append.AST
         /// Calculation as it is written in the type: "name -> type => body"
         /// </summary>
         internal string ToCalculation()
-            => $"{Name} -> {Types.TypeName.RemoveChoiceBrackets(ReturnTypeName)} => " 
+            => $"{Parsing.Tokenizer.ToName(Name)} -> {Types.TypeName.RemoveChoiceBrackets(ReturnTypeName)} => " 
                 + ((Body as ASTImplicitOk)?.Returned ?? Body!).ToString(Parsing.Operations.Priorty(Parsing.Operations.Case));
 
         private string ToStringWithoutFreeTypes()
@@ -99,11 +99,11 @@ namespace Append.AST
             var parameters = Parameters.ToArray();
             string header;
             if (parameters.Length == 0)
-                header = $"func () '{Name}'";
+                header = $"func () '{Parsing.Operations.FunctionToString(Name)}'";
             else if (parameters.Length == 1)
-                header = $"func {parameters[0]} '{Name}'";
+                header = $"func {parameters[0]} '{Parsing.Operations.FunctionToString(Name)}'";
             else
-                header = $"func {parameters[0]} '{Name}' {string.Join("; ", parameters.Skip(1))}";
+                header = $"func {parameters[0]} '{Parsing.Operations.FunctionToString(Name)}' {string.Join("; ", parameters.Skip(1))}";
             if (ReturnTypeName != "")
                 header += $" -> {Types.TypeName.RemoveChoiceBrackets(ReturnTypeName)}";
 

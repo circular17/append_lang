@@ -163,7 +163,7 @@ namespace Append.AST
         /// <summary>
         /// Text of what is changed: "a[index].name"
         /// </summary>
-        internal string TargetToString() => VarName + string.Concat<ElementAccess>(Path);
+        internal string TargetToString() => Parsing.Tokenizer.ToName(VarName) + string.Concat<ElementAccess>(Path);
 
         internal override string ToString(int surroundingPriority)
             => PipeStart != null ? $"{TargetToString()} := {NewValue.ToString(surroundingPriority)}"

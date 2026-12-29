@@ -16,8 +16,8 @@ rects map @.area \ print
 rects where @r => r.area > 2 \ count \ print
 
 // A field can contain a function, which is called like the other ones
-let counter = {. step = 5, next = @n: int => n + 5 }
-10 counter.next \ print
+let counter = {. step = 5, increase = @n: int => n + 5 }
+10 counter.increase \ print
 
 // 'string' chooses the text of a value, for 'print' and in a string
 func r: rect 'string' -> string => "{r.width} m x {r.height} m"

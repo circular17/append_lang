@@ -1,5 +1,6 @@
 ﻿using System.Text;
 using Append.AST;
+using Append.Parsing;
 
 namespace Append.Types
 {
@@ -84,7 +85,7 @@ namespace Append.Types
                 _text.Append("{. ");
                 var calculations = definition is RecordTypeDef recordType ? recordType.Calculations : [];
                 PushItems([.. record.Items.Select((item, i) => new Item(item, TypeOf(i))), .. calculations.Select(c => new Calculation(value, c))], " }", 
-                    [.. record.FieldNames.Select(n => n + " = "), .. calculations.Select(c => c.Name + " => ")]);
+                    [.. record.FieldNames.Select(n => Tokenizer.ToName(n) + " = "), .. calculations.Select(c => Tokenizer.ToName(c.Name) + " => ")]);
             }
             else if (value.Object is TupleValue tuple)
             {

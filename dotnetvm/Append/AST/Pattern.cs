@@ -171,7 +171,7 @@ namespace Append.AST
             => Fields.FirstOrDefault(f => f.Name == name).Pattern ?? new AnyPattern();
 
         public override string ToString() 
-            => "{. " + string.Join(", ", Fields.Select(f => f.Name 
+            => "{. " + string.Join(", ", Fields.Select(f => Tokenizer.ToName(f.Name) 
                 + (f.Pattern is ComparisonPattern { OperatorName: not "=" } ? " " : " = ") + f.Pattern)) + " }";
     }
 
