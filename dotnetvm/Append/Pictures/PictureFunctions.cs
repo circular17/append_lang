@@ -11,7 +11,9 @@ namespace Append.Pictures
         /// <summary>
         /// The types of these functions are only created when one of them is used
         /// </summary>
-        public static readonly HashSet<string> Names = ["circle", "rectangle", "line", "text", "color", "move", "show", "svg"];
+        public static readonly HashSet<string> Names = ["circle", "rectangle", "line", "text", "color", "move", "show", "svg", Animate];
+
+        public const string Animate = "animate";
 
         public const string ColorTypeName = "pictureColor";
 
@@ -38,9 +40,9 @@ namespace Append.Pictures
         private static readonly Point _defaultSize = new(800, 600);
 
         /// <summary>
-        /// Shows the pictures and waits until the user closes them
+        /// Opens a window of the given size, telling whether what it shows changes with time
         /// </summary>
-        internal static Action<IReadOnlyList<Picture>, Point> Show { get; set; } = PictureWindow.Show;
+        internal static Func<Point, bool, IPictureWindow> Open { get; set; } = (size, isAnimated) => new PictureWindow(size, isAnimated);
 
         /// <param name="pairs">Types of two numbers: an int and a float can be mixed</param>
         public static IEnumerable<BinaryIntrinsic> MakeBinary(TypeId list, TypeId color, TypeId[] pairs)
@@ -115,9 +117,21 @@ namespace Append.Pictures
         private static Value ShowAll(Picture[] pictures, Point size)
         {
             CheckSize(size);
-            Show(pictures, size);
+            using var window = Open(size, false);
+            while (!window.IsClosed)
+                window.Draw(pictures);
             return Value.Void;
         }
+
+        internal static IPictureWindow OpenWindow(Value size, bool isAnimated)
+        {
+            var point = ToPoint(size);
+            CheckSize(point);
+            return Open(point, isAnimated);
+        }
+
+        /// <param name="value">A picture or a list of them</param>
+        internal static Picture[] ToPictures(Value value) => value.Object is Picture picture ? [picture] : All(value);
 
         private static Value ToSvg(Picture[] pictures, Point size)
         {

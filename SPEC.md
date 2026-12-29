@@ -856,12 +856,24 @@ picture svg (800, 400) \ writeText "picture.svg" \ require
 | `a color #red` | black by default |
 | `a move (x, y)` | the same picture somewhere else |
 | `a show`, `a show (width, height)` | opens a window and waits until it is closed, with the button or the Escape key |
+| `(width, height) animate f` | opens a window where the picture changes with time |
 | `a svg`, `a svg (width, height)` | vector image as a `string`, that a browser can show |
 
 - `(0, 0)` is the top left corner, and `y` goes down. The numbers can be `int` or `float`. The size is `(800, 600)` by default.
 - The type of these values is `picture`. All the functions from `color` also apply to a `[picture]`, where the last ones are drawn over the first ones.
 - The colors are `#black`, `#white`, `#gray`, `#red`, `#orange`, `#yellow`, `#green`, `#blue`, `#purple`, `#pink`, `#brown`, and `#rgb (red, green, blue)` with numbers from 0 to 255. Their type is `pictureColor`.
 - A function of the program with the same name replaces these ones for its own types.
+
+`animate` needs a function that gives the picture, or the list of pictures, from the number of seconds since the beginning, which is a `float`. It is called for each image, about 60 times per second, until the window is closed:
+
+```
+(800, 400) animate @time => [
+  (time * 50, 100) circle 40 \ color #red
+  (20, 20) text "{time decimals 1} s"
+]
+```
+
+There is only one window at a time: `show` and `animate` cannot be used in the function given to `animate`.
 
 ## Warnings
 

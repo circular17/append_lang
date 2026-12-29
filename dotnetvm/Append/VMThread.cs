@@ -383,6 +383,19 @@
 
         private int _mainVariableCount;
 
+        /// <summary>
+        /// What must be closed even if the program is stopped by an error
+        /// </summary>
+        private readonly List<IDisposable> _owned = [];
+
+        internal void Own(IDisposable resource) => _owned.Add(resource);
+
+        internal void DisposeOwned(IDisposable resource)
+        {
+            _owned.Remove(resource);
+            resource.Dispose();
+        }
+
         private void RunSteps(bool verbose)
         {
             _isInterrupted = false;
@@ -410,6 +423,11 @@
             {
                 e.Position = _currentNode.Position;
                 throw;
+            }
+            finally
+            {
+                foreach (var resource in _owned.ToArray())
+                    DisposeOwned(resource);
             }
         }
 

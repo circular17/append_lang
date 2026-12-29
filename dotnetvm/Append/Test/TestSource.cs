@@ -2212,18 +2212,42 @@ namespace Append.Test
             }
 
             // without opening a window
-            var usual = Pictures.PictureFunctions.Show;
-            var shown = "";
-            try
+            Compare("show", "(0, 0) circle 1\nclosed\n(1, 1) circle 2\nclosed\n",
+                FindShown("(0, 0) circle 1 \\ show\n[(1, 1) circle 2] show (30, 20)", out _));
+            foreach (var (source, expected) in new[] {
+                ("(400, 200) animate @time => [(time * 50, 100) circle 40]", "(0, 100) circle 40\n(25, 100) circle 40\n(50, 100) circle 40\nclosed\n"),
+                ("(400, 200) animate @time => (time, 1) circle 4", "(0, 1) circle 4\n(0.5, 1) circle 4\n(1, 1) circle 4\nclosed\n"),
+                ("func t: float 'scene' => [(t, 0) circle 1, (0, 0) line (1, 1)]\n(9, 9) animate scene", "(0, 0) circle 1, (0, 0) line (1, 1)\n(0.5, 0) circle 1, (0, 0) line (1, 1)\n(1, 0) circle 1, (0, 0) line (1, 1)\nclosed\n"),
+                ("let r = 7\nfunc () 'go' { (9, 9) animate @t => { \nlet x = t * 2\nreturn [(x, 0) circle r] } }\n() go\n() go", "(0, 0) circle 7\n(1, 0) circle 7\n(2, 0) circle 7\nclosed\n(0, 0) circle 7\n(1, 0) circle 7\n(2, 0) circle 7\nclosed\n"),
+                ("let f: (float => [picture]) = @t => []\n(9, 9) animate f", "\n\n\nclosed\n"),
+                ("(9, 9) animate @t => (0..<2 \\ map @i => ((i, t) circle 1))", "(0, 0) circle 1, (1, 0) circle 1\n(0, 0.5) circle 1, (1, 0.5) circle 1\n(0, 1) circle 1, (1, 1) circle 1\nclosed\n"),
+                ("(9, 9) animate @t => [(1 / t, 0) circle 1]", "closed\n"),
+            })
             {
-                Pictures.PictureFunctions.Show = (pictures, size) => shown += $"{string.Join(", ", pictures)} in {size}\n";
-                new VMApplication().RunSource("(0, 0) circle 1 \\ show\n[(1, 1) circle 2] show (30, 20)");
+                Compare(source, expected, FindShown(source, out var regenerated));
+                Compare("(regenerated) " + regenerated, expected, FindShown(regenerated, out _));
             }
-            finally
+            Fails("(9, 9) animate @t => 5", null);
+            Fails("(9, 9) animate @a; @b => [(a, b) circle 1]", null);
+            Fails("(9, 9) animate", null);
+            Fails("5 animate @t => (t, t) circle 1", null);
+            Fails("(9, 9) animate \"a\"", null);
+
+            string FindShown(string source, out string regenerated)
             {
-                Pictures.PictureFunctions.Show = usual;
+                var usual = Pictures.PictureFunctions.Open;
+                var shown = "";
+                try
+                {
+                    Pictures.PictureFunctions.Open = (size, isAnimated) => new TestWindow(isAnimated ? 3 : 1, text => shown += text);
+                    Run(source, out _, out regenerated); // after an error, what is shown before is compared
+                }
+                finally
+                {
+                    Pictures.PictureFunctions.Open = usual;
+                }
+                return shown;
             }
-            Compare("show", "(0, 0) circle 1 in (800, 600)\n(1, 1) circle 2 in (30, 20)\n", shown);
         }
 
         private void TestMatch()

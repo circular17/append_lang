@@ -1,0 +1,23 @@
+﻿namespace Append.Pictures
+{
+    /// <summary>
+    /// Window that shows pictures, until it is disposed
+    /// </summary>
+    internal interface IPictureWindow : IDisposable
+    {
+        /// <summary>
+        /// Whether the user has asked to close it
+        /// </summary>
+        bool IsClosed { get; }
+
+        /// <summary>
+        /// Number of seconds since the first time it was read
+        /// </summary>
+        double Time { get; }
+
+        /// <summary>
+        /// Replaces what is shown, and waits until something else can be shown
+        /// </summary>
+        void Draw(IReadOnlyList<Picture> pictures);
+    }
+}

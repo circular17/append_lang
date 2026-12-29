@@ -542,9 +542,11 @@ namespace Append
             if (GlobalScope.FindFunctions("svg").Any())
                 return;
             TypeId[] numbers = [TypeId.Int, TypeId.Float];
-            NativeTypes.AddPictureFunctions(Types, GlobalScope, FindListType(TypeId.Picture), 
+            var list = FindListType(TypeId.Picture);
+            NativeTypes.AddPictureFunctions(Types, GlobalScope, list, 
                 FindType(PictureFunctions.ColorTypeName, _definitions[PictureFunctions.ColorTypeName]),
-                [.. numbers.SelectMany(x => numbers.Select(y => FindTupleType([x, y])))]);
+                [.. numbers.SelectMany(x => numbers.Select(y => FindTupleType([x, y])))],
+                [FindFunctionType([TypeId.Float], list), FindFunctionType([TypeId.Float], TypeId.Picture)]);
         }
 
         /// <summary>
@@ -2130,6 +2132,8 @@ namespace Append
                 && Types.GetTypeDef(functionVariable.TypeId) is FunctionTypeDef functionType)
                 return CheckCallValue(call, functionType, scope, context);
 
+            CreateTypesFor(call.FunctionName);
+
             // "a f g" is "a f (g)", and "a f g h" is "a f (g h)"
             var argument = call.Parameters is [_, var second] && !Operations.IsOperator(call.FunctionName) ? second : null;
             var expectsFunction = ExpectsFunction(call, call.Parameters.Length - 1, scope);
@@ -2161,7 +2165,6 @@ namespace Append
 
             if (call.FunctionName == "list")
                 FindListType(TypeId.Int); // for the conversion of a range
-            CreateTypesFor(call.FunctionName);
             var types = new TypeId[call.Parameters.Length];
 
             // checking a parameter can create types, and thus new functions
