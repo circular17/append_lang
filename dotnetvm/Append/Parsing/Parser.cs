@@ -1113,7 +1113,7 @@ namespace Append.Parsing
                 var pipeStart = new ASTPipeStart();
                 if (!TryCalledFunction(out var called))
                     throw new FunctionNameExpected();
-                var result = ParsePipes(MakeCall(called, [path.Count == 0 ? read : pipeStart, .. ParseArguments()]));
+                var result = ParsePipes(MakeCall(called, [path.Count == 0 ? read : pipeStart, .. ParseArguments(called.Name)]));
                 expr = path.Count == 0 ? At(position, new ASTWriteVar(read.VarName, result))
                     : At(operatorPosition, new ASTWriteElement(read.VarName, [.. path], assignment, result) 
                         { Reading = reading, PipeStart = pipeStart });
@@ -1249,7 +1249,7 @@ namespace Append.Parsing
                 }
                 if (!TryCalledFunction(out var called))
                     throw new FunctionNameExpected();
-                expr = MakeCall(called, [expr, .. ParseArguments()]);
+                expr = MakeCall(called, [expr, .. ParseArguments(called.Name)]);
             }
             return expr;
         }
@@ -1369,7 +1369,10 @@ namespace Append.Parsing
         /// Calls: "() f", "a f" or "a f b; c". An argument can itself be a call,
         /// so that "a f b g" is "a f (b g)". The function can be negated: "a !f" is "!(a f)".
         /// </summary>
-        private bool TryCall([NotNullWhen(true)] out ASTNode? expr)
+        private bool TryCall([NotNullWhen(true)] out ASTNode? expr) => TryCall(null, out expr);
+
+        /// <param name="outerFunction">Function having this call as an argument, without brackets</param>
+        private bool TryCall(string? outerFunction, [NotNullWhen(true)] out ASTNode? expr)
         {
             var start = _index;
             if (IsLambda())
@@ -1385,11 +1388,12 @@ namespace Append.Parsing
                     expr = MakeCall(function, []);
                     if (TryCalledFunction(out var next))
                     {
-                        var arguments = ParseArguments();
+                        var arguments = ParseArguments(next.Name);
+                        CheckAmbiguousCall(outerFunction, next, arguments);
                         CheckMissingPipe(next.Name, arguments);
                         expr = MakeCall(next, [expr, .. arguments]);
                     }
-                    else if (ParseArguments().Length > 0)
+                    else if (ParseArguments(function.Name).Length > 0)
                         throw new ParsingException($"'() {function.Name}' is a call without parameters.", function.Position);
                     return true;
                 }
@@ -1399,7 +1403,7 @@ namespace Append.Parsing
             var position = CurrentPosition;
             if (TryToken(TokenKind.Tag, out string tag))
             {
-                expr = At(position, new ASTTag(tag[1..], TryArgument(out var content) ? content : null));
+                expr = At(position, new ASTTag(tag[1..], TryArgument(null, out var content) ? content : null));
                 return true;
             }
 
@@ -1407,7 +1411,8 @@ namespace Append.Parsing
                 return false;
             if (TryCalledFunction(out var called))
             {
-                var arguments = ParseArguments();
+                var arguments = ParseArguments(called.Name);
+                CheckAmbiguousCall(outerFunction, called, arguments);
                 CheckMissingPipe(called.Name, arguments);
                 expr = MakeCall(called, [expr, .. arguments]);
             }
@@ -1503,14 +1508,25 @@ namespace Append.Parsing
         private static ParsingException MissingPipe(string functionName, string nextName, int position)
             => new(DescribeMissingPipe(functionName, nextName), position);
 
-        private ASTNode[] ParseArguments()
+        /// <summary>
+        /// "a f b g c" could be "(a f b) g c" as well as "a f (b g c)", so it has to be written explicitly
+        /// </summary>
+        private static void CheckAmbiguousCall(string? outerFunction, (string Name, int Position, bool Negated) function, ASTNode[] arguments)
         {
-            if (!TryArgument(out var argument))
+            if (outerFunction != null && arguments.Length > 0)
+                throw new ParsingException($"Both '{outerFunction}' and '{function.Name}' have an argument. To apply '{function.Name}' "
+                    + $"to the result of '{outerFunction}', write '\\' before it. Otherwise, put brackets around the argument of '{outerFunction}'.", 
+                    function.Position);
+        }
+
+        private ASTNode[] ParseArguments(string functionName)
+        {
+            if (!TryArgument(functionName, out var argument))
                 return [];
             List<ASTNode> arguments = [argument];
             while (TryToken(TokenKind.Semicolon))
             {
-                if (!TryCall(out argument))
+                if (!TryCall(functionName, out argument))
                     throw new ExpressionExpectedException();
                 arguments.Add(argument);
             }
@@ -1520,11 +1536,11 @@ namespace Append.Parsing
         /// <summary>
         /// Value after a function or a tag. "a f - b" is a subtraction, a negative argument needs brackets.
         /// </summary>
-        private bool TryArgument([NotNullWhen(true)] out ASTNode? argument)
+        private bool TryArgument(string? functionName, [NotNullWhen(true)] out ASTNode? argument)
         {
             argument = null;
             return (!IsToken(TokenKind.Operator) || Tokens[_index].ToString() == Operations.BitNegationStrong)
-                && TryCall(out argument);
+                && TryCall(functionName, out argument);
         }
 
         private bool TryUnary([NotNullWhen(true)] out ASTNode? expr)

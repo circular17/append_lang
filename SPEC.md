@@ -201,12 +201,14 @@ func () 'answer' => 42
 
 ### Arguments
 
-An argument can be a call, so calls group **to the right**. The pipe `\` applies a function to everything before it, and can start a line:
+An argument can be a call without argument, like `3 squared`. The pipe `\` applies a function to everything before it, and can start a line:
 
 ```
 2 add 3 squared      // 2 add (3 squared)
 2 add 3 \ squared    // (2 add 3) squared
 ```
+
+When both functions have an argument, `2 add 3 add 4` is an error, as it could be read in two ways. Write `2 add 3 \ add 4` or `2 add (3 add 4)`.
 
 After another function, the pipe is needed: `5 inc \ inc`, because `5 inc inc` would give `inc` to the function `inc`. It is not needed after a call without parameters, as there cannot be an argument: `() answer inc`.
 
