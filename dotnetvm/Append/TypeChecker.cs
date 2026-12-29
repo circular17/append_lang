@@ -1,5 +1,6 @@
 ﻿using Append.AST;
 using Append.Parsing;
+using Append.Pictures;
 using Append.Types;
 
 namespace Append
@@ -31,9 +32,12 @@ namespace Append
         }
 
         /// <summary>
-        /// Types defined in the program
+        /// Types defined in the program, and the native ones that are defined in the same way
         /// </summary>
-        private readonly Dictionary<string, ASTTypeDef> _definitions = [];
+        private readonly Dictionary<string, ASTTypeDef> _definitions = new()
+        {
+            [PictureFunctions.ColorTypeName] = PictureFunctions.ColorDefinition
+        };
 
         /// <summary>
         /// Definitions that are being followed, to find the real type
@@ -533,6 +537,16 @@ namespace Append
                 + "or store it in a variable with a type.", number.Position);
         }
 
+        private void CreatePictureFunctions()
+        {
+            if (GlobalScope.FindFunctions("svg").Any())
+                return;
+            TypeId[] numbers = [TypeId.Int, TypeId.Float];
+            NativeTypes.AddPictureFunctions(Types, GlobalScope, FindListType(TypeId.Picture), 
+                FindType(PictureFunctions.ColorTypeName, _definitions[PictureFunctions.ColorTypeName]),
+                [.. numbers.SelectMany(x => numbers.Select(y => FindTupleType([x, y])))]);
+        }
+
         /// <summary>
         /// Creates the types that are needed for a native function to exist
         /// </summary>
@@ -541,6 +555,8 @@ namespace Append
             if (functionName == NativeTypes.Finite)
                 foreach (var type in new[] { TypeId.Int, TypeId.Float, TypeId.Decimal, TypeId.Percent })
                     FindOutcomeType(type, canFail: false);
+            else if (PictureFunctions.Names.Contains(functionName))
+                CreatePictureFunctions();
             else if (functionName is "at" or "first" or "last" or "codepoint")
                 FindOutcomeType(TypeId.Codepoint, canFail: false);
             else if (functionName == "codes")
@@ -1923,6 +1939,9 @@ namespace Append
             if (suitable.Length == 0)
                 throw new CompileException($"There is no function '{reference.FunctionName}' of type "
                     + string.Join(" or ", expected!.Select(e => FunctionTypeName(e.Parameters, e.ReturnType))) + ".", reference.Position);
+            // the one of the program replaces the native ones
+            if (expected is not { Length: 1 } && suitable.Where(f => f.Intrinsic == null).ToArray() is [var own])
+                suitable = [own];
             if (expected is not { Length: 1 } && suitable.Length > 1)
                 throw new CompileException($"There are several functions '{reference.FunctionName}': "
                     + "store it in a variable with a type to choose.", reference.Position);

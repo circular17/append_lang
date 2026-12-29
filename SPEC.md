@@ -833,6 +833,36 @@ Without a program, `Append.exe` opens a console. Each instruction is run at once
 - If an instruction fails, what it defines is not kept.
 - `:reset` forgets everything, `:help` gives some help and `:quit` leaves. Ctrl+C stops what is running.
 
+## Pictures
+
+A picture is a value. It describes what to draw, and `show` opens a window with it:
+
+```
+let picture = [
+  (0, 300) rectangle (800, 100) \ color #green
+  (700, 80) circle 40 \ color #yellow
+  (20, 20) text "Hello"
+]
+picture show (800, 400)
+picture svg (800, 400) \ writeText "picture.svg" \ require
+```
+
+| Function | |
+|---|---|
+| `(x, y) circle radius` | the position is the center |
+| `(x, y) rectangle (width, height)` | the position is the top left corner |
+| `(x, y) line (x, y)` | from a point to another one |
+| `(x, y) text "Hello"` | the position is the top left corner |
+| `a color #red` | black by default |
+| `a move (x, y)` | the same picture somewhere else |
+| `a show`, `a show (width, height)` | opens a window and waits until it is closed, with the button or the Escape key |
+| `a svg`, `a svg (width, height)` | vector image as a `string`, that a browser can show |
+
+- `(0, 0)` is the top left corner, and `y` goes down. The numbers can be `int` or `float`. The size is `(800, 600)` by default.
+- The type of these values is `picture`. All the functions from `color` also apply to a `[picture]`, where the last ones are drawn over the first ones.
+- The colors are `#black`, `#white`, `#gray`, `#red`, `#orange`, `#yellow`, `#green`, `#blue`, `#purple`, `#pink`, `#brown`, and `#rgb (red, green, blue)` with numbers from 0 to 255. Their type is `pictureColor`.
+- A function of the program with the same name replaces these ones for its own types.
+
 ## Warnings
 
 A warning tells about something that is probably a mistake. It is written before running the program, which runs anyway.

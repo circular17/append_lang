@@ -1,0 +1,22 @@
+// Draws a village in a window. Close it to end the program.
+
+func (@x: int, @y: int) 'house' wall: pictureColor -> [picture] => [
+  (x, y) rectangle (100, 80) \ color wall
+  (x - 10, y) line (x + 50, y - 50) \ color #red
+  (x + 50, y - 50) line (x + 110, y) \ color #red
+  (x + 40, y + 40) rectangle (20, 40) \ color #brown
+]
+
+var village = [
+  (0, 0) rectangle (800, 300) \ color #rgb (200, 230, 255)
+  (0, 300) rectangle (800, 100) \ color #green
+  (700, 80) circle 40 \ color #yellow
+  (20, 20) text "My village"
+]
+
+let walls: [int -> pictureColor] = [60 -> #orange, 240 -> #pink, 420 -> #white, 600 -> #gray]
+walls loop (@x, @wall) {
+  village ++= (x, 220) house wall
+}
+
+village show (800, 400)

@@ -60,6 +60,7 @@ namespace Append.Test
             TestPercent();
             TestUserInput();
             TestSession();
+            TestPictures();
             TestSharedLists();
             TestAmbiguousCalls();
             TestMatch();
@@ -2165,6 +2166,64 @@ namespace Append.Test
             Compare("console with cases on other lines", "> 5\n> . . 2\n> \n", Write("5\n| 4 -> 1\n| _ -> 2\n\n"));
             Compare("unfinished", "> . line 1, column 4: Right operand expected.\n> 2\n> \n", Write("5 +\n\n2"));
             Compare("reset", "> > > line 1, column 1: There is no variable 'a' here.\n> \n", Write("let a = 1\n:reset\na"));
+        }
+
+        private void TestPictures()
+        {
+            Gives("(400, 100) circle 40", "(400, 100) circle 40");
+            Gives("(1.5, 2) circle 0.5", "(1.5, 2) circle 0.5");
+            Gives("let t = 2.5\n(t * 2, 10) circle 3", "(5, 10) circle 3");
+            Gives("(0, 0) rectangle (10, 20) \\ color #green", "(0, 0) rectangle (10, 20) \\ color #green");
+            Gives("(0, 0) line (10, 20) \\ move (1, 0.5)", "(1, 0.5) line (11, 20.5)");
+            Gives("(0, 0) text \"a\" \\ color #rgb (1, 2, 3)", "(0, 0) text \"a\" \\ color #rgb (1, 2, 3)");
+            Gives("[(0, 0) circle 1, (1, 1) line (2, 2)] move (1, 1) \\ color #red", "[(1, 1) circle 1 \\ color #red, (2, 2) line (3, 3) \\ color #red]");
+            Gives("(0, 0) circle 1 = ((0, 0) circle 1.0)", "yes");
+            Gives("(0, 0) circle 1 = ((0, 0) circle 2)", "no");
+            Gives("(0, 0) circle 1 \\ color #black \\ string", "\"(0, 0) circle 1\"");
+            Gives("let a = (0, 0) circle 1\nlet b = a color #blue\na", "(0, 0) circle 1");
+            Gives("func c: pictureColor 'dot' => (0, 0) circle 1 \\ color c\n(#pink) dot", "(0, 0) circle 1 \\ color #pink");
+            Gives("type color = #red | #green\nlet c: color = #red\n(0, 0) circle 1 \\ color c", "(0, 0) circle 1 \\ color #red");
+            Gives("var p: [picture]\np ++= [(0, 0) circle 1]\np count", "1");
+            Gives("func a: int 'circle' b: int => a * b\n3 circle 4", "12");
+            Gives("type shape = #circle int\n#circle 5", "#circle 5");
+            Gives("let line = 5\nlet text = \"a\"\nline", "5");
+            Gives("(1, 2) circle 3 \\ svg (20, 10)", "\"<svg xmlns=\"\"http://www.w3.org/2000/svg\"\" width=\"\"20\"\" height=\"\"10\"\">\n  <rect width=\"\"100%\"\" height=\"\"100%\"\" fill=\"\"white\"\"/>\n  <circle cx=\"\"1\"\" cy=\"\"2\"\" r=\"\"3\"\" fill=\"\"#000000\"\"/>\n</svg>\n\"");
+            Gives("(0, 0) text \"<b>&\" \\ svg \\ has \"&lt;b&gt;&amp;</text>\"", "yes");
+            Gives("(10, 10) rectangle (-4, 5) \\ svg \\ has \"x=\"\"6\"\" y=\"\"10\"\" width=\"\"4\"\" height=\"\"5\"\"\"", "yes");
+            Gives("[(0, 0) line (5, 6) \\ color #red] svg \\ has \"stroke=\"\"#dc2828\"\"\"", "yes");
+            Fails("(0, 0) circle #inf", null);
+            FailsWith("(1 / 0, 2) circle 1", "A picture cannot be drawn with #inf.");
+            FailsWith("(0, 0) circle 1 \\ color #rgb (300, 0, 0)", "The parts of a color go from 0 to 255, but there is 300.");
+            Fails("(0, 0) circle 1 \\ color #turquoise", null);
+            FailsWith("(0, 0) circle 1 \\ svg (0, 10)", "The width and the height go from 1 to 10000, but the size is (0, 10).");
+
+            void FailsWith(string source, string message)
+            {
+                var text = "";
+                try
+                {
+                    new VMApplication().RunSource(source);
+                }
+                catch (RunException e)
+                {
+                    text = e.Message;
+                }
+                Compare(source, message, text);
+            }
+
+            // without opening a window
+            var usual = Pictures.PictureFunctions.Show;
+            var shown = "";
+            try
+            {
+                Pictures.PictureFunctions.Show = (pictures, size) => shown += $"{string.Join(", ", pictures)} in {size}\n";
+                new VMApplication().RunSource("(0, 0) circle 1 \\ show\n[(1, 1) circle 2] show (30, 20)");
+            }
+            finally
+            {
+                Pictures.PictureFunctions.Show = usual;
+            }
+            Compare("show", "(0, 0) circle 1 in (800, 600)\n(1, 1) circle 2 in (30, 20)\n", shown);
         }
 
         private void TestMatch()
