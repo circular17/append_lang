@@ -21,6 +21,7 @@ namespace Append.AST
         /// Native operation, if the function is provided by the VM
         /// </summary>
         internal Func<ASTNode[], ASTNode>? Intrinsic { get; init; }
+        internal bool IsFallbackWrapper { get; set; }
         public bool IsIntrinsic => Intrinsic != null;
 
         /// <summary>

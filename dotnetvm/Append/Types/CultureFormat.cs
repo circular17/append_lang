@@ -35,8 +35,7 @@ namespace Append.Types
         public static Value ToText(Value number, Value culture)
         {
             var format = Find(culture).NumberFormat;
-            return Value.FromString(number.ToString().StartsWith('#') || number.ToString().StartsWith("-#") ? number.ToString()
-                : number.ToString().Replace(".", format.NumberDecimalSeparator));
+            return Value.FromString(number.ToString().Replace(".", format.NumberDecimalSeparator));
         }
 
         /// <summary>

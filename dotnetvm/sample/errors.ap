@@ -27,4 +27,4 @@ func result: int! 'show' -> void
 12 average 4 \ show
 12 average 0 \ show
 
-"or else: {10 divide 0 \ fill 0} and {(-1) ticketPrice \ recover 10}" print
+"or else: {10 divide 0 \ default 0} and {(-1) ticketPrice \ recover 10}" print

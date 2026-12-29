@@ -984,8 +984,6 @@ namespace Append.Parsing
             }
             else if (TryToken(TokenKind.Tag, out string tag))
                 typeName = Types.TagTypeDef.NameFor(tag[1..], ParseTagContentType());
-            else if (IsToken(TokenKind.SpecialNumber))
-                throw new ParsingException($"'{Tokens[_index]}' is a number, so it cannot be the name of a tag.", CurrentPosition);
             else if (TryIdentifier(out typeName))
                 typeName = _typeChoice.GetValueOrDefault(typeName, Tokenizer.ToName(typeName));
             else
@@ -1186,8 +1184,8 @@ namespace Append.Parsing
             if (!IsToken(TokenKind.Assignment))
                 return true;
 
-            // "a[key] fill 0 += 1", "a[key] require += 1"
-            var reading = (expr is ASTCall { FunctionName: "fill", Parameters.Length: 2 } or ASTRequire) && expr.GetSubNode(0) is ASTIndex ? expr : null;
+            // "a[key] default 0 += 1", "a[key] require += 1"
+            var reading = (expr is ASTCall { FunctionName: "default", Parameters.Length: 2 } or ASTRequire) && expr.GetSubNode(0) is ASTIndex ? expr : null;
             List<ElementAccess> path = [];
             var target = reading == null ? expr : expr.GetSubNode(0);
             while (target is ASTIndex or ASTField)
@@ -1465,8 +1463,8 @@ namespace Append.Parsing
         }
 
         /// <summary>
-        /// Calls: "() f", "a f" or "a f b; c". An argument can itself be a call,
-        /// so that "a f b g" is "a f (b g)". The function can be negated: "a !f" is "!(a f)".
+        /// Calls: "() f", "a f" or "a f b; c". Nested calls need brackets except for "() f".
+        /// The function can be negated: "a !f" is "!(a f)".
         /// </summary>
         private bool TryCall([NotNullWhen(true)] out ASTNode? expr) => TryCall(null, out expr);
 
@@ -1503,7 +1501,7 @@ namespace Append.Parsing
             var position = CurrentPosition;
             if (TryToken(TokenKind.Tag, out string tag))
             {
-                expr = At(position, new ASTTag(tag[1..], TryArgument(null, out var content) ? content : null));
+                expr = At(position, new ASTTag(tag[1..], TryArgument(tag, out var content) ? content : null));
                 return true;
             }
 
@@ -1606,7 +1604,7 @@ namespace Append.Parsing
             if (arguments.Length == 0 && IsToken(TokenKind.Keyword) && Tokens[_index].ToString() == ASTRequire.Name)
                 throw MissingPipe(functionName, ASTRequire.Name, CurrentPosition);
             if (arguments is [ASTReadVar next] && !Finished && Tokens[_index].Kind is TokenKind.Number or TokenKind.String 
-                or TokenKind.Tag or TokenKind.SpecialNumber or TokenKind.Capture or TokenKind.AtSign or TokenKind.SingleQuote 
+                or TokenKind.Tag or TokenKind.Capture or TokenKind.AtSign or TokenKind.SingleQuote
                 or TokenKind.OpenBracket or TokenKind.OpenRecord or TokenKind.Void)
                 throw MissingPipe(functionName, next.VarName, next.Position);
         }
@@ -1627,11 +1625,19 @@ namespace Append.Parsing
             => new(DescribeMissingPipe(functionName, nextName), position);
 
         /// <summary>
-        /// "a f b g c" could be "(a f b) g c" as well as "a f (b g c)", so it has to be written explicitly
+        /// "a f b g" could be "(a f b) g" as well as "a f (b g)", so it has to be written explicitly
         /// </summary>
         private static void CheckAmbiguousCall(string? outerFunction, (string Name, int Position, bool Negated, ASTNode? Field) function, ASTNode[] arguments)
         {
-            if (outerFunction != null && arguments.Length > 0)
+            if (outerFunction == null)
+                return;
+            if (outerFunction.StartsWith('#'))
+                throw new ParsingException($"Put brackets around the content of {outerFunction} to call '{function.Name}' inside it. "
+                    + $"To apply '{function.Name}' to the tag, write '\\' before it.", function.Position);
+            if (arguments.Length == 0)
+                throw new ParsingException($"Put brackets around the argument of '{outerFunction}' to call '{function.Name}' inside it. "
+                    + $"To apply '{function.Name}' to the result of '{outerFunction}', write '\\' before it.", function.Position);
+            else
                 throw new ParsingException($"Both '{outerFunction}' and '{function.Name}' have an argument. To apply '{function.Name}' "
                     + $"to the result of '{outerFunction}', write '\\' before it. Otherwise, put brackets around the argument of '{outerFunction}'.", 
                     function.Position);
@@ -1654,7 +1660,7 @@ namespace Append.Parsing
         /// <summary>
         /// Value after a function or a tag. "a f - b" is a subtraction, a negative argument needs brackets.
         /// </summary>
-        private bool TryArgument(string? functionName, [NotNullWhen(true)] out ASTNode? argument)
+        private bool TryArgument(string functionName, [NotNullWhen(true)] out ASTNode? argument)
         {
             argument = null;
             return (!IsToken(TokenKind.Operator) || Tokens[_index].ToString() == Operations.BitNegationStrong)
@@ -1679,7 +1685,7 @@ namespace Append.Parsing
                 && Tokens[_index + 1].ToString() == Operations.Exponentiation;
             if (!isPower && TryToken(TokenKind.Number, out string numberStr))
                 expr = At(position, NumberConstant("-" + numberStr, position));
-            else if (!isPower && IsToken(TokenKind.SpecialNumber) && Tokens[_index].ToString() == Types.Number.InfinityName)
+            else if (!isPower && IsKeyword(Types.Number.InfinityName))
             {
                 _index++;
                 expr = At(position, new ASTSpecialNumber("-" + Types.Number.InfinityName));
@@ -1877,8 +1883,8 @@ namespace Append.Parsing
             }
             else if (TryToken(TokenKind.Number, out string numberStr))
                 expr = NumberConstant(numberStr, position);
-            else if (TryToken(TokenKind.SpecialNumber, out string specialNumber))
-                expr = new ASTSpecialNumber(specialNumber);
+            else if (IsKeyword(Types.Number.InfinityName) || IsKeyword(Types.Number.UndefinedName))
+                expr = new ASTSpecialNumber(Tokens[_index++].ToString());
             else if (IsToken(TokenKind.String))
             {
                 expr = ParseString(Tokens[_index]);

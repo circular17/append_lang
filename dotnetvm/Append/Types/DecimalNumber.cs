@@ -15,8 +15,8 @@ namespace Append.Types
     }
 
     /// <summary>
-    /// Calculations on decimal numbers. As with the other numbers, there are special values: #inf when the result
-    /// is too large, and #undef when there is none.
+    /// Calculations on decimal numbers. As with the other numbers, there are special values: inf when the result
+    /// is too large, and undef when there is none.
     /// </summary>
     internal static class DecimalNumber
     {
@@ -123,7 +123,7 @@ namespace Append.Types
                     var result = special(ToDouble(a), divisor == 0 ? 0.0 : divisor);
                     return FromSpecial(double.IsNaN(result) ? Number.Undefined : result < 0 ? Number.NegativeInfinity : Number.Infinity);
                 }
-            // the result is another special value, or 0 when dividing by #inf
+            // the result is another special value, or 0 when dividing by inf
             return FromFloat(special(ToDouble(a), ToDouble(b)));
         }
 

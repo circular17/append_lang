@@ -109,6 +109,7 @@ namespace Append.AST
     {
         public ASTNode Function { get; internal set; } = Function;
 
+        internal bool MayBeFallback { get; set; }
         internal override string? CalledFunctionName => Function.ToString();
 
         internal override int SubNodeCount => Parameters.Length;
@@ -123,6 +124,8 @@ namespace Append.AST
 
         internal override (ASTSignal, ASTNode?) Step(VMThread context, ref int step)
         {
+            if (MayBeFallback)
+                return StepPossibleFallback(context, ref step);
             if (step > 0 && step <= Parameters.Length)
                 context.PushValue(); // push previous parameter
 
@@ -145,6 +148,42 @@ namespace Append.AST
                 if (Type == TypeId.Void)
                     context.Value = Value.Void;
                 return (ASTSignal.Done, null);
+            }
+        }
+
+        // For (T?; T => T) and (T!; T => T), resolve the function before its
+        // second argument. Only the native wrappers may skip that argument.
+        private (ASTSignal, ASTNode?) StepPossibleFallback(VMThread context, ref int step)
+        {
+            switch (step++)
+            {
+                case 0:
+                    return (ASTSignal.Enter, Parameters[0]);
+                case 1:
+                    context.PushValue();
+                    return (ASTSignal.Enter, Function);
+                case 2:
+                    if (FunctionValue.Of(context.Value).Function.IsFallbackWrapper)
+                    {
+                        context.PopValue();
+                        if (OutcomeTypeDef.GetValue((TagValue)context.Value.Object!) is not Value value)
+                            return (ASTSignal.Jump, Parameters[1]);
+                        context.Value = value;
+                        return (ASTSignal.Done, null);
+                    }
+                    context.PushValue();
+                    return (ASTSignal.Enter, Parameters[1]);
+                case 3:
+                    var second = context.Value;
+                    context.PopValue();
+                    var function = FunctionValue.Of(context.Value);
+                    context.Value = second;
+                    context.PushValue();
+                    context.EnterFunctionValue(this, function, returnStep: step);
+                    return (ASTSignal.Enter, function.Function);
+                default:
+                    context.ExitFunctionValue(this);
+                    return (ASTSignal.Done, null);
             }
         }
 

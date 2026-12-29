@@ -178,7 +178,7 @@ namespace Append.AST
         /// </summary>
         private IEnumerator<Value[]> RunSort(Progress progress, IEnumerable<Value> items)
         {
-            // #undef cannot be compared, so it is put at the end
+            // undef cannot be compared, so it is put at the end
             var all = items.ToArray();
             var source = all.Where(i => !Number.IsUndefined(i)).ToArray();
             var target = new Value[source.Length];

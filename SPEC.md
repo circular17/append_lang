@@ -10,7 +10,7 @@ A program is a sequence of instructions, one per line. Comments are `// ...` and
 
 A name is made of letters, digits and `_`, and does not start with a digit. These words are keywords, so they cannot be names:
 
-`type` `func` `var` `let` `loop` `else` `return` `break` `next` `require` `yes` `no` `not` `or` `xor` `div` `mod`
+`type` `func` `var` `let` `loop` `else` `return` `break` `next` `require` `yes` `no` `inf` `undef` `not` `or` `xor` `div` `mod`
 
 To use one of them as a name, write it between backticks. They are not needed after a dot, as there can only be the name of a field:
 
@@ -89,7 +89,7 @@ d := d * (2 * 4 / 3)        // error: this is a calculation, which gives a float
 3^2 add 4^2       // (3^2) add (4^2)
 ```
 
-A power of two `int` is an `int`, and `#inf` if it is too large. With a negative number written as the exponent, it is a `float`, as with a division. If the exponent is a variable that turns out to be negative, the result is `#undef` when it is not an integer: write `2.0 ^ n` in this case. The exponent of a `decimal` is an `int`.
+A power of two `int` is an `int`, and `inf` if it is too large. With a negative number written as the exponent, it is a `float`, as with a division. If the exponent is a variable that turns out to be negative, the result is `undef` when it is not an integer: write `2.0 ^ n` in this case. The exponent of a `decimal` is an `int`.
 
 After a function, brackets are needed: `(1.5 decimal) ^ 3`.
 
@@ -128,8 +128,8 @@ margin += 20%             // 30%
 | Function | |
 |---|---|
 | `a sin`, `a cos`, `a tan` | of an `angle`, or of a `float` in radians |
-| `x asin`, `x acos`, `x atan` | the `angle`, or `#undef` if there is none, like for `2.0 asin` |
-| `(x, y) direction` | the `angle` from the direction of `x` to the one of the point, more than `-180°` and up to `180°`. There is none for `(0, 0)`, so it is `#undef`. |
+| `x asin`, `x acos`, `x atan` | the `angle`, or `undef` if there is none, like for `2.0 asin` |
+| `(x, y) direction` | the `angle` from the direction of `x` to the one of the point, more than `-180°` and up to `180°`. There is none for `(0, 0)`, so it is `undef`. |
 | `x angle` | the `angle` for a `float` in radians |
 | `a radians` | the `float` in radians for an `angle` |
 
@@ -142,37 +142,37 @@ margin += 20%             // 30%
 
 | Function | |
 |---|---|
-| `x sqrt` | square root of an `int` or a `float`, which is a `float`. It is `#undef` for a negative number. |
+| `x sqrt` | square root of an `int` or a `float`, which is a `float`. It is `undef` for a negative number. |
 | `x abs` | the number without its sign |
-| `a min b`, `a max b` | the least and the greatest of two numbers. They can be used on a list: `list reduce #inf; min` |
+| `a min b`, `a max b` | the least and the greatest of two numbers. They can be used on a list: `list reduce inf; min` |
 
 `abs`, `min` and `max` apply to all the types of numbers, including `percent` and `angle`.
 
 ### Special numbers
 
-The types `int`, `float`, `decimal`, `percent` and `angle` contain `#inf`, `-#inf` and `#undef`, so a calculation never stops the program nor gives a wrong number:
+The types `int`, `float`, `decimal`, `percent` and `angle` contain `inf`, `-inf` and `undef`, so a calculation never stops the program nor gives a wrong number:
 
 | | |
 |---|---|
-| `#inf`, `-#inf` | the result is too large, or a division by zero: `5 / 0`, `-5 / 0` |
-| `#undef` | there is no result: `0 / 0`, `#inf - #inf`, `5 mod 0` |
+| `inf`, `-inf` | the result is too large, or a division by zero: `5 / 0`, `-5 / 0` |
+| `undef` | there is no result: `0 / 0`, `inf - inf`, `5 mod 0` |
 
 ```
 n = 0 ? "no value" else "{total / n}"    // before the calculation
 
 total / n                                // or after
-| #undef -> "no value"
-| #inf, -#inf -> "too large"
+| undef -> "no value"
+| inf, -inf -> "too large"
 | @average -> "{average}"
 
 total / n \ finite                       // #ok 5.0, or #none if it is not a usual number
 ```
 
-- They are kept by the following calculations: `#inf + 1` is `#inf`, and `#undef + 1` is `#undef`. However, `5 / #inf` is `0.0`.
-- `#undef = #undef` is true, but it is neither less nor greater than another number. `sort` puts it at the end.
-- Their type comes from what is around: `5 + #inf`, `1.5 < #inf`, `var maximum: float = -#inf`. Otherwise, write `#inf float`.
-- A usual number is needed for an index of a list and the start of a range. The end can be infinite: `1..=#inf`.
-- `#inf` and `#undef` cannot be used as tags.
+- They are kept by the following calculations: `inf + 1` is `inf`, and `undef + 1` is `undef`. However, `5 / inf` is `0.0`.
+- `undef = undef` is true, but it is neither less nor greater than another number. `sort` puts it at the end.
+- Their type comes from what is around: `5 + inf`, `1.5 < inf`, `var maximum: float = -inf`. Otherwise, write `inf float`.
+- A usual number is needed for an index of a list and the start of a range. The end can be infinite: `1..=inf`.
+- Like `yes` and `no`, `inf` and `undef` are reserved. With a leading `#`, `#inf` and `#undef` are ordinary tags.
 
 ## Strings
 
@@ -290,16 +290,20 @@ func () 'answer' => 42
 
 ### Arguments
 
-An argument can be a call without argument, like `3 squared`. The pipe `\` applies a function to everything before it, and can start a line:
+Put brackets around a call used as an argument. To apply a function to the whole result instead, use the pipe `\`. It can start a line.
 
 ```
-2 add 3 squared      // 2 add (3 squared)
-2 add 3 \ squared    // (2 add 3) squared
+2 add (3 squared)    // 11
+2 add 3 \ squared    // 25
+2 add 3 squared      // error
+xs take (ys count)
+2 add (3 add 4)
+2 add 3 \ add 4
 ```
 
-When both functions have an argument, `2 add 3 add 4` is an error, as it could be read in two ways. Write `2 add 3 \ add 4` or `2 add (3 add 4)`.
+A call without parameters ends after the name, so it needs no brackets. Both `names join () getSeparator` and `() answer print` are valid. A further call inside an argument needs brackets as usual: `names join (() getSeparator trim)`.
 
-After another function, the pipe is needed: `5 inc \ inc`, because `5 inc inc` would give `inc` to the function `inc`. It is not needed after a call without parameters, as there cannot be an argument: `() answer inc`.
+In `names map trim`, the function `trim` is the argument. To chain calls, write `5 inc \ inc`.
 
 Other expressions need brackets, including negative numbers: `n f (a + 1)`, `n f (-1)`. `n f - 1` is a subtraction.
 
@@ -523,7 +527,7 @@ func p: #point int^2 'x'
   | #point (@x, _) -> x
 ```
 
-The value after a tag follows the same rules as an argument, so `#circle 5.0 double` is `#circle (5.0 double)`. Use a pipe to apply a function to the whole, even if there is no content: `#circle 5.0 \ area`, `#empty \ area`. Writing `#empty area` is an error if `area` is a function.
+The value after a tag follows the same rules as an argument, so a call needs brackets: `#circle (5.0 double)`. Use a pipe to apply a function to the whole, even if there is no content: `#circle 5.0 \ area`, `#empty \ area`. Writing `#empty area` is an error if `area` is a function.
 
 The content can be a function. Its name is enough when the type is known, for example with `return #ok f` in a function that returns `#ok (int => int)`. Otherwise, it is between quotes: `#ok 'f'`.
 
@@ -729,7 +733,7 @@ age ticketPrice                     // cases
 | #ok @price -> "{price}" print
 | #err @message -> message print
 
-10 divide n \ fill 0                 // for "?": other value if it is missing
+10 divide n \ default 0              // for "?": other value if it is missing
 age ticketPrice \ recover 10        // for "!": other value if there is an error
 
 10 divide n \ require                // leaves the function with #none
@@ -737,7 +741,7 @@ age ticketPrice \ require           // leaves the function with the same #err
 10 divide n \ require "n is zero"    // leaves the function with #err "n is zero"
 ```
 
-- `fill` and `recover` are functions, so the other value is always evaluated.
+- When calling the built-in `default` or `recover`, the fallback is evaluated only for `#none` or `#err`, respectively. For example, `[7] at 0 \ default [7][9]` gives 7 without reading index 9. This also works when the function is passed as a value. For a function value of type `(T?; T => T)` or `(T!; T => T)`, the function is looked up after the first argument and before the second. User-defined functions still receive both arguments.
 - `require` is written like a function but is a reserved word, because it can leave the function where it is. The return type of this function must be declared with `?` or `!`, according to how it leaves. The message is evaluated only if it is needed.
 - In the main program, `require` stops the program and shows the message.
 - An error cannot be ignored: calling a function that returns a type with `!` without using the result does not compile.
@@ -799,11 +803,11 @@ ages \= without "Bob"
 ages loop (@name, @age) { "{name}: {age}" print }
 ```
 
-Contrary to the index of a list, a key is often missing, so the value is optional. To change it according to its current value, `fill` tells what to start with when it is missing:
+Contrary to the index of a list, a key is often missing, so the value is optional. To change it according to its current value, `default` tells what to start with when it is missing:
 
 ```
-words loop @w { counts[w] fill 0 += 1 }     // counts the words
-groups[key] fill [] ++= [x]
+words loop @w { counts[w] default 0 += 1 }     // counts the words
+groups[key] default [] ++= [x]
 ```
 
 If it is not normal that it is missing, `require` leaves the function without changing anything:
@@ -908,7 +912,7 @@ The record `app` tells what is known about the program that runs. It does not ch
 It is not a reserved word: a variable named `app` hides it.
 
 ```
-let path = app.arguments first \ fill "expenses.txt"
+let path = app.arguments first \ default "expenses.txt"
 
 app.arguments
 | [@from, @to] -> "from {from} to {to}" print
@@ -918,7 +922,7 @@ app.arguments
 ## Asking the user
 
 ```
-let name = "What is your name? " ask \ fill "you"
+let name = "What is your name? " ask \ default "you"
 "Hello {name}" print
 ```
 
