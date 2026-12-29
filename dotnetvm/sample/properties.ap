@@ -1,7 +1,7 @@
-// A calculated field follows the other ones: '=' gives a value, '=>' tells how to calculate
-type rect = {. width: float, height: float, area => float }
+// A calculated field is described in the type: '->' tells its type, and '=>' how to calculate it
+type rect = {. width: float, height: float, area -> float => width * height }
 
-func w: float 'by' h: float -> rect => {. width = w, height = h, area => width * height }
+func w: float 'by' h: float -> rect => {. width = w, height = h }
 
 var door = 0.9 by 2.0
 "The area of the door is {door.area}" print

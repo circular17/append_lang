@@ -2125,10 +2125,10 @@ namespace Append.Test
                 ("l ++ l", "[10, 10]"),
                 ("previous count", "2"),
                 ("l[0] := 0\nl", "[0]"));
-            Check(("let r = {. a = 1, b => a * 2 }\nr", "{. a = 1, b => 2 }"),
+            Check(("type t = {. a: int, b -> int => a * 2 }\nlet r: t = {. a = 1 }\nr", "{. a = 1, b => 2 }"),
                 ("previous", "{. a = 1, b => 2 }"),
                 ("@x: int => x", "(int => int)"),
-                ("{. l => [1][3] }", "ERR line 1, column 12: There is no element 3: the list goes from 0 to 0."),
+                ("type u = {. a: int, l -> int => [1][a] }\nlet u: u = {. a = 3 }\nu", "ERR line 1, column 36: There is no element 3: the list goes from 0 to 0."),
                 ("5", "5"));
             Check(("\"12\" parseInt", "#ok 12"),
                 ("| #ok @n -> n\n| #none -> 0", "12"),
@@ -2415,57 +2415,111 @@ namespace Append.Test
 
         private void TestProperties()
         {
-            const string Rect = "type rect = {. width: int, height: int, area => int }\n";
-            const string R = "var r = {. width = 2, height = 3, area => width * height }\n";
+            const string Rect = "type rect = {. width: int, height: int, area -> int => width * height }\n";
+            const string R = Rect + "var r: rect = {. width = 2, height = 3 }\n";
             Gives(R + "r.area", "6");
             Gives(R + "r.width := 5\nr.area", "15");
             Gives(R + "let copy = r\nr.width := 5\ncopy.area", "6");
             Gives(R + "r", "{. width = 2, height = 3 }");
             Gives(R + "[r] string", "\"[{{. width = 2, height = 3 }}]\"");
-            Gives("{. a => 1, b = @x: int => x, c = {. d => 2, e = 3 } }", "{. b = <function>, c = {. e = 3 } }");
-            Gives(R + "r = {. width = 2, height = 3, area => 0 }", "yes"); // only the values are compared
-            Gives(R + "r = {. width = 1, height = 3, area => width * height }", "no");
+            Gives(R + "r = {. height = 3, width = 2 }", "yes");
+            Gives(R + "r = {. width = 1, height = 3 }", "no");
             Gives(R + "let d = [r -> 1]\nd[r] fill 0", "1");
-            Gives(R + "let t: #rect {. width: int, height: int, area => int } = #rect r\nt.area", "6");
-            Gives("let r = {. area => width * height, width = 2, height = 3 }\nr.area", "6");
-            Gives("let r = {. a = 2, b => a * 10, c => b + 1 }\nr.c", "21");
-            Gives("let k = 10\nlet r = {. a = 2, b => a * k }\nr.b", "20");
-            Gives("let a = 10\nlet r = {. a = a + 1, b => a }\nr.b", "11"); // the field hides the variable
-            Gives("let r = {. a = 2, b => {\nlet c = a + 1\nc * c\n} }\nr.b", "9");
-            Gives("let r = {. a = 2, b => [1, 2] map @x => x + a }\nr.b", "[3, 4]");
-            Gives("let r = {. a = [3, 1], b => a sort '<' \\ first \\ fill 0 }\nr.b", "1");
-            Gives("let r = {. a = 2, inner => {. b = 3, c => a + b } }\nr.inner.c", "5");
-            Gives("var r = {. a = 2, f => @x: int => x + a }\nlet f = r.f\nr.a := 10\n(1 f, 1 r.f)", "(3, 11)");
-            Gives("func w: int 'square' => {. width = w, height = w, area => width * height }\n[2, 3] map square \\ map @.area", "[4, 9]");
-            Gives("let r = {. a = 2, b => a, }\nlet s = {. b => a * 5, a = 2 }\n[r, s] map @.b", "[2, 10]");
-            Gives(Rect + "let r: rect = {. area => width * height, height = 4, width = 2 }\nr.area", "8");
-            Gives(Rect + "func r: rect 'half' => r.area div 2\n{. width = 3, height = 4, area => 5 } half", "2");
-            Gives("type t = {. a: int, b => float }\nlet r: t = {. a = 2, b => 3 }\nr.b", "3.0");
-            Gives("type t = {. a: int, b => (int => int) }\nlet r: t = {. a = 2, b => @x => x + a }\n3 r.b", "5");
-            Gives("type t = {. a: int, b => int? }\nlet r: t = {. a = 2, b => [a] first }\nr.b", "#ok 2");
-            // the name of the field can be the one of a type
-            Gives("type area = {. x: int }\ntype t = {. n: int, area => area }\nlet r: t = {. n = 1, area => {. x = n } }\nr.area.x", "1");
+            Gives(R + "let t: #rect rect = #rect r\nt.area", "6");
+            Gives(R + "let t: #rect rect = #rect {. width = 4, height = 3 }\nt.area", "12");
             Gives(R + "r\n  | {. width = 2, height = @h } -> h\n  | _ -> 0", "3");
-            Fails(R + "r.area := 3", "line 2, column 8: The field 'area' cannot be modified, as it is calculated from the other ones.");
-            Fails(R + "r.area += 3", "line 2, column 8: The field 'area' cannot be modified, as it is calculated from the other ones.");
-            Fails(R + "r\n  | {. area = 2 } -> 1\n  | _ -> 0", "line 3, column 5: The field 'area' is calculated, so it cannot be in a pattern. Read it with '.area'.");
-            Fails("let r = {. a => b, b => 2 }", "line 1, column 17: The field 'b' is not calculated yet. A calculation can use the fields that have a value, "
+            Gives(Rect + "func r: rect 'half' => r.area div 2\n{. width = 3, height = 4 } half", "6");
+            Gives(Rect + "func w: int 'square' -> rect => {. width = w, height = w }\n[2, 3] map square \\ map @.area", "[4, 9]");
+            Gives("type t = {. b -> int => a * 10, a: int, c -> int => b + 1, }\nlet r: t = {. a = 2 }\nr.c", "21");
+            Gives("type t = {.\na: int\nb -> int => {\nlet c = a + 1\nc * c\n}\nc: int\n}\nlet r: t = {. a = 2, c = 1 }\nr.b", "9");
+            Gives("type t = {. a: int, b -> [int] => [1, 2] map @x => x + a }\nlet r: t = {. a = 2 }\nr.b", "[3, 4]");
+            Gives("type t = {. a: int, b -> int => a + 1, c -> [int] => [1, 2] map @x => x + b }\nlet r: t = {. a = 2 }\nr.c", "[4, 5]");
+            Gives("type t = {. a: [int], b -> int => a sort '<' \\ first \\ fill 0, c: int }\nlet r: t = {. a = [3, 1], c = 0 }\nr.b", "1");
+            Gives("type t = {. a: int, b -> float => a > 1 ? 1 else 2 }\nlet r: t = {. a = 2 }\nr.b", "1.0");
+            Gives("type t = {. a: int, b -> int | string => a > 1 ? a else \"no\" }\nlet r: t = {. a = 2 }\nr.b", "2");
+            Gives("type t = {. a: int, b -> (int => int) => @x => x + a }\nlet r: t = {. a = 2 }\n3 r.b", "5");
+            Gives("type t = {. a: int, b -> int? => [a] first }\nlet r: t = {. a = 2 }\nr.b", "#ok 2");
+            Gives("type t = {. a: int, b -> int! => a \\ f \\ require }\nfunc a: int 'f' -> int! => a\nlet r: t = {. a = 2 }\nr.b", "#ok 2");
+            // functions of the program, even when they are defined after
+            Gives("let k = 10\ntype t = {. a: int, b -> int => a scaled }\nfunc a: int 'scaled' -> int => a * k\nlet r: t = {. a = 2 }\nr.b", "20");
+            Gives("let k = 10\ntype t = {. a: int, b -> int => a scaled }\nfunc a: int 'scaled' -> int => a * k\nfunc r: t 'g' => [r] map @x => x.b + r.b\nlet r: t = {. a = 2 }\nr g", "[40]");
+            // the type itself, and types defined after
+            Gives("type point = {. x: int, y: int, swapped -> point => {. x = y, y = x } }\nlet p: point = {. x = 1, y = 2 }\np.swapped.swapped.swapped.x", "2");
+            Gives("type a = {. x: int, b -> b => {. y = x + 1 } }\ntype b = {. y: int, a -> a => {. x = y * 2 } }\nlet a: a = {. x = 1 }\na.b.a.b.y", "5");
+            Gives("type area = {. x: int }\ntype t = {. n: int, area -> area => {. x = n } }\nlet r: t = {. n = 1 }\nr.area.x", "1");
+            Gives("type node = {. value: int, rest: list, sum -> int => value + (rest sumOf) }\ntype list = #end | #next node\n"
+                + "func l: list 'sumOf' -> int\n  | #end -> 0\n  | #next @n -> n.sum\nlet l: list = #next {. value = 1, rest = #next {. value = 2, rest = #end } }\nl sumOf", "3");
+            Fails(R + "r.area := 3", "line 3, column 8: The field 'area' cannot be modified, as it is calculated from the other ones.");
+            Fails(R + "r.area += 3", "line 3, column 8: The field 'area' cannot be modified, as it is calculated from the other ones.");
+            Fails(R + "r\n  | {. area = 2 } -> 1\n  | _ -> 0", "line 4, column 5: The field 'area' is calculated, so it cannot be in a pattern. Read it with '.area'.");
+            Fails("type t = {. n: int, a -> int => b, b -> int => 2 }", "line 1, column 33: The field 'b' is not calculated yet. A calculation can use the fields that have a value, "
                 + "and the calculated ones that are written before it.");
-            Fails("let r = {. a => a }", null);
-            Fails("let r = {. a = 1, b => () }", "line 1, column 21: There is no value to put in the field 'b'.");
-            Fails("let r = {. a = 1, b => { a := 2\na } }", "line 1, column 26: The field 'a' cannot be modified in the calculation of another one.");
-            Fails("var n = 1\nlet r = {. a = 1, b => { n := 2\na } }", "line 2, column 26: A calculated field cannot modify 'n', which is defined outside of it.");
+            Fails("type t = {. n: int, a -> int => a }", "line 1, column 33: The field 'a' is not calculated yet. A calculation can use the fields that have a value, "
+                + "and the calculated ones that are written before it.");
+            Fails("type t = {. n: int, a -> int => \"a\" }", "line 1, column 33: The field 'a' is of type int but the value is of type string.");
+            Fails("type t = {. a: int, b -> int => { a := 2\na } }", "line 1, column 35: The field 'a' cannot be modified in the calculation of another one.");
+            Fails("var n = 1\ntype t = {. a: int, b -> int => a + n }", "line 2, column 37: There is no variable 'n' here. A calculated field only depends on the other fields of the record.");
+            Fails("var n = 1\nfunc a: int 'f' -> int { n := 2\na }\ntype t = {. a: int, b -> int => a f }", "line 4, column 23: A calculated field cannot call 'f', because it modifies 'n', which is defined outside of it.");
             Fails(Rect + "let r: rect = {. width = 2, height = 3, area = 6 }", "line 2, column 15: The variable 'r' is of type rect but the value is of type "
-                + "{. width: int, height: int, area: int }. The field 'area' must be calculated: 'area => ...'.");
-            Fails("let r: {. a: int, b: int } = {. a = 2, b => 3 }", "line 1, column 30: The variable 'r' is of type {. a: int, b: int } but the value is of type "
-                + "{. a: int, b => int }. The field 'b' must have a value instead of being calculated: 'b = ...'.");
+                + "{. width: int, height: int, area: int }. The field 'area' is calculated, so its value is not given.");
+            Fails(Rect + "let r: rect = {. width = 2 }", "line 2, column 15: The variable 'r' is of type rect but the value is of type {. width: int }. The field 'height' is missing.");
+            Fails("let r = {. a = 1, b => 2 }", "line 1, column 21: A calculated field is written in the definition of a type, for example 'type square = {. side: int, area -> int => side * side }'.");
+            Fails("let r: {. a: int, b -> int => a } = {. a = 1 }", "line 1, column 21: A calculated field is written in the definition of a type, for example 'type square = {. side: int, area -> int => side * side }'.");
+            Fails("type t = {. a: {. b: int, c -> int => b } }", "line 1, column 29: A calculated field is written in the definition of a type, for example 'type square = {. side: int, area -> int => side * side }'.");
+            Fails("type t = {. a: int, b => a }", "line 1, column 23: The type of a calculated field is written after '->', for example 'b -> int => ...'.");
+            Fails("type t = {. a: int, b -> int }", "line 1, column 30: Expecting '=>' and the calculation of 'b'.");
+            Fails("type t = {. b -> int => 1 }", "line 1, column 10: There is nothing to calculate from: add a field with a value, for example 'side: int'.");
+            Fails("type t = {. a: int, b -> int => a } | int", "line 1, column 1: A record with calculated fields needs its own name: define it alone, and then use its name.");
+            Fails("type t = {. a: int, b -> int => a }?", "line 1, column 1: A record with calculated fields needs its own name: define it alone, and then use its name.");
+            Fails("type t = {. a: int, b -> what => a }", "line 1, column 23: Unknown type 'what'.");
+            Fails("type t = {. a: int, a -> int => 1 }", "line 1, column 21: There are several fields named 'a'.");
+            Fails("type t = {. a: int, b -> int => c }", "line 1, column 33: There is no variable 'c' here.");
+
+            // types having the same data
+            const string Size = Rect + "type size = {. width: int, height: int, length -> float => (width ^ 2 + height ^ 2) ^ 0.5 }\n"
+                + "let a = {. width = 3, height = 4 }\nlet r: rect = a\nlet s: size = a\n";
+            Gives(Size + "(r.area, s.length)", "(12, 5.0)");
+            Gives(Size + "func r: rect 'string' -> string => \"rect {r.width}\"\nfunc s: size 'string' -> string => \"size {s.width}\"\n(\"{r}\", \"{s}\", \"{a}\", s string)",
+                "(\"rect 3\", \"size 3\", \"{{. width = 3, height = 4 }}\", \"size 3\")");
+            Gives(Size + "func r: rect 'f' => 1\nfunc s: size 'f' => 2\nfunc a: {. width: int, height: int } 'f' => 3\n(r f, s f, a f)", "(1, 2, 3)");
+            Gives(Size + "func r: rect 'f' => r.area\n(a f, [a] map f, [a] map 'f')", "(12, [12], [12])");
+            Gives(Size + "func a: {. width: int, height: int } 'f' => a.width\n(r f, s f, [s] map f)", "(3, 3, [3])");
+            Gives(Size + "let l = [a]\nlet m: [rect] = l\nm map @.area", "[12]");
+            Gives(Size + "let l: [rect] = [a, r, {. width = 1, height = 1 }]\nl map @.area", "[12, 12, 1]");
+            Gives(Size + "let l = [{. width = 1, height = 1 }, r]\nl map @.area", "[1, 12]");
+            Gives(Size + "let x: int = (a.width = 3 ? {. width = 1, height = 1 } else r).area\nx", "1");
+            Gives(Size + "let x: [int -> size] = [1 -> a]\nx map (@_, @v) => v.length", "[5.0]");
+            Gives(Size + "(r = a, a = r)", "(yes, yes)");
+            Gives(Size + "let b: {. width: int, height: int } = r\nlet t: size = b\nt.length", "5.0");
+            // a choice recognizes the type
+            const string Choice = Size + "func x: (rect | size | int) 'kind' -> string\n  | @r: rect -> \"rect {r.area}\"\n  | @s: size -> \"size {s.length}\"\n  | @n: int -> \"int\"\n";
+            Gives(Choice + "(r kind, s kind, 5 kind)", "(\"rect 12\", \"size 5.0\", \"int\")");
+            Gives(Choice + "let l = [a]\nlet m: [rect] = l\nlet n: [rect | size] = m\nn map @x => x kind", "[\"rect 12\"]");
+            Gives(Choice + "let l = [(a, 1)]\nlet m: [(size, int)] = l\nlet n: [(rect | size, int)] = m\nn map (@x, @_) => x kind", "[\"size 5.0\"]");
+            Gives(Choice + "let f: ({. width: int, height: int } => size) = @a => a\nr \\ f \\ kind", "\"size 5.0\"");
+            Fails(Choice + "a kind", null);
+            Fails(Size + "let x: rect | size = a", "line 6, column 22: The variable 'x' is of type (rect | size) but the value is of type "
+                + "{. width: int, height: int }. It could be of several types: rect or size. Store the value in a variable with a type to choose.");
+            Fails(Size + "let t: size = r", "line 6, column 15: The variable 't' is of type size but the value is of type rect. They have the same data, but not the same calculated fields.");
+            Fails(Size + "a.area", "line 6, column 2: There is no field 'area' in {. width: int, height: int }. It is calculated for the type rect: declare this type, for example 'let a: rect = ...'.");
+            Fails(Size + "func r: rect 'f' => 1\ns f", null);
+            Fails(Size + "func r: rect 'f' => 1\nfunc s: size 'f' => 2\na f", "line 8, column 3: There are several functions 'f' for ({. width: int, height: int }): (rect) or (size). Store the value in a variable with a type to choose.");
+            Fails(Size + "r = s", null);
+
+            // generic types
+            const string Pair = "type T-pair = {. a: T, b: T, swapped -> T-pair => {. a = b, b = a }, both -> [T] => [a, b] }\n";
+            Gives(Pair + "let p: int-pair = {. a = 1, b = 2 }\n(p.swapped.a, p.both)", "(2, [1, 2])");
+            Gives(Pair + "let p: int-pair = {. a = 1, b = 2 }\nlet q: string-pair = {. a = \"x\", b = \"y\" }\n(p.swapped.swapped.both, q.swapped.both)", "([1, 2], [\"y\", \"x\"])");
+            Gives(Pair + "any T func p: T-pair 'one' => p.swapped.a\nlet p: int-pair = {. a = 1, b = 2 }\n(p one, {. a = \"x\", b = \"y\" } one)", "(2, \"y\")");
+            Gives("let p: int-pair = {. a = 1, b = 2 }\nfunc p: int-pair 'f' => p.both\n" + Pair + "p f", "[1, 2]");
+            Fails("type T-t = {. a: T, b -> int => a + 1 }", null);
 
             // reading a field
             Gives(R + "[r, r] map @.area", "[6, 6]");
             Gives(R + "[r] map @.area \\ reduce 1; '+'", "7");
             Gives("[{. a = {. b = 5 } }] map @.a.b", "[5]");
             Gives("let f: ({. a: int } => int) = @.a\n{. a = 4 } f", "4");
-            Gives("any T func l: [T] 'firstOf' f: (T => int) => l[0] f\n[{. a = 7, b => a + 1 }] firstOf @.b", "8");
+            Gives("any T func l: [T] 'firstOf' f: (T => int) => l[0] f\n[{. a = 7 }] firstOf @.a", "7");
             Gives("[{. a = yes }, {. a = no }] where @.a \\ count", "1");
             Fails("[{. a = 5 }] where @.a > 3", "line 1, column 24: '@.a' only reads a field. To do more, give a name to the value: '@p => p.a > ...'.");
             Fails("[{. a = 5 }] map @.a * @.a", "line 1, column 22: '@.a' only reads a field. To do more, give a name to the value: '@p => p.a * ...'.");
@@ -2496,14 +2550,16 @@ namespace Append.Test
             Fails(F + "[{. c = r }] map @.c.sum", "line 3, column 21: There is no field 'sum' in {. a: int, b: int }. 'sum' is a function: write '@p => p.c sum'.");
             Fails("let l = [1]\nl.count", "line 2, column 2: There is no field 'count' as the value is of type [int]. 'count' is a function: write 'l count'.");
             Fails("let l = [1]\nl.map", "line 2, column 2: There is no field 'map' as the value is of type [int]. 'map' is a function: write 'l map ...'.");
-            Fails(R + "r area", "line 2, column 3: There is no function 'area' for ({. width: int, height: int, area => int }). 'area' is a field: write 'r.area'.");
-            Fails(R + "let l = [r]\nl map area", "line 3, column 7: 'area' is a field: write 'l map @.area' to read it.");
-            Fails(R + "let l = [r]\nl map 'area'", "line 3, column 7: 'area' is a field: write 'l map @.area' to read it.");
+            Fails(R + "r area", "line 3, column 3: There is no function 'area' for (rect). 'area' is a field: write 'r.area'.");
+            Fails(R + "let l = [r]\nl map area", "line 4, column 7: 'area' is a field: write 'l map @.area' to read it.");
+            Fails(R + "let l = [r]\nl map 'area'", "line 4, column 7: 'area' is a field: write 'l map @.area' to read it.");
             Fails("func f: ({. a: int } => int) 'go' => {. a = 1 } f\na go", "line 2, column 1: 'a' is a field: write '@.a' for a function that reads it.");
             Warns("func r: {. a: int, b: int } 'a' => r.b\n{. a = 1, b = 2 } a", "2", "line 1, column 1: The function 'a' has the name of a field of {. a: int, b: int }. "
                 + "As 'a a' and 'a.a' can be confused, rename one of them.");
             Warns("type pair = {. a: int, b: int }\nfunc r: pair 'a' => r.b\n{. a = 1, b = 2 } a", "2", "line 2, column 1: The function 'a' has the name of a field of pair. "
                 + "As 'a a' and 'a.a' can be confused, rename one of them.");
+            Warns("type t = {. a: int, b -> int => a }\nfunc r: t 'b' => 2\n{. a = 1 } b", "2", "line 2, column 1: The function 'b' has the name of a field of t. "
+                + "As 'a b' and 'a.b' can be confused, rename one of them.");
         }
 
         private void TestOwnText()
@@ -2541,14 +2597,22 @@ namespace Append.Test
             Fails("func () 'f' { {. w = 2 } print }\nfunc r: {. w: int } 'string' => \"a\"", null);
 
             // details
-            Gives("{. a = 1, b => a * 2, c => {. d => 5 } } details", "\"{{. a = 1, b => 2, c => {{. d => 5 }} }}\"");
+            const string Calculated = "type c = {. e: int, d -> int => 5 }\ntype t = {. a: int, b -> int => a * 2, c -> c => {. e = 0 } }\nlet r: t = {. a = 1 }\n";
+            Gives(Calculated + "r details", "\"{{. a = 1, b => 2, c => {{. e = 0, d => 5 }} }}\"");
+            Gives(Calculated + "[r] map details", "[\"{{. a = 1, b => 2, c => {{. e = 0, d => 5 }} }}\"]");
+            Gives(Calculated + "let x = {. a = 1 }\nlet l = [(x, 1)]\nlet m: [(t, int)] = l\n(l details, m details)", 
+                "(\"[({{. a = 1 }}, 1)]\", \"[({{. a = 1, b => 2, c => {{. e = 0, d => 5 }} }}, 1)]\")");
+            Gives(Calculated + "let x: t | int = r\nlet y: t? = #ok r\n(x details, y details)", 
+                "(\"{{. a = 1, b => 2, c => {{. e = 0, d => 5 }} }}\", \"#ok {{. a = 1, b => 2, c => {{. e = 0, d => 5 }} }}\")");
+            Gives("let k = 3\nfunc n: int 'f' -> int => n * k\ntype t = {. a: int, b -> int => a f }\nfunc r: t 'g' -> string { let h = @x: t => x details\nr h }\n{. a = 2 } g", "\"{{. a = 2, b => 6 }}\"");
+            Gives("let k = 3\nfunc n: int 'f' -> int => n * k\ntype t = {. a: int, b -> int => a f }\nlet r: t = {. a = 2 }\n[r] map 'details'", "[\"{{. a = 2, b => 6 }}\"]");
             Gives("[#a 1, #a (-2)] details", "\"[#a 1, #a (-2)]\"");
             Gives("(@x: int => x, \"a\") details", "\"((int => int), \"\"a\"\")\"");
             Gives("\"a\" details", "\"\"\"a\"\"\"");
             Gives("[1, 2] map details", "[\"1\", \"2\"]");
-            Gives("type t = #end | #n {. a: int, next => t }\nfunc a: int 'from' -> t => #n {. a = a, next => (a + 1) from }\n1 from \\ details", 
-                "\"#n {{. a = 1, next => #n {{. a = 2, next => #n {{. a = 3, next => #n {{. a = 4, next => ... }} }} }} }}\"");
-            Prints("let r = {. a = 1, b => a * 2 }\nr \\ inspect \\ print", "{. a = 1, b => 2 }\n{. a = 1 }\n");
+            Gives("type t = {. a: int, next -> t => {. a = a + 1 } }\nlet r: t = {. a = 1 }\nr details", 
+                "\"{{. a = 1, next => {{. a = 2, next => {{. a = 3, next => {{. a = 4, next => ... }} }} }} }}\"");
+            Prints("type t = {. a: int, b -> int => a * 2 }\nlet r: t = {. a = 1 }\nr \\ inspect \\ print", "{. a = 1, b => 2 }\n{. a = 1 }\n");
             Prints("[1, 2] \\ inspect \\ map @x => x * 2 \\ print", "[1, 2]\n[2, 4]\n");
             Prints("[1, 2] loop inspect", "1\n2\n");
             Prints("(@x: int => x) inspect", "(int => int)\n");

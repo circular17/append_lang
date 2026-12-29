@@ -274,15 +274,23 @@ namespace Append.Parsing
             TryToken(TokenKind.Pipe); // optional before the first possibility
 
             List<string> possibilities = [];
+            _definedType = (typeName, [.. freeNames]);
+            _calculations = [];
+            ASTFunction[] calculations = [];
             do
             {
                 SkipEOL();
                 if (IsToken(TokenKind.Void))
                     CheckNoFunctionType();
                 possibilities.Add(ParseSingleType());
+                if (possibilities.Count == 1)
+                    calculations = _calculations;
+                if (calculations.Length > 0 && (possibilities.Count > 1 || !possibilities[0].StartsWith("{.") || !possibilities[0].EndsWith('}')))
+                    throw new ParsingException("A record with calculated fields needs its own name: define it alone, and then use its name.", position);
             } while (TryNextCase());
+            _definedType = null;
             CheckNoFunctionType();
-            type = At(position, new ASTTypeDef(typeName, [.. possibilities]) { FreeNames = [.. freeNames] });
+            type = At(position, new ASTTypeDef(typeName, [.. possibilities]) { FreeNames = [.. freeNames], Calculations = calculations });
             return true;
         }
 
@@ -379,7 +387,7 @@ namespace Append.Parsing
             else if (IsListPattern())
                 pattern = ParseListPattern();
             else if (IsToken(TokenKind.OpenRecord))
-                pattern = new RecordPattern([.. ParseFields(() =>
+                pattern = new RecordPattern([.. ParseFields(_ =>
                 {
                     // "age > 18" is shorter than "age = > 18"
                     var isComparison = IsToken(TokenKind.Operator) && _patternOperators.Contains(Tokens[_index].ToString());
@@ -468,7 +476,7 @@ namespace Append.Parsing
         /// Parses what is between "{." and "}": fields separated by commas or ends of line
         /// </summary>
         /// <param name="parseField">Parses what follows the name of the field</param>
-        private List<(string Name, T Field)> ParseFields<T>(Func<T> parseField)
+        private List<(string Name, T Field)> ParseFields<T>(Func<string, T> parseField)
         {
             ExpectToken(TokenKind.OpenRecord);
             List<(string Name, T Field)> fields = [];
@@ -481,7 +489,7 @@ namespace Append.Parsing
                 var name = ParseFieldName();
                 if (fields.Any(f => f.Name == name))
                     throw new ParsingException($"There are several fields named '{name}'.", position);
-                fields.Add((name, parseField()));
+                fields.Add((name, parseField(name)));
             } while (TryToken(TokenKind.Comma) || IsToken(TokenKind.EndOfLine));
             ExpectToken(TokenKind.CloseBrace);
             return fields;
@@ -494,18 +502,76 @@ namespace Append.Parsing
             => TryIdentifier(out var name) || TryToken(TokenKind.Keyword, out name) ? name
                 : throw new ParsingException("Expecting the name of a field.");
 
+        private const string CalculatedFieldInType = "A calculated field is written in the definition of a type, for example "
+            + "'type square = {. side: int, area -> int => side * side }'.";
+
+        /// <summary>
+        /// Name of the type being defined, as long as what is parsed is directly its content
+        /// </summary>
+        private (string Name, string[] FreeNames)? _definedType;
+
+        /// <summary>
+        /// Calculated fields of the type being defined
+        /// </summary>
+        private ASTFunction[] _calculations = [];
+
+        /// <summary>
+        /// Type of a record: "{. name: type }". In the definition of a type, there can also be calculated fields: "name -> type => calculation".
+        /// </summary>
+        private string ParseRecordType((string Name, string[] FreeNames)? defined)
+        {
+            var start = CurrentPosition;
+            var fields = ParseFields<(string Type, ASTFunction? Calculation)>(name =>
+            {
+                if (TryToken(TokenKind.Colon))
+                    return (ParseDelimitedType(), null);
+                if (IsToken(TokenKind.DoubleArrow))
+                    throw new ParsingException($"The type of a calculated field is written after '->', for example '{name} -> int => ...'.");
+                if (!IsToken(TokenKind.SingleArrow))
+                    throw new ParsingException("The type of a field is written after ':', for example '{. age: int }'.");
+                return defined is var (typeName, freeNames) ? ("", ParseCalculation(name, typeName, freeNames)) 
+                    : throw new ParsingException(CalculatedFieldInType);
+            });
+            _calculations = [.. fields.Select(f => f.Field.Calculation).OfType<ASTFunction>()];
+            if (_calculations.Length == fields.Count)
+                throw new ParsingException("There is nothing to calculate from: add a field with a value, for example 'side: int'.", start);
+            return Types.RecordTypeDef.NameFor(fields.Where(f => f.Field.Calculation == null).Select(f => (f.Name, f.Field.Type)));
+        }
+
+        /// <summary>
+        /// Function that calculates a field, after its name: "-> type => calculation"
+        /// </summary>
+        private ASTFunction ParseCalculation(string name, string typeName, string[] freeNames)
+        {
+            var start = _index;
+            var position = CurrentPosition;
+            var allowed = (_casesAllowed, _pipeAllowed, _isElse);
+            (_casesAllowed, _pipeAllowed, _isElse) = (true, true, false);
+            ExpectToken(TokenKind.SingleArrow);
+            var returned = ParseReturnType();
+            if (!TryToken(TokenKind.DoubleArrow))
+                throw new ParsingException($"Expecting '=>' and the calculation of '{name}'.");
+            SkipEOL();
+            if (!TryBlockOrInstruction(out var body))
+                throw new ExpressionExpectedException();
+            (_casesAllowed, _pipeAllowed, _isElse) = allowed;
+            var function = At(position, new ASTFunction(name, [new Parameter("", string.Concat(freeNames.Select(n => 
+                _typeChoice.GetValueOrDefault(n, n) + "-")) + typeName)], body, returned) { IsCalculation = true });
+            if (freeNames.Length > 0 && _typeChoice.Count == 0)
+                function.Generic = new GenericHeader([.. freeNames.Select(n => new FreeType(n, null))], choice =>
+                    new Parser(Text) { Tokens = Tokens, _index = start, _typeChoice = choice.ToDictionary() }.ParseCalculation(name, typeName, freeNames));
+            return function;
+        }
+
         private ASTRecord ParseRecord()
         {
             var allowed = (_casesAllowed, _pipeAllowed, _isElse);
             (_casesAllowed, _pipeAllowed, _isElse) = (true, true, false);
-            var fields = ParseFields(() =>
+            var fields = ParseFields(_ =>
             {
                 var position = CurrentPosition;
-                if (TryToken(TokenKind.DoubleArrow))
-                {
-                    SkipEOL();
-                    return TryBlockOrInstruction(out var body) ? At(position, new ASTProperty(body)) : throw new ExpressionExpectedException();
-                }
+                if (IsToken(TokenKind.DoubleArrow) || IsToken(TokenKind.SingleArrow))
+                    throw new ParsingException(CalculatedFieldInType, position);
                 if (IsToken(TokenKind.Colon))
                     throw new ParsingException("The value of a field is written after '=', for example '{. age = 36 }'.");
                 ExpectOperator("=");
@@ -875,6 +941,8 @@ namespace Append.Parsing
 
         private bool TryTypeAlone([NotNullWhen(true)] out string? typeName)
         {
+            var defined = _definedType;
+            _definedType = null;
             if (TryToken(TokenKind.OpenSquareBracket))
             {
                 var elementTypeName = ParseDelimitedType(isKeyAllowed: true);
@@ -883,10 +951,7 @@ namespace Append.Parsing
                 ExpectToken(TokenKind.CloseSquareBracket);
             }
             else if (IsToken(TokenKind.OpenRecord))
-                typeName = Types.RecordTypeDef.NameFor(ParseFields(() => TryToken(TokenKind.Colon) ? (ParseDelimitedType(), false)
-                    : TryToken(TokenKind.DoubleArrow) ? (ParseDelimitedType(), true)
-                    : throw new ParsingException("The type of a field is written after ':', for example '{. age: int }'."))
-                    .Select(f => (f.Name, f.Field.Item1, f.Field.Item2)));
+                typeName = ParseRecordType(defined);
             else if (TryToken(TokenKind.OpenBracket))
             {
                 typeName = ParseTypeInBrackets();

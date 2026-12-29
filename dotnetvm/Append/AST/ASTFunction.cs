@@ -29,6 +29,11 @@ namespace Append.AST
         internal ASTNode? Entry { get; set; }
 
         /// <summary>
+        /// Whether it calculates a field of a type. The name is then the one of the field, and the parameter is the record.
+        /// </summary>
+        internal bool IsCalculation { get; init; }
+
+        /// <summary>
         /// Free types if the function is generic, otherwise null
         /// </summary>
         internal GenericHeader? Generic { get; set; }
@@ -81,6 +86,13 @@ namespace Append.AST
             var free = "any " + string.Join<FreeType>(", ", Generic.FreeTypes);
             return free + (free.Length + 1 + function.Split(Environment.NewLine)[0].Length > 79 ? Environment.NewLine : " ") + function;
         }
+
+        /// <summary>
+        /// Calculation as it is written in the type: "name -> type => body"
+        /// </summary>
+        internal string ToCalculation()
+            => $"{Name} -> {Types.TypeName.RemoveChoiceBrackets(ReturnTypeName)} => " 
+                + ((Body as ASTImplicitOk)?.Returned ?? Body!).ToString(Parsing.Operations.Priorty(Parsing.Operations.Case));
 
         private string ToStringWithoutFreeTypes()
         {

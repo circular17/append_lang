@@ -15,8 +15,6 @@
                 var (a, b) = pair;
                 if (a.IsReference && ReferenceEquals(a.Object, b.Object))
                     continue;
-                if (a.Object is PropertyValue && b.Object is PropertyValue)
-                    continue; // it is calculated from the other fields, which are compared
                 if (a.Object is TagValue x && b.Object is TagValue y)
                 {
                     if (x.Tag != y.Tag)
@@ -83,8 +81,6 @@
                         break;
                     case DictionaryValue dictionary:
                         hash.Add(dictionary.Count); // the order does not matter
-                        break;
-                    case PropertyValue:
                         break;
                     case FunctionValue:
                         throw new RunException("Functions cannot be compared.");

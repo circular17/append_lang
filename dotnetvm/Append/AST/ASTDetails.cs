@@ -24,10 +24,11 @@ namespace Append.AST
             Operand = node;
         }
 
-        private class Progress(Value value, Func<TypeId, string> nameOf)
+        private class Progress(Value value, ValueWriter writer)
         {
             public Value Value { get; } = value;
-            public ValueWriter Writer { get; } = new(value, nameOf);
+            public ValueWriter Writer { get; } = writer;
+            public TypeId CalculatedType { get; set; }
         }
 
         internal override (ASTSignal, ASTNode?) Step(VMThread context, ref int step)
@@ -42,25 +43,28 @@ namespace Append.AST
             if (step == 1)
             {
                 step++;
-                progress = new Progress(context.Value, type => Types.GetTypeDef(type).Name);
+                progress = new Progress(context.Value, new ValueWriter(context.Value, Types, Operand.Type));
             }
             else
             {
-                context.ExitFunctionValue(this);
+                context.PopUnwind(this);
+                context.ExitFrame();
                 var calculated = context.Value;
                 context.PopValue();
                 progress = (Progress)context.Value.Object!;
-                progress.Writer.AddCalculated(calculated);
+                progress.Writer.AddCalculated(calculated, progress.CalculatedType);
             }
 
-            if (progress.Writer.Continue() is var (record, property))
+            if (progress.Writer.Continue() is var (record, function))
             {
+                progress.CalculatedType = function.ReturnType;
                 context.Value = new Value(TypeId.Void, default, progress);
                 context.PushValue();
-                context.Value = record;
+                context.Value = record.Share();
                 context.PushValue();
-                context.EnterFunctionValue(this, property, returnStep: step);
-                return (ASTSignal.Enter, property.Function);
+                context.EnterFrameFromMain(function);
+                context.PushUnwind(this, returnStep: step);
+                return (ASTSignal.Enter, function);
             }
             if (IsInspect)
                 Console.WriteLine(progress.Writer.Text);

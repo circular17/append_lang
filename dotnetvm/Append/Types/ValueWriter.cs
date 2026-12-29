@@ -1,4 +1,5 @@
 ﻿using System.Text;
+using Append.AST;
 
 namespace Append.Types
 {
@@ -6,20 +7,23 @@ namespace Append.Types
     /// Writes a value as in the source code: "#tag a", "(a, b)", "[a, b]", "[a -> b]", "{. x = a }".
     /// It is done without recursion, as values can be nested very deeply.
     /// </summary>
-    /// <param name="nameOf">If it is given, writes also the calculated fields and the types of the functions</param>
-    internal class ValueWriter(Value nested, Func<TypeId, string>? nameOf = null)
+    /// <param name="types">If it is given, writes also the calculated fields and the types of the functions</param>
+    /// <param name="type">Type that the value has in the program, which tells what is calculated</param>
+    internal class ValueWriter(Value nested, TypeManager? types = null, TypeId type = TypeId.None)
     {
         /// <summary>
         /// Calculated fields can give records having calculated fields, without end
         /// </summary>
-        private const int MaxDepth = 3;
+        public const int MaxDepth = 3;
         private int _depth;
         private record EndOfCalculation;
+        private record Item(Value Value, TypeId Type);
+        private record Calculation(Value Record, ASTFunction Function);
 
         /// <summary>
         /// Texts, values and fields to calculate
         /// </summary>
-        private readonly Stack<object> _remaining = new([nested]);
+        private readonly Stack<object> _remaining = new([new Item(nested, type)]);
         private readonly StringBuilder _text = new();
 
         public string Text => _text.ToString();
@@ -27,19 +31,19 @@ namespace Append.Types
         /// <summary>
         /// Gives the result of the calculation that was asked by <see cref="Continue"/>
         /// </summary>
-        public void AddCalculated(Value value) => _remaining.Push(value);
+        public void AddCalculated(Value value, TypeId type) => _remaining.Push(new Item(value, type));
 
         /// <summary>
         /// Writes until the end or until a field needs to be calculated
         /// </summary>
-        /// <returns>Record and calculation of its field, or null at the end</returns>
-        public (Value Record, PropertyValue Property)? Continue()
+        /// <returns>Record and function to apply to it, or null at the end</returns>
+        public (Value Record, ASTFunction Function)? Continue()
         {
-            while (_remaining.TryPop(out var item))
+            while (_remaining.TryPop(out var next))
             {
-                if (item is EndOfCalculation)
+                if (next is EndOfCalculation)
                     _depth--;
-                else if (item is (Value, PropertyValue))
+                else if (next is Calculation calculation)
                 {
                     if (_depth == MaxDepth)
                         _text.Append("...");
@@ -47,82 +51,93 @@ namespace Append.Types
                     {
                         _depth++;
                         _remaining.Push(new EndOfCalculation());
-                        return ((Value, PropertyValue))item;
+                        return (calculation.Record, calculation.Function);
                     }
                 }
-                else if (item is not Value value)
-                    _text.Append(item);
-                else if (value.Object is TagValue tag)
-                {
-                    _text.Append('#').Append(tag.Tag.Name);
-                    if (tag.Tag.HasContent)
-                    {
-                        PushTagContent(_remaining, tag.Content);
-                        _remaining.Push(" ");
-                    }
-                }
-                else if (value.Object is RecordValue record)
-                {
-                    _text.Append("{. ");
-                    // the calculated fields are not data
-                    var shown = Enumerable.Range(0, record.Items.Length).Where(i => nameOf != null || record.Items[i].Object is not PropertyValue).ToArray();
-                    PushItems(_remaining, [.. shown.Select(i => record.Items[i].Object is PropertyValue property ? (value, property) : (object)record.Items[i])], 
-                        " }", [.. shown.Select(i => record.FieldNames[i] + (record.Items[i].Object is PropertyValue ? " => " : " = "))]);
-                }
-                else if (value.Object is TupleValue tuple)
-                {
-                    _text.Append('(');
-                    PushItems(_remaining, [.. tuple.Items], ")");
-                }
-                else if (value.Object is ListValue list)
-                {
-                    _text.Append('[');
-                    PushItems(_remaining, [.. list.Items], "]");
-                }
-                else if (value.Object is DictionaryValue dictionary)
-                {
-                    _remaining.Push("]");
-                    for (int i = dictionary.Count - 1; i >= 0; i--)
-                    {
-                        _remaining.Push(dictionary.Values[i]);
-                        _remaining.Push(" -> ");
-                        _remaining.Push(dictionary.Keys[i]);
-                        if (i > 0)
-                            _remaining.Push(", ");
-                    }
-                    _remaining.Push("[");
-                }
-                else if (value.Object is FunctionValue && nameOf != null)
-                    _text.Append(nameOf(value.TypeId));
+                else if (next is Item item)
+                    Write(item.Value, item.Type);
                 else
-                    _text.Append(SimpleValueToText(value));
+                    _text.Append(next);
             }
             return null;
         }
 
-        private static void PushItems(Stack<object> remaining, object[] items, string end, 
-            string[]? names = null)
+        private void Write(Value value, TypeId type)
         {
-            remaining.Push(end);
+            // in a choice, the value tells its type
+            var definition = types == null || type == TypeId.None ? null : types.GetTypeDef(type);
+            if (definition is TagTypeDef && value.Object is not TagValue)
+                definition = types!.GetTypeDef(type = value.TypeId);
+            TypeId TypeOf(int index) => definition == null ? TypeId.None : definition.Parameters[index];
+
+            if (value.Object is TagValue tag)
+            {
+                _text.Append('#').Append(tag.Tag.Name);
+                if (tag.Tag.HasContent)
+                {
+                    PushTagContent(tag);
+                    _remaining.Push(" ");
+                }
+            }
+            else if (value.Object is RecordValue record)
+            {
+                _text.Append("{. ");
+                var calculations = definition is RecordTypeDef recordType ? recordType.Calculations : [];
+                PushItems([.. record.Items.Select((item, i) => new Item(item, TypeOf(i))), .. calculations.Select(c => new Calculation(value, c))], " }", 
+                    [.. record.FieldNames.Select(n => n + " = "), .. calculations.Select(c => c.Name + " => ")]);
+            }
+            else if (value.Object is TupleValue tuple)
+            {
+                _text.Append('(');
+                PushItems([.. tuple.Items.Select((item, i) => new Item(item, TypeOf(i)))], ")");
+            }
+            else if (value.Object is ListValue list)
+            {
+                _text.Append('[');
+                PushItems([.. list.Items.Select(item => new Item(item, TypeOf(0)))], "]");
+            }
+            else if (value.Object is DictionaryValue dictionary)
+            {
+                _remaining.Push("]");
+                for (int i = dictionary.Count - 1; i >= 0; i--)
+                {
+                    _remaining.Push(new Item(dictionary.Values[i], TypeOf(1)));
+                    _remaining.Push(" -> ");
+                    _remaining.Push(new Item(dictionary.Keys[i], TypeOf(0)));
+                    if (i > 0)
+                        _remaining.Push(", ");
+                }
+                _remaining.Push("[");
+            }
+            else if (value.Object is FunctionValue && definition != null)
+                _text.Append(definition.Name);
+            else
+                _text.Append(SimpleValueToText(value));
+        }
+
+        private void PushItems(object[] items, string end, string[]? names = null)
+        {
+            _remaining.Push(end);
             for (int i = items.Length - 1; i >= 0; i--)
             {
-                remaining.Push(items[i]);
+                _remaining.Push(items[i]);
                 if (names != null)
-                    remaining.Push(names[i]);
+                    _remaining.Push(names[i]);
                 if (i > 0)
-                    remaining.Push(", ");
+                    _remaining.Push(", ");
             }
         }
 
-        private static void PushTagContent(Stack<object> remaining, Value value)
+        private void PushTagContent(TagValue tag)
         {
+            var value = tag.Content;
             var brackets = value.Object is TagValue { Tag.HasContent: true } or RangeValue
                 || value.TypeId is TypeId.Int or TypeId.Float or TypeId.Decimal or TypeId.Percent or TypeId.Angle && value.ToString().StartsWith('-');
             if (brackets)
-                remaining.Push(")");
-            remaining.Push(value);
+                _remaining.Push(")");
+            _remaining.Push(new Item(value, tag.Tag.ContentType));
             if (brackets)
-                remaining.Push("(");
+                _remaining.Push("(");
         }
 
         private static string SimpleValueToText(Value value)

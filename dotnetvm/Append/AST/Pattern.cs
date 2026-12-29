@@ -160,7 +160,7 @@ namespace Append.AST
         internal override IEnumerable<Pattern> Items => Fields.Select(f => f.Pattern);
         internal override string? FindTypeName()
         {
-            var types = Fields.Select(f => (f.Name, Type: f.Pattern.FindTypeName(), false)).ToArray();
+            var types = Fields.Select(f => (f.Name, Type: f.Pattern.FindTypeName())).ToArray();
             return types.Any(f => f.Type == null) ? null : RecordTypeDef.NameFor(types!);
         }
 

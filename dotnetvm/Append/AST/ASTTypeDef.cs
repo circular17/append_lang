@@ -13,6 +13,16 @@
         /// </summary>
         public string[] FreeNames { get; init; } = [];
 
+        /// <summary>
+        /// Functions of the calculated fields: "type name = {. name: type, name -> type => calculation }"
+        /// </summary>
+        internal ASTFunction[] Calculations { get; init; } = [];
+
+        /// <summary>
+        /// For a type made from a generic one, definition of the latter and types that are chosen
+        /// </summary>
+        internal (ASTTypeDef Generic, Dictionary<string, Types.TypeId> Choice)? Origin { get; init; }
+
         internal override (ASTSignal, ASTNode?) Step(VMThread context, ref int step)
         {
             context.Value = Value.Void;
@@ -20,6 +30,7 @@
         }
 
         internal override string ToString(int surroundingPriority)
-            => $"type {string.Concat(FreeNames.Select(n => n + "-"))}{Name} = " + string.Join(" | ", TypeNames);
+            => $"type {string.Concat(FreeNames.Select(n => n + "-"))}{Name} = " + (Calculations.Length == 0 ? string.Join(" | ", TypeNames)
+                : string.Join(", ", [TypeNames[0][..^2], .. Calculations.Select(c => c.ToCalculation())]) + " }");
     }
 }

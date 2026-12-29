@@ -60,7 +60,8 @@ namespace Append
                 if (value.TypeId is not (Types.TypeId.None or Types.TypeId.Void) 
                     && next.Instructions.LastOrDefault() is not ASTDetails { IsInspect: true }) // it is already shown
                 {
-                    _thread.RunNext(_main!, new ASTDetails(new ASTNativeValue(PreviousName, value) { Type = value.TypeId }, _types, IsInspect: false));
+                    _checker.PrepareDetails(next.Type, _main!);
+                    _thread.RunNext(_main!, new ASTDetails(new ASTNativeValue(PreviousName, value) { Type = next.Type }, _types, IsInspect: false));
                     Description = Types.StringTypeDef.GetValue(_thread.Value);
                 }
                 return value;
