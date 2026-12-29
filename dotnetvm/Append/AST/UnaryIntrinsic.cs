@@ -16,7 +16,7 @@ namespace Append.AST
                 new UnaryIntrinsic("not", TypeId.Bool, v => Value.FromBool(!v.Data.Bool), TypeId.Bool),
 
                 new UnaryIntrinsic("int", TypeId.Float, v => Value.FromInt(Number.FromFloat(v.Data.Float)), TypeId.Int),
-                new UnaryIntrinsic("float", TypeId.Int, v => Value.FromFloat(Number.ToFloat(v.Data.Int)), TypeId.Float),
+                IntToFloat,
 
                 new UnaryIntrinsic("int", TypeId.Decimal, DecimalNumber.ToInt, TypeId.Int),
                 new UnaryIntrinsic("float", TypeId.Decimal, DecimalNumber.ToFloat, TypeId.Float),
@@ -73,6 +73,11 @@ namespace Append.AST
                 new UnaryIntrinsic("print", TypeId.Float, Print, TypeId.Void),
                 new UnaryIntrinsic("print", TypeId.String, Print, TypeId.Void),
             ];
+
+        /// <summary>
+        /// It is also done when calculating with both, as it is exact up to 2^53
+        /// </summary>
+        internal static UnaryIntrinsic IntToFloat => new("float", TypeId.Int, v => Value.FromFloat(Number.ToFloat(v.Data.Int)), TypeId.Float);
 
         /// <summary>
         /// It is exact, so it is also done when calculating with both

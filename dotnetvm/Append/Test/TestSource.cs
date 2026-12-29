@@ -63,6 +63,7 @@ namespace Append.Test
             TestPictures();
             TestTagContent();
             TestAngle();
+            TestMixedNumbers();
             TestSharedLists();
             TestAmbiguousCalls();
             TestMatch();
@@ -1685,7 +1686,7 @@ namespace Append.Test
             Gives("[2.5, 3.5] map @x => x * 2", "[5.0, 7.0]");
             Gives("{. x = 1, y = 2.5 }", "{. x = 1, y = 2.5 }");
             Gives("let x: float = 9007199254740992\nx = 9007199254740992.0", "yes");
-            Fails("let n = 5\nn + 2.5", "line 2, column 3: There is no function '+' for (int, float). To convert the int, write 'float' after it: 'n float'.");
+            Gives("let n = 5\nn + 2.5", "7.5");
             Gives("2.5 * (1 / 2)", "1.25");
             Fails("let n = 5\nlet x: float = n", "line 2, column 16: The variable 'x' is of type float but the value is of type int.");
             Fails("var x: float = 9007199254740993", "line 1, column 16: The number 9007199254740993 cannot be exactly a float. To use the nearest one, write '9007199254740993.0'.");
@@ -1777,7 +1778,6 @@ namespace Append.Test
             Gives("#circle (-1.5 decimal)", "#circle (-1.5)");
             Gives("79228162514264337593543950335.0 decimal", "79228162514264337593543950335");
             Fails("let p: decimal = 23.40\nlet f = 0.5\np * f", "line 3, column 3: There is no function '*' for (decimal, float). A float is not exact: to mix them, convert one of them with 'decimal' or 'float'.");
-            Fails("let n = 5\nn + 2.5", "line 2, column 3: There is no function '+' for (int, float). To convert the int, write 'float' after it: 'n float'.");
             Fails("let n = 5\nlet p: decimal = n", "line 2, column 18: The variable 'p' is of type decimal but the value is of type int.");
             Fails("let p: decimal = 1E30", "line 1, column 18: The number 1E30 cannot be exactly a decimal, which has up to 28 digits.");
             Fails("let p: decimal = 0.12345678901234567890123456789", "line 1, column 18: The number 0.12345678901234567890123456789 cannot be exactly a decimal, which has up to 28 digits.");
@@ -2365,6 +2365,44 @@ namespace Append.Test
             Fails("90° + 1", null);
             Fails("90° * 90°", null);
             Fails("5 / 90°", null);
+        }
+
+        private void TestMixedNumbers()
+        {
+            Gives("let n = 3\nlet x = 1.5\nlet d: decimal = 2.5\nn + x", "4.5");
+            Gives("let n = 3\nlet x = 1.5\nlet d: decimal = 2.5\nx - n", "-1.5");
+            Gives("let n = 3\nlet x = 1.5\nlet d: decimal = 2.5\nn * x", "4.5");
+            Gives("let n = 3\nlet x = 1.5\nlet d: decimal = 2.5\nx / n", "0.5");
+            Gives("let n = 3\nlet x = 1.5\nlet d: decimal = 2.5\nn / x", "2.0");
+            Gives("let n = 3\nlet x = 1.5\nlet d: decimal = 2.5\nn div x", "2");
+            Gives("let n = 3\nlet x = 1.5\nlet d: decimal = 2.5\nn mod x", "0.0");
+            Gives("let n = 3\nlet x = 1.5\nlet d: decimal = 2.5\nx ^ n", "3.375");
+            Gives("let n = 3\nlet x = 1.5\nlet d: decimal = 2.5\nn ^ 0.5", "1.7320508075688772");
+            Gives("let n = 3\nlet x = 1.5\nlet d: decimal = 2.5\nn < x", "no");
+            Gives("let n = 3\nlet x = 1.5\nlet d: decimal = 2.5\nx <= n", "yes");
+            Gives("let n = 3\nlet x = 1.5\nlet d: decimal = 2.5\nn = 3.0", "yes");
+            Gives("let n = 3\nlet x = 1.5\nlet d: decimal = 2.5\nx != n", "yes");
+            Gives("let n = 3\nlet x = 1.5\nlet d: decimal = 2.5\nn > x", "yes");
+            Gives("let n = 3\nlet x = 1.5\nlet d: decimal = 2.5\nn >= x", "yes");
+            Gives("let n = 3\nlet x = 1.5\nlet d: decimal = 2.5\nn min x", "1.5");
+            Gives("let n = 3\nlet x = 1.5\nlet d: decimal = 2.5\nx max n", "3.0");
+            Gives("let n = 3\nlet x = 1.5\nlet d: decimal = 2.5\nn min d", "2.5");
+            Gives("let n = 3\nlet x = 1.5\nlet d: decimal = 2.5\nd max n", "3");
+            Gives("let n = 3\nlet x = 1.5\nlet d: decimal = 2.5\nn * x + n", "7.5");
+            Gives("let n = 3\nlet x = 1.5\nlet d: decimal = 2.5\n(1 / 0) + n", "#inf");
+            Gives("let n = 3\nlet x = 1.5\nlet d: decimal = 2.5\nlet m: int = #inf\nm + x", "#inf");
+            Gives("let n = 3\nlet x = 1.5\nlet d: decimal = 2.5\nn * 3600 + 60.0", "10860.0");
+            Gives("let n = 3\nlet x = 1.5\nlet d: decimal = 2.5\n[1, 2] map @i => i * x", "[1.5, 3.0]");
+            Gives("var x = 1.5\nlet n = 2\nx += n\nx *= n\nx", "7.0");
+            Gives("func a: int '+' b: float => \"mine\"\nlet n = 1\nn + 2.5", "\"mine\"");
+            Gives("func a: int 'min' b: float => \"mine\"\nlet n = 1\nn min 2.5", "\"mine\"");
+            Gives("func a: int 'plus' b: int => a + b * 0.5\n1 plus 3", "2.5");
+            Fails("let n = 3\nlet x = 1.5\nlet d: decimal = 2.5\nd + x", "line 4, column 3: There is no function '+' for (decimal, float). A float is not exact: to mix them, convert one of them with 'decimal' or 'float'.");
+            Fails("let n = 3\nlet x = 1.5\nlet d: decimal = 2.5\nlet y: float = n", "line 4, column 16: The variable 'y' is of type float but the value is of type int.");
+            Fails("let n = 3\nlet x = 1.5\nlet d: decimal = 2.5\nn ++ x", null);
+            Fails("let n = 3\nlet x = 1.5\nlet d: decimal = 2.5\nn ^ d", null);
+            Fails("var n = 1\nn += 1.5", null);
+            Fails("func a: float 'f' b: float => a\nlet n = 1\nn f 2.5", "line 3, column 3: There is no function 'f' for (int, float). To convert the int, write 'float' after it: 'n float'.");
         }
 
         private void TestMatch()

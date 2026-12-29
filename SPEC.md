@@ -22,7 +22,9 @@ A program is a sequence of instructions, one per line. Comments are `// ...` and
 
 An integer written in the program can be a `float` where an `int` is not suitable: `2.5 * 2`, `[1, 2.5]`, `var price: float = 5`. It must be exactly the same number, otherwise it is an error.
 
-There is no other implicit conversion, so a variable `n` of type `int` must be converted: `2.5 * n float`. Similarly, `2 float`, `2.9 int` (which truncates) and `2 string` convert explicitly.
+In a calculation or a comparison, an `int` takes the type of the other number. With a variable `n` of type `int`, `2.5 * n` is a `float`. This applies to `+ - * / div mod ^ < <= = != >= >` and to `min` and `max`. An `int` beyond 9007199254740992 can then lose its last digits.
+
+There is no other implicit conversion. To give `n` where a `float` is expected, for a variable or a function, write `n float`. Similarly, `2 float`, `2.9 int` (which truncates) and `2 string` convert explicitly.
 
 ### Decimal numbers
 
@@ -38,7 +40,7 @@ price * quantity \ decimals 2     // "70.20"
 ```
 
 - A number written in the program is a `decimal` where one is expected, and where an `int` or a `float` is not suitable. Otherwise, write `23.40 decimal`. In particular, `1.20 * 3` alone is a calculation with a `float`, even to store it in a `decimal`: write `1.20 decimal * 3`.
-- An operator accepts a `decimal` with an `int`, as it is exact. A `float` must be converted: `price * rate decimal`.
+- A calculation accepts a `decimal` with an `int`, and it stays exact. A `float` must be converted: `price * rate decimal`.
 - Zeros at the end are not written, as they do not tell the precision: `price` is written `23.4`, which is equal to `23.40`.
 - `x decimals 2` gives a string with this number of decimals, also for a `float`. `x round 2` gives a `decimal`. A half is rounded away from zero: `2.5 round 0` is `3`.
 - A division that has no end is rounded to 28 digits.
@@ -267,7 +269,7 @@ func () 'answer' => 42
 - The return type can be written after the parameters: `func a: int 'inc' -> int => a + 1`. It is **required if the function is called before the end of its definition**, in particular if it is recursive.
 - With a declared return type, a function can be called anywhere in its block. Otherwise, only after its definition.
 - Several functions can have the same name with different parameter types.
-- The operators `^ * / div mod + - ++ < <= = != >= >` can be defined for other types: `func a: int '+' b: float => a float + b`.
+- The operators `^ * / div mod + - ++ < <= = != >= >` can be defined for other types: `func (@x: int, @y: int) '+' (@dx: int, @dy: int) => (x + dx, y + dy)`.
 - A nested function has access to the variables of the enclosing functions.
 - A function calling itself as its last action does not use more memory.
 
