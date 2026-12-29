@@ -46,10 +46,10 @@ price * quantity \ decimals 2     // "70.20"
 | | |
 |---|---|
 | `7 / 2` | `3.5`: dividing two integers gives a `float` |
-| `7 div 2` | `3`: division of integers without decimals |
+| `7 div 2` | `3`: how many times it is entirely in it |
 | `7 mod 2` | `1`: what remains |
 
-`div` and `mod` are reserved words, with the same priority as `*` and `/`. They truncate towards zero: `-7 div 2` is `-3` and `-7 mod 2` is `-1`. A `float` contains exactly the integers up to 9007199254740992, so use `div` for larger ones. `mod` also applies to `float` and `decimal`: `7.5 mod 2` is `1.5`.
+`div` and `mod` are reserved words, with the same priority as `*` and `/`. They truncate towards zero: `-7 div 2` is `-3` and `-7 mod 2` is `-1`. A `float` contains exactly the integers up to 9007199254740992, so use `div` for larger ones. Both also apply to `float` and `decimal`: `7.5 div 2` is the `int` `3` and `7.5 mod 2` is `1.5`. They go together, including with negative numbers: `a` is `(a div b) * b + a mod b`. It is exact with `int` and `decimal`, while a `float` can be rounded.
 
 A division of two integers written in the program is a way to write a number, so it can also be a `decimal`:
 
