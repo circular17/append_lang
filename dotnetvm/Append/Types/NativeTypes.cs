@@ -46,8 +46,12 @@ namespace Append.Types
                 (start, end) => MakeRange(start, end, false), TypeId.Range));
         }
 
-        public static void AddPictureFunctions(TypeManager typeManager, Scope scope, TypeId list, TypeId color, TypeId[] pairs)
+        public static void AddPictureFunctions(TypeManager typeManager, Scope scope, TypeId list, TypeId color, TypeId[] pairs, 
+            TypeId[] animations)
         {
+            foreach (var animation in animations)
+                AddIntrinsic(typeManager, scope, PictureFunctions.Animate, [pairs[0], animation], TypeId.Void, 
+                    p => new ASTAnimate(p[0], p[1]));
             foreach (var operation in PictureFunctions.MakeBinary(list, color, pairs))
                 AddBinary(typeManager, scope, operation);
             foreach (var operation in PictureFunctions.MakeUnary(list))

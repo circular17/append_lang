@@ -1,4 +1,5 @@
-﻿using System.Numerics;
+﻿using System.Diagnostics;
+using System.Numerics;
 using Raylib_cs;
 
 namespace Append.Pictures
@@ -6,7 +7,7 @@ namespace Append.Pictures
     /// <summary>
     /// Shows pictures in a window, with the library Raylib
     /// </summary>
-    internal static class PictureWindow
+    internal class PictureWindow : IPictureWindow
     {
         private static readonly string[] _fonts =
         [
@@ -22,8 +23,17 @@ namespace Append.Pictures
         /// </summary>
         private const double LineHeight = TextPicture.Size * 1.33;
 
-        public static void Show(IReadOnlyList<Picture> pictures, Point size)
+        private static bool _isOpen; // Raylib only has one window
+
+        private readonly Stopwatch _clock = new();
+
+        private readonly HashSet<int> _characters = [.. Enumerable.Range(' ', '~' - ' ' + 1)];
+        private Font? _font;
+
+        public PictureWindow(Point size, bool isAnimated)
         {
+            if (_isOpen)
+                throw new RunException("There is already a window. Close it before opening another one.");
             try
             {
                 Raylib.SetTraceLogLevel(TraceLogLevel.None);
@@ -36,36 +46,69 @@ namespace Append.Pictures
             }
             if (!Raylib.IsWindowReady())
                 throw new RunException("The window cannot be opened. To write a file instead, use 'svg'.");
-            try
+            _isOpen = true;
+            if (isAnimated)
             {
-                var font = LoadFont(pictures);
+                // the screen does not always make the program wait, for example when the window is hidden
+                var rate = Raylib.GetMonitorRefreshRate(Raylib.GetCurrentMonitor());
+                Raylib.SetTargetFPS(rate > 0 ? rate : 60);
+            }
+            else
                 Raylib.EnableEventWaiting(); // nothing changes, so it is only drawn again when it is needed
-                while (!Raylib.WindowShouldClose())
-                {
-                    Raylib.BeginDrawing();
-                    Raylib.ClearBackground(Color.White);
-                    foreach (var picture in pictures)
-                        Draw(picture, font);
-                    Raylib.EndDrawing();
-                }
-            }
-            finally
+        }
+
+        public bool IsClosed => Raylib.WindowShouldClose();
+
+        public double Time
+        {
+            get
             {
-                Raylib.CloseWindow();
+                var time = _clock.Elapsed.TotalSeconds;
+                _clock.Start();
+                return time;
             }
+        }
+
+        public void Draw(IReadOnlyList<Picture> pictures)
+        {
+            var font = FindFont(pictures);
+            Raylib.BeginDrawing();
+            Raylib.ClearBackground(Color.White);
+            foreach (var picture in pictures)
+                Draw(picture, font);
+            Raylib.EndDrawing();
+        }
+
+        public void Dispose()
+        {
+            if (_font is Font font)
+                Raylib.UnloadFont(font);
+            Raylib.DisableEventWaiting();
+            Raylib.SetTargetFPS(0);
+            Raylib.CloseWindow();
+            _isOpen = false;
         }
 
         /// <summary>
         /// Loads the characters that are used, as the font of Raylib only has the ones of English
         /// </summary>
-        private static Font LoadFont(IReadOnlyList<Picture> pictures)
+        private Font FindFont(IReadOnlyList<Picture> pictures)
         {
-            int[] characters = [.. pictures.OfType<TextPicture>().SelectMany(t => t.Text.EnumerateRunes()).Select(r => r.Value).Distinct()];
-            if (characters.Length == 0 || _fonts.FirstOrDefault(File.Exists) is not string file)
+            var count = _characters.Count;
+            foreach (var text in pictures.OfType<TextPicture>())
+                foreach (var rune in text.Text.EnumerateRunes())
+                    _characters.Add(rune.Value);
+            if (_font is Font font && _characters.Count == count)
+                return font;
+            if (_fonts.FirstOrDefault(File.Exists) is not string file)
                 return Raylib.GetFontDefault();
-            var font = Raylib.LoadFontEx(file, (int)Math.Round(LineHeight * Raylib.GetWindowScaleDPI().Y), characters, characters.Length);
-            Raylib.SetTextureFilter(font.Texture, TextureFilter.Bilinear);
-            return font;
+            if (_font is Font previous)
+                Raylib.UnloadFont(previous);
+            int[] characters = [.. _characters];
+            var loaded = Raylib.LoadFontEx(file, (int)Math.Round(LineHeight * Raylib.GetWindowScaleDPI().Y), characters, characters.Length);
+            Raylib.SetTextureFilter(loaded.Texture, TextureFilter.Bilinear);
+            _font = loaded;
+            return loaded;
         }
 
         private static void Draw(Picture picture, Font font)

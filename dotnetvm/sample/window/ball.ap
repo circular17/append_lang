@@ -1,0 +1,22 @@
+// A ball that bounces while the sun crosses the sky. Close the window to end the program.
+
+let ground = 350.0
+
+// A jump lasts one second: the ball is the highest in the middle
+func time: float 'height' {
+  let moment = time mod 1
+  return moment * (1 - moment) * 800
+}
+
+func time: float 'scene' -> [picture] {
+  let y = ground - 20 - (time height)
+  return [
+    (0, 0) rectangle (800, 400) \ color #rgb (200, 230, 255)
+    (time * 40 mod 900 - 50, 70) circle 40 \ color #yellow
+    (0, ground) rectangle (800, 50) \ color #green
+    (400, y) circle 20 \ color #red
+    (20, 20) text "{time decimals 1} s"
+  ]
+}
+
+(800, 400) animate scene
