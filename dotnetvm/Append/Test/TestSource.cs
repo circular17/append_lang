@@ -2413,7 +2413,9 @@ namespace Append.Test
             Gives(R + "r.area", "6");
             Gives(R + "r.width := 5\nr.area", "15");
             Gives(R + "let copy = r\nr.width := 5\ncopy.area", "6");
-            Gives(R + "r", "{. width = 2, height = 3, area => ... }");
+            Gives(R + "r", "{. width = 2, height = 3 }");
+            Gives(R + "[r] string", "\"[{{. width = 2, height = 3 }}]\"");
+            Gives("{. a => 1, b = @x: int => x, c = {. d => 2, e = 3 } }", "{. b = <function>, c = {. e = 3 } }");
             Gives(R + "r = {. width = 2, height = 3, area => 0 }", "yes"); // only the values are compared
             Gives(R + "r = {. width = 1, height = 3, area => width * height }", "no");
             Gives(R + "let d = [r -> 1]\nd[r] fill 0", "1");

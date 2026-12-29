@@ -33,8 +33,5 @@ namespace Append.Types
     /// <summary>
     /// Calculation of a field, having the record as a parameter
     /// </summary>
-    internal class PropertyValue(ASTFunction function, Value[][] frames) : FunctionValue(function, frames)
-    {
-        public override string ToString() => "...";
-    }
+    internal class PropertyValue(ASTFunction function, Value[][] frames) : FunctionValue(function, frames);
 }

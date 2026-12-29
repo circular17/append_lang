@@ -439,7 +439,7 @@ r.area print      // 15.0
 - For a longer calculation, use braces: `area => { ... }`.
 - It cannot be modified, and it cannot be in a pattern.
 - Two records are equal when the fields that have a value are equal. The calculated ones are not compared.
-- `print` shows it as `area => ...`.
+- `print` and `string` only give the fields that have a value, as they are the data of the record: `{. width = 5.0, height = 3.0 }`.
 
 A field tells what the thing is, and is read with a dot: `r.area`. A function tells what to do with it, and is written after a space: `list count`. The compiler gives the right form when they are mixed up. A function with the name of a field of the same record gives a warning, as they would be easily confused.
 
