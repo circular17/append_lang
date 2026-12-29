@@ -1,9 +1,11 @@
 // Operators are functions: they can be defined for other types
-func a: int '+' b: float => a float + b
-func a: float '+' b: int => a + b float
+func (@x: int, @y: int) '+' (@dx: int, @dy: int) => (x + dx, y + dy)
 
-1 + 2.5 \ print
-2.5 + 1 \ print
+(1, 2) + (10, 20) \ print
+
+// An int can be used with a float without defining anything
+let n = 2
+n + 1.5 \ print
 
 func a: float 'average' b: float => (a + b) / 2
 

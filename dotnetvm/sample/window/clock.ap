@@ -1,8 +1,8 @@
 // A clock that starts at ten past ten. Close the window to end the program.
 
-let start = 36600.0  // in seconds
-let minute = 60.0
-let hour = 3600.0
+let minute = 60  // in seconds
+let hour = 60 * minute
+let start = 10 * hour + 10 * minute
 
 // Point of the clock. 0° is at the top and the angle turns to the right.
 func a: angle 'at' distance: float -> (float, float)

@@ -2257,13 +2257,17 @@ namespace Append
                 }
             }
 
-            // it is exact to calculate with a decimal and an int
-            if (types is [TypeId.Decimal, TypeId.Int] or [TypeId.Int, TypeId.Decimal] && Operations.IsOperator(call.FunctionName)
+            // when calculating with an int and another number, the int takes the type of the other one
+            if (types is [TypeId.Decimal or TypeId.Float, TypeId.Int] or [TypeId.Int, TypeId.Decimal or TypeId.Float] 
+                && (Operations.IsOperator(call.FunctionName) || call.FunctionName is "min" or "max")
                 && FindCandidates().Length == 0 && generic.Count == 0)
             {
                 var index = Array.IndexOf(types, TypeId.Int);
-                call.Parameters[index] = new ASTUnaryIntrinsic(call.Parameters[index], UnaryIntrinsic.IntToDecimal) 
-                    { Type = types[index] = TypeId.Decimal, Position = call.Parameters[index].Position };
+                var other = types[1 - index];
+                if (scope.FindFunctions(call.FunctionName).Any(f => f.Intrinsic != null && f.SameParameterTypes([other, other])))
+                    call.Parameters[index] = new ASTUnaryIntrinsic(call.Parameters[index], 
+                        other == TypeId.Decimal ? UnaryIntrinsic.IntToDecimal : UnaryIntrinsic.IntToFloat) 
+                        { Type = types[index] = other, Position = call.Parameters[index].Position };
             }
 
             var function = ChooseFunction(FindCandidates(), types, call)
