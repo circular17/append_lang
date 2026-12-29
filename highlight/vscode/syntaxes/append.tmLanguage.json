@@ -85,7 +85,7 @@
 				},
 				{
 					"name": "keyword.control.append",
-					"match": "(?<!\\.)\\b(loop|else|return|break|next|require)\\b"
+					"match": "(?<!\\.)\\b(loop|else|return|break|next|require|catch|except)\\b"
 				},
 				{
 					"name": "constant.language.append",
@@ -99,7 +99,7 @@
 		},
 		"types": {
 			"name": "support.type.append",
-			"match": "(?<!\\.)\\b(int|float|decimal|percent|angle|bool|string|codepoint|range|drawing|void)\\b"
+			"match": "(?<!\\.)\\b(int|float|decimal|percent|angle|bool|string|codepoint|range|drawing|void|err)\\b"
 		},
 		"operators": {
 			"name": "keyword.operator.append",

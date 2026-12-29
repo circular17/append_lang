@@ -32,9 +32,9 @@ copy[0] := 100
 "{copy[0]} {found[0]}" print
 
 // The cases apply to each value
-var results: [int!] = [#ok 5, #err "too bad", #ok 7]
+var results: [int | err] = [5, #err "too bad", 7]
 results loop
-| #ok @x -> "value {x}" print
+| @x: int -> "value {x}" print
 | #err @message -> "error: {message}" print
 
 // Lists in a list

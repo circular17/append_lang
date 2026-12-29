@@ -20,6 +20,7 @@ namespace Append
         {
             public ASTVarContainer Container { get; } = container;
             public Stack<LoopContext> Loops { get; } = [];
+            public int ProtectedDepth { get; set; }
             /// <summary>
             /// Type of the values returned so far, when it needs to be inferred
             /// </summary>
@@ -36,6 +37,7 @@ namespace Append
         /// </summary>
         private readonly Dictionary<string, ASTTypeDef> _definitions = new()
         {
+            ["err"] = new ASTTypeDef("err", ["#err string"]),
             [DrawingFunctions.ColorTypeName] = DrawingFunctions.ColorDefinition
         };
 
@@ -177,13 +179,13 @@ namespace Append
             IReadOnlyCollection<TypeId>? expected = null)
         {
             node = CheckNode(node, scope, context, used, tail, expected);
-            if (!used && FindOutcome(node.Type) is { CanFail: true })
+            if (!used && FindTagType(node.Type)?.FindTag("err") is { ContentType: TypeId.String })
                 throw new CompileException($"This can be an error, which is ignored: use '{ASTRequire.Name}' or cases.", 
                     node.Position);
             if (!used && node.Type is not (TypeId.None or TypeId.Void) && HasNoEffect(node))
                 Warnings.Add(new CompileWarning(DescribeNoEffect(node), node.Position));
             if (tail && context.Container is ASTFunction function
-                && FindOutcome(function.ReturnType) is OutcomeTypeDef outcome 
+                && FindOutcome(function.ReturnType) is { Optional: true } outcome
                 && Convert(node, outcome.ValueType) is ASTNode returned && returned.Type == outcome.ValueType)
                 return new ASTImplicitOk(returned, function.ReturnType, outcome.Ok);
             return used && expected is { Count: 1 } ? Convert(node, expected.First()) : node;
@@ -372,6 +374,10 @@ namespace Append
 
                 case ASTFunction function:
                     CheckFunction(function, scope);
+                    break;
+
+                case ASTProtect protection:
+                    CheckProtection(protection, scope, context, used, tail, expected);
                     break;
 
                 case ASTBlock:
@@ -1244,32 +1250,75 @@ namespace Append
             node.Type = TypeId.None;
         }
 
+        private void CheckProtection(ASTProtect node, Scope scope, Context context, bool used, bool tail,
+            IReadOnlyCollection<TypeId>? expected)
+        {
+            // Even an explicit return inside the protected block must keep the frame
+            // until the call succeeds, since the handler can use the current locals.
+            context.ProtectedDepth++;
+            var type = CheckSubNode(node, 0, scope, context, node.IsCatch || used, tail && !node.IsCatch, node.IsCatch ? null : expected);
+            context.ProtectedDepth--;
+            if (node.IsCatch)
+            {
+                node.Error = Types.FindTag("err", TypeId.String);
+                if (type == TypeId.None)
+                    node.Type = FindSingleTagType(node.Error);
+                else
+                {
+                    if (FindTagType(type)?.FindTag(OutcomeTypeDef.ErrorTag) is Tag tag && tag != node.Error)
+                        throw new CompileException("The tag #err already has a different content.", node.Position);
+                    node.Type = FindOutcomeType(type, canFail: true);
+                    if (type == TypeId.Void)
+                        node.Done = Types.FindTag("done", TypeId.None);
+                    else
+                        node.SetSubNode(0, Convert(node.GetSubNode(0), node.Type));
+                }
+                return;
+            }
+
+            var handlerScope = new Scope("except", scope);
+            if (node.Capture != null)
+            {
+                node.Message = context.Container.AddLocalVariable(node.Capture, "", TypeId.String);
+                node.Message.Kind = VariableKind.Capture;
+                handlerScope.TryAddVariable(node.Message);
+            }
+            var other = CheckSubNode(node, 1, handlerScope, context, used, tail, expected ?? HintFrom(type));
+            node.Type = MergeTypes(type, other, used, node.Position);
+            if (used)
+                for (int i = 0; i < 2; i++)
+                    node.SetSubNode(i, Convert(node.GetSubNode(i), node.Type));
+        }
+
         private void CheckRequire(ASTRequire require, Scope scope, Context context)
         {
             var hasMessage = require.SubNodeCount > 1;
             var type = CheckSubNode(require, 0, scope, context, used: true, tail: false);
             var outcome = FindOutcome(type) ?? throw new CompileException(
-                $"'{ASTRequire.Name}' applies to a type with '?' or '!' but the value is of type {NameOf(type)}.", 
+                $"'{ASTRequire.Name}' applies to a type with '?' or 'err' but the value is of type {NameOf(type)}.",
                 require.Position);
             if (hasMessage)
             {
-                if (outcome.CanFail)
+                if (outcome.CanFail && !outcome.Optional)
                     throw new CompileException(
                         $"The message would replace the one of the error, write '{ASTRequire.Name}' alone.", 
                         PositionOf(require.GetSubNode(1), require));
                 CheckValue(require, 1, scope, context, TypeId.String, $"message of '{ASTRequire.Name}'");
             }
+            require.MessageTag = Types.FindTag("err", TypeId.String);
+            require.Definition = outcome;
             require.Type = outcome.ValueType;
-
             if (context.Container is not ASTFunction function)
                 return;
+            var exit = FindTagType(function.ReturnType);
             var fails = outcome.CanFail || hasMessage;
-            var exit = FindOutcome(function.ReturnType);
-            if (exit == null || exit.CanFail != fails)
+            var needsError = fails && exit?.FindTag("err") != Types.FindTag("err", TypeId.String);
+            var needsNone = outcome.Optional && !hasMessage && exit?.FindTag("none") != Types.FindTag("none", TypeId.None);
+            if (needsError || needsNone)
                 throw new CompileException($"'{ASTRequire.Name}' can leave the {(function.Name == "" ? "lambda" : $"function '{function.Name}'")} "
-                    + (fails ? "with an error" : "without value") + ", so its return type must be declared with '"
-                    + (fails ? OutcomeTypeDef.FailableSuffix : OutcomeTypeDef.OptionalSuffix) + "'.", require.Position);
-            require.Exit = (function.ReturnType, exit.Missing);
+                    + (needsError ? "with an error" : "without value") + ", so its return type must be declared with '"
+                    + (needsError ? "err" : "?") + "'.", require.Position);
+            require.Exit = function.ReturnType;
         }
 
         private OutcomeTypeDef? FindOutcome(TypeId type)
@@ -1456,10 +1505,11 @@ namespace Append
             List<TypeId> others = [];
             for (int i = 0; i < typeNames.Length; i++)
             {
-                if (typeNames[..i].Contains(typeNames[i]))
+                var (newTags, newOthers) = FindPossibilities(typeNames[i], node);
+                if (typeNames[..i].Contains(typeNames[i]) && !(newOthers.Length == 0
+                    && newTags is [{ Name: OutcomeTypeDef.ErrorTag, ContentType: TypeId.String }]))
                     throw new CompileException((typeNames[i].StartsWith('#') ? "The tag " : "The type ") 
                         + $"{typeNames[i]} is several times in {target}.", node.Position);
-                var (newTags, newOthers) = FindPossibilities(typeNames[i], node);
                 foreach (var tag in newTags)
                 {
                     var other = tags.FirstOrDefault(t => t.Name == tag.Name);
@@ -1510,13 +1560,15 @@ namespace Append
             var (tags, others) = possibilities;
             if (tags.Length + others.Length == 1)
                 return tags.Length == 1 ? FindSingleTagType(tags[0]) : others[0];
-            if (tags.Length == 2 && others.Length == 0 && tags.FirstOrDefault(t => t.Name == OutcomeTypeDef.OkTag) is Tag ok)
+            var error = Types.FindTag(OutcomeTypeDef.ErrorTag, TypeId.String);
+            if (tags.Contains(error))
             {
-                var missing = tags.First(t => t != ok);
-                var canFail = missing == Types.FindTag(OutcomeTypeDef.ErrorTag, TypeId.String);
-                if (canFail || ok.HasContent && missing == Types.FindTag(OutcomeTypeDef.NoneTag, TypeId.None))
-                    return FindOutcomeType(ok.HasContent ? ok.ContentType : TypeId.Void, canFail);
+                var success = FindChoiceType(([.. tags.Where(t => t != error)], others), null);
+                return FindOutcomeType(success, canFail: true);
             }
+            if (tags.Length == 2 && others.Length == 0 && tags.Contains(Types.FindTag(OutcomeTypeDef.NoneTag, TypeId.None))
+                && tags.FirstOrDefault(t => t.Name == OutcomeTypeDef.OkTag && t.HasContent) is Tag ok)
+                return FindOutcomeType(ok.ContentType, canFail: false);
             foreach (var (existing, definition) in _choices)
                 if (definition.Tags.Length == tags.Length && tags.All(definition.Tags.Contains)
                     && definition.Others.Length == others.Length && others.All(definition.Others.Contains))
@@ -1885,7 +1937,15 @@ namespace Append
                 foreach (var pattern in matchCase.Patterns)
                 {
                     var captureCount = instructions.Count;
-                    var patternCondition = CheckPattern(pattern, variable, [], subjectType, 
+                    var matchedType = subjectType;
+                    if (pattern is CapturePattern && cases.Count > 0 && FindTagType(subjectType) is { IsChoice: true } choice)
+                    {
+                        var tags = choice.Tags.Where(t => coverage.Remains([t], [])).ToArray();
+                        var others = choice.Others.Where(t => coverage.Remains([], [t])).ToArray();
+                        if (tags.Length + others.Length > 0)
+                            matchedType = FindChoiceType((tags, others), null);
+                    }
+                    var patternCondition = CheckPattern(pattern, variable, [], matchedType,
                         scope, caseScope, context, instructions);
                     if (matchCase.Patterns.Length > 1 && instructions.Count > captureCount)
                         throw new CompileException("There cannot be a capture when there are several patterns.", 
@@ -2650,8 +2710,10 @@ namespace Append
                     message += $" As {freeName} can be anything, write for example 'any {freeName} like int' to use what an int can do.";
                 else if (types.Length == 1 && HasField(types[0], call.FunctionName))
                     message += $" '{call.FunctionName}' is a field: write '{new ASTField(call.Parameters[0], call.FunctionName)}'.";
-                else if (call.FunctionName == "default" && types.Length > 0 && FindOutcome(types[0]) is { CanFail: true })
+                else if (call.FunctionName == "default" && types.Length > 0 && FindOutcome(types[0]) is { CanFail: true, Optional: false, ValueType: not TypeId.Void })
                     message += " Use 'recover' to replace an error.";
+                else if (call.FunctionName == "recover" && types.Length > 0 && FindOutcome(types[0]) is { ValueType: TypeId.Void })
+                    message += " An action has no value to replace. Use 'require' or cases.";
                 else if (call.FunctionName == "recover" && types.Length > 0 && FindOutcome(types[0]) is { CanFail: false })
                     message += " Use 'default' to replace a missing value.";
                 else if (ASTListOperation.ParameterCountOf(call.FunctionName) > 0)
@@ -2708,7 +2770,7 @@ namespace Append
                     foreach (var parameter in call.Parameters)
                         Borrow(parameter);
             }
-            else if (tail && function == context.Container)
+            else if (tail && context.ProtectedDepth == 0 && function == context.Container)
                 resolved = new ASTResolvedTailCall(function, call.Parameters);
             else
                 resolved = new ASTResolvedCall(function, call.Parameters,
@@ -2845,7 +2907,6 @@ namespace Append
         private TypeId FindType(string name, ASTNode node)
         {
             var isTag = name.StartsWith('#');
-            var canFail = !isTag && name.EndsWith(OutcomeTypeDef.FailableSuffix);
             if (GlobalScope.TryFindType(name, out var found))
                 // prefer value type
                 return found.ValueTypeId != TypeId.None ? found.ValueTypeId : found.RefTypeId;
@@ -2871,12 +2932,12 @@ namespace Append
                 return FindSingleTagType(FindTag(name, node));
             else if (_genericDefinitions.ContainsKey(name) || TypeName.SplitGeneric(name).Length > 1)
                 return FindGenericType(TypeName.SplitGeneric(name), node);
-            else if (canFail || name.EndsWith(OutcomeTypeDef.OptionalSuffix))
+            else if (name.EndsWith(OutcomeTypeDef.OptionalSuffix))
             {
                 var valueType = FindType(name[..^1], node);
-                if (valueType == TypeId.Void && !canFail)
+                if (valueType == TypeId.Void)
                     throw new CompileException($"The type '{name}' does not exist, as there is no value.", node.Position);
-                return FindOutcomeType(valueType, canFail);
+                return FindOutcomeType(valueType, canFail: false);
             }
             else if (name.StartsWith('{'))
             {
@@ -2914,10 +2975,17 @@ namespace Append
         }
 
         /// <summary>
-        /// Type "type?" or "type!", created the first time
+        /// Type "type?" or "type | err", created the first time
         /// </summary>
         private TypeId FindOutcomeType(TypeId valueType, bool canFail)
         {
+            if (canFail && FindTagType(valueType) is TagTypeDef choice)
+            {
+                if (choice.FindTag("err") == Types.FindTag("err", TypeId.String))
+                    return valueType;
+                if (choice.Tags is [{ Name: "done", HasContent: false }] && choice.Others.Length == 0)
+                    valueType = TypeId.Void;
+            }
             if (valueType == TypeId.Void)
                 FindListType(TypeId.String); // to write lines
             var outcome = new OutcomeTypeDef(Types, NameOf(valueType), valueType, canFail);
@@ -2926,7 +2994,13 @@ namespace Append
             var id = Types.AddRefType(outcome);
             GlobalScope.AddType(id, outcome);
             NativeTypes.AddCommonFunctions(Types, GlobalScope, id);
-            NativeTypes.AddOutcomeFunctions(Types, GlobalScope, id, outcome);
+            if (canFail && outcome.Optional)
+            {
+                var plainResult = FindOutcomeType(outcome.ValueType, canFail: true);
+                NativeTypes.AddFallbacks(Types, GlobalScope, id, outcome, plainResult, valueType);
+            }
+            else
+                NativeTypes.AddOutcomeFunctions(Types, GlobalScope, id, outcome);
             return id;
         }
 

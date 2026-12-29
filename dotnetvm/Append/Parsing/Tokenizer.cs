@@ -181,7 +181,7 @@
             => c == '_' || char.IsLetter(c) || char.IsDigit(c);
 
         public static readonly string[] Keywords = 
-            ["type", "func", "var", "let", "loop", "else", "return", "break", "next", "yes", "no", Types.Number.InfinityName, Types.Number.UndefinedName, AST.ASTRequire.Name,
+            ["type", "func", "var", "let", "loop", "else", "return", "break", "next", "yes", "no", Types.Number.InfinityName, Types.Number.UndefinedName, AST.ASTRequire.Name, "catch", "except",
             Operations.BitNegationWeak, Operations.Or, Operations.Xor, Operations.IntDivision, Operations.Modulo];
 
         private static bool IsKeyword(string word) => Keywords.Contains(word);

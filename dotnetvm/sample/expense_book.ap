@@ -14,13 +14,13 @@ let budgets: [category -> decimal] = [#food -> 60, #transport -> 60, #leisure ->
 
 // Reading
 
-func line: string 'readExpense' -> expense! {
+func line: string 'readExpense' -> expense | err {
   line split ";" \ map trim
   | [@day, @label, @kind, @amount] -> (day, label, kind, amount) check
   | _ -> #err "expecting 4 values: {line}"
 }
 
-func (@day: string, @label: string, @kind: string, @amount: string) 'check' -> expense! {
+func (@day: string, @label: string, @kind: string, @amount: string) 'check' -> expense | err {
   let number = day parseInt \ require "{label}: unknown day ""{day}"""
   number < 1 or number > 31 ? return #err "{label}: there is no day {number}"
   let price = amount parseDecimal \ require "{label}: unknown amount ""{amount}"""
@@ -51,8 +51,8 @@ let lines = path readLines \ require
 var expenses: [expense]
 var errors: [string]
 lines without "" \ map readExpense \ loop
-| #ok @expense -> expenses ++= [expense]
 | #err @message -> errors ++= [message]
+| @expense -> expenses ++= [expense]
 
 "Day  Expense" print
 expenses loop {. day = @day, label = @label, price = @price } {

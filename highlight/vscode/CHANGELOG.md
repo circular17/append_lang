@@ -1,5 +1,9 @@
 # Change Log
 
+## 0.1.4
+
+- Highlight `catch` and `except` as control keywords and `err` as a type.
+
 ## 0.1.3
 
 - Type `drawing` instead of `picture`

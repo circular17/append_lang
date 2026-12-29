@@ -10,7 +10,7 @@ A program is a sequence of instructions, one per line. Comments are `// ...` and
 
 A name is made of letters, digits and `_`, and does not start with a digit. These words are keywords, so they cannot be names:
 
-`type` `func` `var` `let` `loop` `else` `return` `break` `next` `require` `yes` `no` `inf` `undef` `not` `or` `xor` `div` `mod`
+`type` `func` `var` `let` `loop` `else` `return` `break` `next` `require` `catch` `except` `yes` `no` `inf` `undef` `not` `or` `xor` `div` `mod`
 
 To use one of them as a name, write it between backticks. They are not needed after a dot, as there can only be the name of a field:
 
@@ -323,10 +323,11 @@ From the strongest to the weakest:
 10. `&`
 11. `or xor`
 12. `not a`
-13. pipe: `a \ f b`
+13. pipe: `a \ f b`, including `a \ catch`
 14. `condition ? a else b`, and a pipe after it
 15. `a | pattern -> b`
-16. `:= += -= *= /= ^= ++= &= \=`
+16. `a except b`, and a pipe after it
+17. `:= += -= *= /= ^= ++= &= \=`
 
 So `6 factorial * 2` is `(6 factorial) * 2`. Operators of the same level group to the left, except `^`.
 
@@ -394,7 +395,7 @@ func l: [int] 'countIf' test: (int => bool) -> int {
 [1, 5, 8] countIf @x => x > 4
 ```
 
-- **The body of a lambda stops before `\` and `|`**, so `a map @x => x * 2 \ print` prints the whole list. To have a pipe or cases inside the lambda, put brackets or braces: `a map @x => (x | 0 -> "zero" | _ -> "other")`.
+- **The body of a lambda stops before `\`, `except` and `|`**, so `a map @x => x * 2 \ print` prints the whole list. To have a pipe or cases inside the lambda, put brackets or braces: `a map @x => (x | 0 -> "zero" | _ -> "other")`.
 - A function used as a value keeps the variables that it uses outside of it, **as they were when it was created**. Changing them afterwards has no effect on it.
 - It cannot modify the variables outside of it. An existing function that does so can only be called.
 - `return` and `require` leave the lambda, not the function around it.
@@ -562,7 +563,7 @@ func p: point2 | #empty 'f' -> int | #none
   | #empty -> #none
 ```
 
-After the header of a function, the cases start on the next line, as `|` would continue the type. Brackets are needed before `?` or `!`, after a tag, in a pattern, and when there is also a function type: `(int | string) => int` is a function taking one or the other, `int | (string => int)` is an `int` or a function.
+After the header of a function, the cases start on the next line, as `|` would continue the type. Brackets are needed before `?`, after a tag, in a pattern, and when there is also a function type: `(int | string) => int` is a function taking one or the other, `int | (string => int)` is an `int` or a function.
 
 A name does not create another type: `point2` and `#point int^2` are the same. A value can be given to any type that accepts all its possibilities: `#empty` can be a `shape` as well as a `tree`, and a `shape` can be an `element`. The other way round, an `element` is not a `shape`, as it can be something else. As lists and tuples are copied, a `[shape]` can be given where a `[element]` is needed. In the same way, a function for an `element` can be used as a function for a `shape`.
 
@@ -704,47 +705,95 @@ let (@quotient, @rest) = 17 divide 5
 
 ## Missing values and errors
 
-Adding `?` or `!` to a type tells that there may be no value:
+`T?` is short for `#ok T | #none`. The predefined type `err` means `#err string`. Adding `| err` to a type keeps the normal values unchanged. Repeating `err` adds no new possibility.
 
-| Type | Values | |
-|---|---|---|
-| `int?` | `#ok 5` or `#none` | an `int` that can be missing |
-| `int!` | `#ok 5` or `#err "message"` | an `int`, or an error |
-| `void!` | `#ok` or `#err "message"` | an action that can fail |
+| Type | Examples |
+|---|---|
+| `int?` | `#ok 5`, `#none` |
+| `int \| err` | `5`, `#err "bad age"` |
+| `int? \| err` | `#ok 5`, `#none`, `#err "bad age"` |
+| `#done \| err` | `#done`, `#err "cannot save"` |
 
-It applies to any type, including the ones with tags. There can be only one `?` or `!`.
+In a function returning an optional value, the declared type allows you to omit `#ok` around a successful return. Elsewhere, write it explicitly, as in `let x: int? = #ok 5`. Parentheses preserve nesting. For `(int?)?`, `#none` and `#ok #none` are distinct. Return `#done` explicitly when an action succeeds.
 
 ```
 func a: int 'divide' b: int -> int?
   => b = 0 ? #none else a div b
 
-func age: int 'ticketPrice' -> int! {
+func age: int 'ticketPrice' -> int | err {
   age < 0 ? return #err "negative age"
   age < 12 ? 5 else 10
 }
-```
 
-When returning, `#ok` can be left out if the return type is declared. It is needed everywhere else: `var x: int? = #ok 5`.
-
-An `int?` or an `int!` is not an `int`. To get the value:
-
-```
-age ticketPrice                     // cases
-| #ok @price -> "{price}" print
+age ticketPrice
 | #err @message -> message print
-
-10 divide n \ default 0              // for "?": other value if it is missing
-age ticketPrice \ recover 10        // for "!": other value if there is an error
-
-10 divide n \ require                // leaves the function with #none
-age ticketPrice \ require           // leaves the function with the same #err
-10 divide n \ require "n is zero"    // leaves the function with #err "n is zero"
+| @price -> "{price}" print
 ```
 
-- When calling the built-in `default` or `recover`, the fallback is evaluated only for `#none` or `#err`, respectively. For example, `[7] at 0 \ default [7][9]` gives 7 without reading index 9. Neither built-in can be used as a function value. For `map`, write `@x => x default 0`. For a function of type `(int?; int => int)`, write `@x; @y => x default y`. Both arguments are evaluated before the lambda runs.
-- `require` is written like a function but is a reserved word, because it can leave the function where it is. The return type of this function must be declared with `?` or `!`, according to how it leaves. The message is evaluated only if it is needed.
-- In the main program, `require` stops the program and shows the message.
-- An error cannot be ignored: calling a function that returns a type with `!` without using the result does not compile.
+A capture takes the type of the remaining possibilities. Above, `price` is an `int` because the first case handles every error. To handle the integer first, write `| @price: int -> ...`. Matching only one message, like `#err "bad age"`, leaves other errors possible.
+
+### Choosing a fallback or leaving the function
+
+```
+10 divide n \ default 0
+age ticketPrice \ recover 10
+10 divide n \ require "n is zero"
+age ticketPrice \ require
+```
+
+| Input | After `default x` | After `recover x` | After `require` |
+|---|---|---|---|
+| `T?` | `T` | — | `T` |
+| `T \| err` | — | `T` | `T` |
+| `T? \| err` | `T \| err` | `T?` | `T` |
+| `#done \| err` | — | — | `void` |
+
+- `default` evaluates its fallback only for `#none`. `recover` does so only for `#err`. They can be used in either order on `T? | err`. For example, `x default 5 \ recover 7` gives 5 for absence, 7 for an error and the original value on success.
+- Neither built-in can be passed as a function value. For `map`, write `@x => x default 0`. In `@x; @y => x default y`, both arguments are evaluated before the lambda runs.
+- `require` returns the missing value or error from the current function or lambda. Its declared return type must admit each possibility. A message after `require` converts absence to an error and is evaluated only for absence. An existing error keeps its message.
+- In the main program, a failed `require` stops the program. A result that may be an error cannot be silently discarded.
+
+### Blocks and exceptions
+
+A block evaluates to its last instruction. Local names stay inside the braces. A pipe after the closing brace uses the whole block.
+
+```
+let xs = [4, 5]
+{
+  let index = 1
+  xs[index] + 2
+} \ print                              // 7
+
+xs[9] \ catch \ recover 0              // 0
+xs[9] except 0 \ print                 // prints 0
+xs[0] except xs[9] \ print             // prints 4 without reading index 9
+```
+
+`\ catch` captures a runtime exception from the entire preceding computation as `#err message`. Its result type is the original type with `| err` added. A successful `void` action becomes `#done`. An error returned normally and a captured exception have the same representation.
+
+```
+{
+  let index = 9
+  xs[index] print
+} \ catch
+| #done -> "printed" print
+| #err @message -> message print
+```
+
+`except` follows the protected expression directly. Its alternative runs only on a runtime exception. A returned `#err` or `#none` passes through unchanged. A trailing pipe applies to the whole result, as after `else`. Put a pipe inside parentheses or braces to use it only in the alternative.
+
+```
+func xs: [int] 'readAt' index: int -> int | err {
+  let value = xs[index] except @message {
+    return #err "Cannot read: {message}"
+  }
+  value
+}
+
+xs[9] print except { "No such item" print }
+```
+
+The alternative supplies a compatible value or transfers control. A message capture requires a block and is visible only inside it. The handler is outside the protected region. Earlier side effects remain. Neither construct intercepts `return`, `require` propagation, `break`, `next`, interruption, call depth limits or compile errors.
 
 ## Lists
 
@@ -767,7 +816,7 @@ grid[1][0] := 9
 ```
 
 - **A list behaves like a number**: after `var b = a`, changing `b` does not change `a`. In the same way, a function cannot change the list of the caller. The content is only copied when it is needed. In particular, adding elements at the beginning or at the end, and taking the rest of a list with `[@first, ...@rest]`, are fast even if the list is long.
-- An index outside of the list stops the program. `a at 5` gives an optional value instead.
+- An index outside the list raises a runtime exception. Use `a at 5` for an optional value or `a[5] except 0` for a fallback.
 - The elements are separated by a comma or an end of line, like the fields of a record.
 
 | Function | |
@@ -856,8 +905,8 @@ a loop @x { x print }                // for each value of a list
 a where @x => x > 1 \ loop print   // a function called with each value
 
 results loop                         // the cases apply to each value
-| #ok @x -> x print
 | #err @message -> message print
+| @x -> x print
 ```
 
 The instructions of a loop are always between braces. An expression after `loop` is a function, which is called with each value: `a loop print`, `a loop @x => x print`, `a loop f`. What it returns is ignored. `a loop @x { ... }` is not a lambda but a part of the code around it, so it can modify its variables and use `break`, `next` and `return`. An existing function is called directly, so it can modify the variables outside of it as usual.
@@ -897,7 +946,7 @@ r \ inspect                                              // {. width = 2, height
 
 ## Errors
 
-Syntax, name and type errors are reported with line and column before running anything. While running, an index outside of a list or too many nested calls stop the program. For errors that the program handles, see [Missing values and errors](#missing-values-and-errors).
+Syntax, name and type errors are reported with line and column before running anything. An unhandled runtime exception, such as a list index outside its bounds, stops the program. For errors that the program handles, see [Missing values and errors](#missing-values-and-errors).
 
 ## The program itself
 
@@ -935,16 +984,16 @@ let lines = "expenses.txt" readLines \ require
 lines where !isEmpty \ writeLines "copy.txt" \ require
 
 "notes.txt" readText
-| #ok @text -> "{text count} characters" print
+| @text: string -> "{text count} characters" print
 | #err @message -> message print             // There is no file 'notes.txt'.
 ```
 
 | Function | Result | |
 |---|---|---|
-| `path readLines` | `[string]!` | the lines, without the ends of line |
-| `path readText` | `string!` | the whole content |
-| `lines writeLines path` | `void!` | writes each line. The file is replaced if it already exists. |
-| `text writeText path` | `void!` | the same with a string |
+| `path readLines` | `[string] \| err` | the lines, without the ends of line |
+| `path readText` | `string \| err` | the whole content |
+| `lines writeLines path` | `#done \| err` | writes each line. The file is replaced if it already exists. |
+| `text writeText path` | `#done \| err` | the same with a string |
 
 A problem with a file is an error that must be handled, as there can be one even if the program is right. The files are in UTF-8.
 

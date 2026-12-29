@@ -11,6 +11,9 @@ namespace Append
     {
         private readonly List<Pattern[]> _handled = [];
 
+        internal bool Remains(Tag[] tags, TypeId[] others)
+            => FindUnhandled(_handled, [new TypePattern(null, "") { Tags = tags, Others = others }], [Type]) != null;
+
         /// <summary>
         /// Adds a pattern
         /// </summary>

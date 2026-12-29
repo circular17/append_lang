@@ -302,7 +302,7 @@ namespace Append
             var known = new Stack<TypeId>();
             foreach (var part in parts)
             {
-                var name = part.TrimEnd('?', '!');
+                var name = part.TrimEnd('?');
                 if (!_genericDefinitions.TryGetValue(name, out var definition))
                 {
                     known.Push(FindType(part, node));
@@ -314,11 +314,11 @@ namespace Append
                         + string.Concat(definition.FreeNames.Select(n => n + "-")) + $"{name}'.", node.Position);
                 var type = MakeType(definition, [.. Enumerable.Range(0, count).Select(_ => known.Pop()).Reverse()], node);
                 if (part != name)
-                    type = FindOutcomeType(type, canFail: part.EndsWith(OutcomeTypeDef.FailableSuffix));
+                    type = FindOutcomeType(type, canFail: false);
                 known.Push(type);
             }
             if (known.Count > 1)
-                throw new CompileException(_genericDefinitions.ContainsKey(parts[^1].TrimEnd('?', '!')) 
+                throw new CompileException(_genericDefinitions.ContainsKey(parts[^1].TrimEnd('?'))
                     ? $"There are too many types in '{string.Join("-", parts)}'."
                     : $"The type '{parts[^1]}' does not apply to other types.", node.Position);
             return known.Pop();

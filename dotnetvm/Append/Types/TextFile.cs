@@ -41,7 +41,8 @@ namespace Append.Types
             string message;
             try
             {
-                return Value.FromObject(new TagValue(result.Ok, operation(name)), type);
+                var value = operation(name);
+                return result.ValueType == TypeId.Void ? Value.FromObject(new TagValue(result.Ok, Value.Void), type) : value;
             }
             catch (FileNotFoundException)
             {
