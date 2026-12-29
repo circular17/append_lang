@@ -1152,13 +1152,31 @@ namespace Append.Test
             Gives("let xs = [7]\nxs at 0 \\ default xs[9]", "7");
             Gives("let n: int! = #ok 4\nn recover [1][9]", "4");
             Gives("var d = [1 -> 2]\nd[1] default [1][9] += 3\nd[1]", "#ok 5");
-            const string NotValue = "' cannot be used as a value, because it evaluates its second parameter only if it is needed. "
-                + "Write a function that calls it, for example: @x => x ";
-            Fails("let f: (int?; int => int) = 'default'", "line 1, column 29: 'default" + NotValue + "default 0");
-            Fails("let f: (int!; int => int) = 'recover'", "line 1, column 29: 'recover" + NotValue + "recover 0");
-            Fails("let f: (int?; int => int) = default", "line 1, column 29: 'default" + NotValue + "default 0");
-            Fails("let f = 'default'", "line 1, column 9: 'default" + NotValue + "default 0");
-            Fails("let f: (bool?; bool => bool) = !default", "line 1, column 33: 'default" + NotValue + "default 0");
+            const string notValue = "' cannot be used as a value, because it evaluates its second parameter only if it is needed.";
+            const string eager = " Both arguments are evaluated before the lambda runs.";
+            const string binary = "line 1, column 29: 'default" + notValue + " Write '@x; @y => x default y'." + eager;
+            const string negated = "column 33: 'default" + notValue + " Write '@x; @y => !(x default y)'." + eager;
+            Fails("let f: (int?; int => int) = 'default'", binary);
+            Fails("let f: (int!; int => int) = 'recover'", "line 1, column 29: 'recover" + notValue + " Write '@x; @y => x recover y'." + eager);
+            Fails("let f: (int?; int => int) = default", binary);
+            Fails("let f: (int?; int => bool) = 'default'", "line 1, column 30: 'default" + notValue);
+            Fails("let f = 'default'", "line 1, column 9: 'default" + notValue);
+            Fails("let f: (bool?; bool => bool) = !default", "line 1, " + negated);
+            Fails("let l: [string?] = [#none]\nl map default",
+                "line 2, column 7: 'default" + notValue + " Write a lambda, for example: @x => x default \"\"");
+            Fails("let l: [bool!] = [#ok yes]\nl map recover",
+                "line 2, column 7: 'recover" + notValue + " Write a lambda, for example: @x => x recover no");
+
+            // An unrelated overload must not make a native fallback available through negation.
+            const string otherDefault = "func a: int 'default' b: int -> int => a + b\n";
+            Fails(otherDefault + "let f: (bool?; bool => bool) = !default", "line 2, " + negated);
+            Fails(otherDefault + "let f: (bool?; bool => bool) = !'default'", "line 2, " + negated);
+            Fails("let default = 5\nlet f: (bool?; bool => bool) = !'default'", "line 2, " + negated);
+            const string otherRecover = "func a: int 'recover' b: int -> bool => a > b\n";
+            Fails(otherRecover + "let f: (bool!; bool => bool) = !recover",
+                "line 2, column 33: 'recover" + notValue + " Write '@x; @y => !(x recover y)'." + eager);
+            Gives(otherRecover + "let f: (int; int => bool) = !recover\n1 f 2", "yes");
+            Gives(otherDefault + "let f: (bool?; bool => bool) = @x; @y => !(x default y)\nlet x: bool? = #ok yes\nx f no", "no");
             Gives("let x: int? = #none\nlet f: (int?; int => int) = @a; @b => a default b\nx f 8", "8");
             Gives("let l: [int?] = [#ok 1, #none]\nl map @x => x default 0", "[1, 0]");
             Gives("func a: int 'default' b: int -> int => a = 0 ? b else a\nlet f: (int; int => int) = 'default'\n0 f 4", "4");

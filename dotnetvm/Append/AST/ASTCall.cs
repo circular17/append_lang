@@ -15,6 +15,9 @@ namespace Append.AST
         /// </summary>
         public bool IsQuoted { get; init; }
 
+        // Generated for !name in a function-value context. Check the selected overload.
+        public bool IsNegatedReference { get; init; }
+
         internal override string? CalledFunctionName => FunctionName;
 
         internal override int SubNodeCount => Parameters.Length;

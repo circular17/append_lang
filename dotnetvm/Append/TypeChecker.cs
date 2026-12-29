@@ -2217,12 +2217,11 @@ namespace Append
             if (node is ASTCall { FunctionName: Operations.BitNegationStrong, Parameters: [ASTReadVar or ASTFunctionRef] } negation)
             {
                 var name = negation.Parameters[0] is ASTFunctionRef reference ? reference.FunctionName : ((ASTReadVar)negation.Parameters[0]).VarName;
-                CheckCanBeValue(name, scope, negation.Parameters[0].Position);
                 // the function can itself be in a variable, which must not be hidden
                 var prefix = name.StartsWith("value") ? "item" : "value";
                 string[] parameters = [.. Enumerable.Range(1, parameterCount).Select(i => $"{prefix}{i}")];
                 var call = new ASTCall(name, [.. parameters.Select(p => new ASTReadVar(p) { Position = node.Position })])
-                    { Position = negation.Parameters[0].Position, IsQuoted = negation.Parameters[0] is ASTFunctionRef };
+                    { Position = negation.Parameters[0].Position, IsQuoted = negation.Parameters[0] is ASTFunctionRef, IsNegatedReference = true };
                 return new ASTLambda([.. parameters.Select(p => new Parameter(p, ""))], 
                     new ASTCall(Operations.BitNegationStrong, [call]) { Position = node.Position }) { Position = node.Position };
             }
@@ -2242,15 +2241,20 @@ namespace Append
         private static bool IsNativeFallback(ASTFunction function)
             => function.Intrinsic != null && function.Name is ASTFallback.Default or ASTFallback.Recover;
 
-        /// <summary>
-        /// A function used as a value receives all its parameters, contrary to the native "default" and "recover"
-        /// </summary>
-        private static void CheckCanBeValue(string functionName, Scope scope, int position)
+        private CompileException FallbackAsValue(string name, int position, (TypeId[] Parameters, TypeId ReturnType)? expected, bool negated = false)
         {
-            if (functionName is ASTFallback.Default or ASTFallback.Recover && !scope.TryFindVariable(functionName, out _)
-                && scope.FindFunctions(functionName).All(IsNativeFallback) && !scope.FindGenericFunctions(functionName).Any())
-                throw new CompileException($"'{functionName}' cannot be used as a value, because it evaluates its second parameter "
-                    + $"only if it is needed. Write a function that calls it, for example: @x => x {functionName} 0", position);
+            var message = $"'{name}' cannot be used as a value, because it evaluates its second parameter only if it is needed.";
+            if (expected is var (parameters, result) && parameters is [var first, ..] && FindOutcome(first) is { } outcome
+                && outcome.CanFail == (name == ASTFallback.Recover) && outcome.ValueType != TypeId.Void
+                && (result == TypeId.None || result == outcome.ValueType))
+            {
+                string Body(string other) => negated ? $"!(x {name} {other})" : $"x {name} {other}";
+                if (parameters.Length == 2 && parameters[1] == outcome.ValueType)
+                    message += $" Write '@x; @y => {Body("y")}'. Both arguments are evaluated before the lambda runs.";
+                else if (parameters.Length == 1 && ExampleOf(outcome.ValueType) is var example && example != "(...)")
+                    message += $" Write a lambda, for example: @x => {Body(example)}";
+            }
+            return new CompileException(message, position);
         }
 
         /// <summary>
@@ -2262,11 +2266,8 @@ namespace Append
             (TypeId[] Parameters, TypeId ReturnType)[]? expected)
         {
             CreateTypesFor(reference.FunctionName);
-            CheckCanBeValue(reference.FunctionName, scope, reference.Position);
             var functions = scope.FindFunctions(reference.FunctionName).Where(f => !IsNativeFallback(f)).ToArray();
             var generic = scope.FindGenericFunctions(reference.FunctionName).ToArray();
-            if (functions.Length == 0 && generic.Length == 0)
-                throw new CompileException($"There is no function '{reference.FunctionName}'.", reference.Position);
             var suitable = expected == null || expected.Length == 0 ? functions 
                 : [.. functions.Where(f => expected.Any(e => f.SameParameterTypes(e.Parameters)
                     && (e.ReturnType == TypeId.None || f.ReturnType == TypeId.None || f.ReturnType == e.ReturnType)))];
@@ -2297,6 +2298,10 @@ namespace Append
                     }
                 }
             }
+            if (suitable.Length == 0 && reference.FunctionName is ASTFallback.Default or ASTFallback.Recover)
+                throw FallbackAsValue(reference.FunctionName, reference.Position, expected is [var wantedType] ? wantedType : null);
+            if (functions.Length == 0 && generic.Length == 0)
+                throw new CompileException($"There is no function '{reference.FunctionName}'.", reference.Position);
             if (suitable.Length == 0)
                 throw new CompileException($"There is no function '{reference.FunctionName}' of type "
                     + string.Join(" or ", expected!.Select(e => FunctionTypeName(e.Parameters, e.ReturnType))) + ".", reference.Position);
@@ -2633,6 +2638,8 @@ namespace Append
 
             var function = ChooseFunction(FindCandidates(), types, call)
                 ?? ChooseGeneric(generic, types, call.FunctionName, call.Position);
+            if (call.IsNegatedReference && function != null && IsNativeFallback(function))
+                throw FallbackAsValue(function.Name, call.Position, (types, TypeId.Bool), negated: true);
             if (function == null)
             {
                 var functions = scope.FindFunctions(call.FunctionName)
