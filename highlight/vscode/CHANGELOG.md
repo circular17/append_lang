@@ -1,5 +1,9 @@
 # Change Log
 
+## 0.1.3
+
+- Type `drawing` instead of `picture`
+
 ## 0.1.2
 
 - `inf` and `undef` are written without `#`

@@ -1,5 +1,5 @@
 ﻿using Append.Parsing;
-using Append.Pictures;
+using Append.Drawings;
 using Append.Types;
 
 namespace Append.AST
@@ -12,11 +12,11 @@ namespace Append.AST
         /// <summary>
         /// What is kept in the evaluation stack while the function is called
         /// </summary>
-        private record Progress(IPictureWindow Window, FunctionValue Function);
+        private record Progress(IDrawingWindow Window, FunctionValue Function);
 
         private readonly ASTNode[] _parameters = [size, function];
 
-        internal override string? CalledFunctionName => PictureFunctions.Animate;
+        internal override string? CalledFunctionName => DrawingFunctions.Animate;
 
         internal override int SubNodeCount => _parameters.Length;
         internal override ASTNode GetSubNode(int index) => _parameters[index];
@@ -36,16 +36,16 @@ namespace Append.AST
                 case 2:
                     var function = FunctionValue.Of(context.Value);
                     context.PopValue();
-                    var window = PictureFunctions.OpenWindow(context.Value, isAnimated: true);
+                    var window = DrawingFunctions.OpenWindow(context.Value, isAnimated: true);
                     context.Own(window);
                     return NextImage(context, new Progress(window, function), ref step);
 
                 default:
                     context.ExitFunctionValue(this);
-                    var pictures = PictureFunctions.ToPictures(context.Value);
+                    var drawings = DrawingFunctions.ToDrawings(context.Value);
                     context.PopValue();
                     var progress = (Progress)context.Value.Object!;
-                    progress.Window.Draw(pictures);
+                    progress.Window.Draw(drawings);
                     return NextImage(context, progress, ref step);
             }
         }
@@ -68,6 +68,6 @@ namespace Append.AST
         }
 
         internal override string ToString(int surroundingPriority)
-            => Operations.CallToString(PictureFunctions.Animate, _parameters, surroundingPriority);
+            => Operations.CallToString(DrawingFunctions.Animate, _parameters, surroundingPriority);
     }
 }

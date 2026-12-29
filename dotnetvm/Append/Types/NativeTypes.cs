@@ -1,5 +1,5 @@
 ﻿using Append.AST;
-using Append.Pictures;
+using Append.Drawings;
 
 namespace Append.Types
 {
@@ -27,7 +27,7 @@ namespace Append.Types
             RegisterType(typeManager, scope, TypeId.BoxedFloat, floatType);
             RegisterType(typeManager, scope, TypeId.String, stringType);
             RegisterType(typeManager, scope, TypeId.Range, new RangeTypeDef());
-            RegisterType(typeManager, scope, TypeId.Picture, new PictureTypeDef());
+            RegisterType(typeManager, scope, TypeId.Drawing, new DrawingTypeDef());
 
             foreach (var operation in BinaryIntrinsic.BinaryIntrinsics)
                 AddIntrinsic(typeManager, scope, operation.Name, [operation.LeftType, operation.RightType],
@@ -40,7 +40,7 @@ namespace Append.Types
             foreach (var type in new[] { TypeId.Bool, TypeId.Int, TypeId.Float, TypeId.Decimal, TypeId.Percent, TypeId.Angle, TypeId.Codepoint, TypeId.String })
                 AddDetails(typeManager, scope, type);
             AddCommonFunctions(typeManager, scope, TypeId.Range);
-            AddCommonFunctions(typeManager, scope, TypeId.Picture);
+            AddCommonFunctions(typeManager, scope, TypeId.Drawing);
             AddUnary(typeManager, scope, new("count", TypeId.Range, r => Value.FromInt(RangeValue.Of(r).Count), TypeId.Int));
             AddUnary(typeManager, scope, new("isEmpty", TypeId.Range, r => Value.FromBool(RangeValue.Of(r).Count == 0), TypeId.Bool));
             AddBinary(typeManager, scope, new(RangeValue.Included, TypeId.Int, TypeId.Int, 
@@ -64,15 +64,15 @@ namespace Append.Types
 
         public const string Direction = "direction";
 
-        public static void AddPictureFunctions(TypeManager typeManager, Scope scope, TypeId list, TypeId color, TypeId[] pairs, 
+        public static void AddDrawingFunctions(TypeManager typeManager, Scope scope, TypeId list, TypeId color, TypeId[] pairs, 
             TypeId[] animations)
         {
             foreach (var animation in animations)
-                AddIntrinsic(typeManager, scope, PictureFunctions.Animate, [pairs[0], animation], TypeId.Void, 
+                AddIntrinsic(typeManager, scope, DrawingFunctions.Animate, [pairs[0], animation], TypeId.Void, 
                     p => new ASTAnimate(p[0], p[1]));
-            foreach (var operation in PictureFunctions.MakeBinary(list, color, pairs))
+            foreach (var operation in DrawingFunctions.MakeBinary(list, color, pairs))
                 AddBinary(typeManager, scope, operation);
-            foreach (var operation in PictureFunctions.MakeUnary(list))
+            foreach (var operation in DrawingFunctions.MakeUnary(list))
                 AddUnary(typeManager, scope, operation);
         }
 

@@ -112,7 +112,7 @@
                 TypeId.Decimal or TypeId.Percent or TypeId.Angle => DecimalNumber.AreEqual(a, b),
                 TypeId.String => StringTypeDef.GetValue(a) == StringTypeDef.GetValue(b),
                 TypeId.Range => RangeValue.Of(a) == RangeValue.Of(b),
-                TypeId.Picture => a.Object!.Equals(b.Object),
+                TypeId.Drawing => a.Object!.Equals(b.Object),
                 _ when a.Object is FunctionValue => throw new RunException("Functions cannot be compared."),
                 _ => throw new NotSupportedException()
             };

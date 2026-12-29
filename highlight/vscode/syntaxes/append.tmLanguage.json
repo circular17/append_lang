@@ -99,7 +99,7 @@
 		},
 		"types": {
 			"name": "support.type.append",
-			"match": "(?<!\\.)\\b(int|float|decimal|percent|angle|bool|string|codepoint|range|picture|void)\\b"
+			"match": "(?<!\\.)\\b(int|float|decimal|percent|angle|bool|string|codepoint|range|drawing|void)\\b"
 		},
 		"operators": {
 			"name": "keyword.operator.append",

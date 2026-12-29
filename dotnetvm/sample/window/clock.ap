@@ -8,21 +8,21 @@ let start = 10 * hour + 10 * minute
 func a: angle 'at' distance: float -> (float, float)
   => (200 + distance * (a sin), 200 - distance * (a cos))
 
-func time: float 'clock' -> [picture] {
-  var picture = [
+func time: float 'clock' -> [drawing] {
+  var drawing = [
     (200, 200) circle 180 \ color #gray
     (200, 200) circle 170 \ color #white
   ]
   0..<60 loop @i {
     let mark = i * 6°
     let length = i mod 5 = 0 ? 20.0 else 8.0
-    picture ++= [mark at 160 \ line (mark at (160 - length))]
+    drawing ++= [mark at 160 \ line (mark at (160 - length))]
   }
   let seconds = start + time
   let hours = seconds / (12 * hour) * 360°
   let minutes = seconds / hour * 360°
   let quick = seconds / minute * 360°
-  return picture ++ [
+  return drawing ++ [
     (200, 200) line (hours at 90)
     (200, 200) line (minutes at 130)
     (200, 200) line (quick at 145) \ color #red
