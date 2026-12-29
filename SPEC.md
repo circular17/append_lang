@@ -1083,7 +1083,7 @@ let end = 400.0 play (800, 400); draw; step
 - The state can be of any type, for example a record. A function given as a value cannot modify the variables outside of it, so everything that changes is in the state.
 - For each image, `step` gives the new state from the previous one, then `draw` gives the drawing of it, or a list of them.
 - When the window is closed, the result is the last state.
-- To write a lambda that ends with a call, put brackets around it: `@x => ((x, 200) circle 20); step`. Otherwise, what is after `;` is for `circle`.
+- To write a lambda that ends with a call, put brackets around the lambda: `(@x => (x, 200) circle 20); step`. Otherwise, what is after `;` is for `circle`.
 
 The second parameter of `step` is of type `input`, which is a record:
 

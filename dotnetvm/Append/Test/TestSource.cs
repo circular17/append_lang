@@ -2437,6 +2437,7 @@ namespace Append.Test
             foreach (var (source, expected) in new[] {
                 ("func t: float 'dot' => (t, 0) circle 1\n0.0 play (9, 9); dot; @t; @i => t + i.seconds \\ print", "(0, 0) circle 1\n(0.5, 0) circle 1\n(1, 0) circle 1\nclosed\n1.0\n"),
                 ("0 play (9, 9); @n => ((n, 0) circle 1); @n; @i => (i.held has #right ? n + 1 else n) \\ print", "(0, 0) circle 1\n(1, 0) circle 1\n(2, 0) circle 1\nclosed\n2\n"),
+                ("0 play (9, 9); (@n => (n, 0) circle 1); (@n; @i => i.held has #right ? n + 1 else n) \\ print", "(0, 0) circle 1\n(1, 0) circle 1\n(2, 0) circle 1\nclosed\n2\n"),
                 ("0 play (9, 9); @n => [(n, 0) circle 1]; @n; @i => n + (i.pressed count) \\ print", "(0, 0) circle 1\n(2, 0) circle 1\n(2, 0) circle 1\nclosed\n2\n"),
                 ("func i: input 'step' n: int -> int {\ni print\nn }\n0 play (9, 9); @n => []; @n; @i => i step n", "{. seconds = 0.0, held = [], pressed = [], mouse = (0.0, 0.0), clicked = no }\n\n{. seconds = 0.5, held = [#right, #letter \"q\"], pressed = [#right, #digit 4], mouse = (3.0, 4.0), clicked = no }\n\n{. seconds = 0.5, held = [#right], pressed = [], mouse = (5.0, 6.0), clicked = yes }\n\nclosed\n"),
                 ("0 play (9, 9); @n => ((n, 0) circle 1); @n; @i => (i.held has #letter \"q\" ? n + 1 else n) \\ print", "(0, 0) circle 1\n(1, 0) circle 1\n(1, 0) circle 1\nclosed\n1\n"),
