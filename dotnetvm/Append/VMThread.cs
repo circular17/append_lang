@@ -87,11 +87,24 @@
         /// Adds a frame, taking the parameters from the evaluation stack
         /// </summary>
         internal void EnterFrame(AST.ASTVarContainer container, int parentHops)
+            => AddFrame(container, _frames.Count == 0 ? -1 : FindFrame(parentHops));
+
+        /// <summary>
+        /// Adds a frame for a function defined in the main program, wherever it is called
+        /// </summary>
+        internal void EnterFrameFromMain(AST.ASTVarContainer container)
+        {
+            var main = _frames.Count - 1;
+            while (_frames[main].Parent >= 0)
+                main = _frames[main].Parent;
+            AddFrame(container, main);
+        }
+
+        private void AddFrame(AST.ASTVarContainer container, int parent)
         {
             if (_frames.Count == MaxFrameCount)
                 throw new RunException("Too many nested calls.");
 
-            var parent = _frames.Count == 0 ? -1 : FindFrame(parentHops);
             _frames.Add((_variableStack.Count, parent, false));
             for (int i = 0; i < container.Variables.Count; i++)
                 _variableStack.Push(Value.Void);

@@ -46,6 +46,11 @@ namespace Append.AST
         internal (Variable Record, int Index)? FieldOf { get; init; }
 
         /// <summary>
+        /// For a calculated field, function that calculates it. The type is None when it cannot be used yet.
+        /// </summary>
+        internal ASTFunction? Calculation { get; init; }
+
+        /// <summary>
         /// Function or program having the variable in its frame
         /// </summary>
         public ASTVarContainer Container { get; } = container;

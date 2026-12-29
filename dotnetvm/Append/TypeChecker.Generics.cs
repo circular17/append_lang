@@ -270,7 +270,10 @@ namespace Append
                     return UnifyAll(a.ElementTypes, b.ElementTypes);
 
                 case (RecordTypeDef a, RecordTypeDef b):
-                    return a.FieldNames.SequenceEqual(b.FieldNames) && a.IsCalculated.SequenceEqual(b.IsCalculated) && UnifyAll(a.FieldTypes, b.FieldTypes);
+                    return a.Definition != null && b.Definition != null
+                        ? a.Definition.Origin is var (origin, wanted) && b.Definition.Origin is var (otherOrigin, chosenTypes) && origin == otherOrigin
+                            && UnifyAll([.. wanted.Values], [.. chosenTypes.Values])
+                        : a.FieldNames.SequenceEqual(b.FieldNames) && UnifyAll(a.FieldTypes, b.FieldTypes);
 
                 case (FunctionTypeDef a, FunctionTypeDef b):
                     return UnifyAll(a.Parameters, b.Parameters) && Unify(a.ReturnType, b.ReturnType, choice, known);
@@ -334,7 +337,12 @@ namespace Append
             if (_genericDepth == MaxGenericDepth || name.Split('-').Count(n => n == generic.Name) > MaxGenericDepth)
                 throw new CompileException($"The type '{generic.Name}' always needs itself with other types.", generic.Position);
             var choice = generic.FreeNames.Zip(arguments).ToDictionary(p => p.First, p => p.Second);
-            var definition = new ASTTypeDef(name, [.. generic.TypeNames.Select(t => TypeName.Replace(t, choice))]) { Position = generic.Position };
+            var definition = new ASTTypeDef(name, [.. generic.TypeNames.Select(t => TypeName.Replace(t, choice))]) 
+            { 
+                Position = generic.Position, 
+                Calculations = generic.Calculations, 
+                Origin = (generic, generic.FreeNames.Zip(types).ToDictionary(p => p.First, p => p.Second)) 
+            };
             _definitions.Add(name, definition);
             _genericDepth++;
             if (IsCreatedFirst(generic))

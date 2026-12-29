@@ -23,6 +23,26 @@ namespace Append
         private Dictionary<string, AST.Variable> _variables = [];
 
         /// <summary>
+        /// Whether the variables that are outside of it are not visible, contrary to the functions
+        /// </summary>
+        internal bool HidesVariables { get; init; }
+
+        /// <summary>
+        /// Whether the variable would be visible without <see cref="HidesVariables"/>
+        /// </summary>
+        internal bool IsHidden(string variableName)
+        {
+            var hides = false;
+            for (var scope = this; scope != null; scope = scope.Parent)
+            {
+                if (scope._variables.ContainsKey(variableName))
+                    return hides;
+                hides |= scope.HidesVariables;
+            }
+            return false;
+        }
+
+        /// <summary>
         /// Same scope, except that the variables defined afterwards will not be visible
         /// </summary>
         internal Scope WithCurrentVariables()
@@ -118,7 +138,7 @@ namespace Append
         {
             if (!_variables.TryGetValue(variableName, out variable))
             {
-                if (Parent != null)
+                if (Parent != null && !HidesVariables)
                     return Parent.TryFindVariable(variableName, out variable);
                 else
                     return false;

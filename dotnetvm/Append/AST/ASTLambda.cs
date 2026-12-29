@@ -68,11 +68,6 @@ namespace Append.AST
         public bool IsLambda => _source is ASTLambda;
 
         /// <summary>
-        /// Whether it is the calculation of a field
-        /// </summary>
-        public bool IsProperty => _source is ASTProperty;
-
-        /// <summary>
         /// Variables outside of the function that it uses, directly or by calling other functions
         /// </summary>
         internal Variable[] Captured { get; set; } = [];
@@ -100,7 +95,7 @@ namespace Append.AST
             foreach (var variable in Captured)
                 frames[variable.Container.Depth][variable.Index] = 
                     context.PeekVariable(variable, Container.Depth - variable.Container.Depth).Share();
-            context.Value = Value.FromObject(IsProperty ? new PropertyValue(Function, frames) : new FunctionValue(Function, frames), Type);
+            context.Value = Value.FromObject(new FunctionValue(Function, frames), Type);
             return (ASTSignal.Done, null);
         }
 

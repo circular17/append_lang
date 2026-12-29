@@ -423,23 +423,38 @@ let config = {.
 
 ### Calculated fields
 
-A field can be calculated from the other ones. It is written with `=>` instead of `=`, and instead of `:` in a type:
+A type can have fields that are calculated from the other ones. As in a function, `->` tells the type of the result and `=>` the calculation:
 
 ```
-type rect = {. width: float, height: float, area => float }
+type rect = {. width: float, height: float, area -> float => width * height }
 
-var r = {. width = 2.0, height = 3.0, area => width * height }
+var r: rect = {. width = 2.0, height = 3.0 }
 r.area print      // 6.0
 r.width := 5.0
 r.area print      // 15.0
 ```
 
 - The calculation is done each time the field is read, so it always follows the other fields.
-- It uses the names of the fields like variables: the ones that have a value, and the calculated ones that are written before it. They hide the variables with the same name. The other variables are copied, as in a lambda.
-- For a longer calculation, use braces: `area => { ... }`.
-- It cannot be modified, and it cannot be in a pattern.
-- Two records are equal when the fields that have a value are equal. The calculated ones are not compared.
+- It uses the names of the fields like variables: the ones that have a value, and the calculated ones that are written before it. It can call functions, but it does not see the variables of the program.
+- For a longer calculation, use braces: `area -> float => { ... }`.
+- It cannot be modified, it is not given in a value, and it cannot be in a pattern.
 - `print` and `string` only give the fields that have a value, as they are the data of the record: `{. width = 5.0, height = 3.0 }`.
+- Calculated fields are written directly in `type name = {. ... }`. The type can be generic: `type T-pair = {. a: T, b: T, both -> [T] => [a, b] }`.
+
+A type with calculated fields is different from the other ones, even if they have the same data:
+
+```
+type size = {. width: float, height: float, diagonal -> float => (width ^ 2.0 + height ^ 2.0) ^ 0.5 }
+
+let a = {. width = 3.0, height = 4.0 }   // just data: there is no a.area
+let b: rect = a                          // the same data as a rect
+let c: size = b                          // error: a rect is not a size
+```
+
+- A record without calculated fields is accepted where a `rect` is needed, for example as a parameter. A `rect` is also accepted where only the data is needed.
+- The function for exactly the type of the value is preferred. So `a \ print` writes the data, even if `rect` has its own function `string`.
+- If functions with the same name exist for `rect` and for `size`, the type of `a` must be declared to choose one.
+- In a choice like `rect | size`, each value keeps its type.
 
 A field tells what the thing is, and is read with a dot: `r.area`. A function tells what to do with it, and is written after a space: `list count`. The compiler gives the right form when they are mixed up. A function with the name of a field of the same record gives a warning, as they would be easily confused.
 
@@ -839,11 +854,11 @@ Each branch is an instruction or a block `{ ... }`. The `else` can be on the nex
 It writes the text given by `value string`, like a value in the braces of a string. To choose the text of a type, define `string` once:
 
 ```
-type rect = {. width: int, height: int, area => int }
+type rect = {. width: int, height: int, area -> int => width * height }
 
 func r: rect 'string' -> string => "{r.width} x {r.height}"
 
-let r = {. width = 2, height = 3, area => width * height }
+let r: rect = {. width = 2, height = 3 }
 r \ print                 // 2 x 3
 "The size is {r}." print  // The size is 2 x 3.
 ```

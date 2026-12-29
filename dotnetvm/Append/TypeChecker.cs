@@ -67,6 +67,11 @@ namespace Append
         private readonly List<ASTMakeFunction> _functionValues = [];
 
         /// <summary>
+        /// Functions of the calculated fields that have been checked
+        /// </summary>
+        private readonly List<ASTFunction> _calculations = [];
+
+        /// <summary>
         /// What is probably a mistake, although the program can run
         /// </summary>
         public List<CompileWarning> Warnings { get; } = [];
@@ -127,13 +132,16 @@ namespace Append
         private void Check(ASTMain main, ASTMain instructions, Scope scope)
         {
             _functionValues.Clear();
+            _calculations.Clear();
             ASTTypeDef[] definitions = [.. instructions.Instructions.OfType<ASTTypeDef>()];
-            DefineTypes(definitions);
+            DefineTypes(definitions, main);
             try
             {
                 CheckInstructions(instructions, scope, new Context(main), used: true, tail: false);
                 foreach (var function in _functionValues)
-                    FindCapturedVariables(function);
+                    function.Captured = FindCapturedVariables(function.Function, function.IsLambda ? "A lambda" : null, function.Position);
+                foreach (var function in _calculations)
+                    FindCapturedVariables(function, "A calculated field", function.Position);
                 for (int i = 0; i < Warnings.Count; i++)
                     if (Warnings[i].Message.Contains("{."))
                         Warnings[i] = new CompileWarning(UseNamesOfRecords(Warnings[i].Message, [.. _definitions.Values]), Warnings[i].Position);
@@ -214,7 +222,15 @@ namespace Append
                     var numberType = FindNumberType(number, expected);
                     return new ASTConst(Number.FromName(number.Name, numberType)) { Type = numberType, Position = node.Position };
 
-                case ASTTypeDef:
+                case ASTTypeDef typeDefinition:
+                    // like the functions, they can use what is defined before, or after with a declared type
+                    foreach (var calculation in typeDefinition.Calculations)
+                        if (calculation.Generic != null)
+                            CheckGenericFunction(calculation, scope);
+                        else
+                            CheckFunction(calculation, scope);
+                    break;
+
                 case ASTMatchedValue:
                 case ASTCurrentElement:
                     break;
@@ -255,7 +271,9 @@ namespace Append
 
                 case ASTField field:
                     var recordType = CheckSubNode(node, 0, scope, context, used: true, tail: false);
-                    (node.Type, field.FieldIndex, _) = FindField(recordType, field.FieldName, node.Position, node.GetSubNode(0), scope);
+                    (node.Type, field.FieldIndex, var calculated) = FindField(recordType, field.FieldName, node.Position, node.GetSubNode(0), scope);
+                    if (calculated != null)
+                        return CallCalculation(calculated, node.GetSubNode(0), context, node.Position, isOwn: false);
                     Borrow(node.GetSubNode(0));
                     break;
 
@@ -315,8 +333,12 @@ namespace Append
                             throw new CompileException($"The field '{read.VarName}' is not calculated yet. "
                                 + "A calculation can use the fields that have a value, and the calculated ones that are written before it.", node.Position);
                         UseVariable(owner, context);
-                        return new ASTOwnField(new ASTReadVar("") { Variable = owner, IsBorrowed = true, Position = node.Position,
-                            ParentHops = context.Container.Depth - owner.Container.Depth }, read.VarName) 
+                        var ownRecord = new ASTReadVar("") { Variable = owner, Type = owner.TypeId, Position = node.Position,
+                            ParentHops = context.Container.Depth - owner.Container.Depth };
+                        if (read.Variable.Calculation is ASTFunction ownCalculation)
+                            return CallCalculation(ownCalculation, ownRecord, context, node.Position, isOwn: true);
+                        ownRecord.IsBorrowed = true;
+                        return new ASTOwnField(ownRecord, read.VarName) 
                             { FieldIndex = ownIndex, Type = read.Variable.TypeId, Position = node.Position };
                     }
                     read.ParentHops = context.Container.Depth - read.Variable.Container.Depth;
@@ -531,6 +553,7 @@ namespace Append
             {
                 ASTSpecialNumber => 3,
                 ASTList { SubNodeCount: 0 } => 4,
+                ASTRecord => 1, // it can take a type with calculated fields
                 ASTList list => Enumerable.Range(0, list.SubNodeCount).Min(i => Flexibility(list.GetSubNode(i))),
                 _ => IsCodepointLiteral(node, out _) ? 3 : IsIntLiteral(node) ? 2 : IsNumberLiteral(node) || IsFraction(node) ? 1 : 0
             };
@@ -830,16 +853,23 @@ namespace Append
         /// <summary>
         /// Finds a field of a record, which can be after a tag if it is the only possibility
         /// </summary>
-        private (TypeId Type, int Index, bool IsCalculated) FindField(TypeId type, string name, int position, ASTNode record, Scope scope)
+        /// <returns>The function if the field is calculated, otherwise its index</returns>
+        private (TypeId Type, int Index, ASTFunction? Calculation) FindField(TypeId type, string name, int position, ASTNode record, Scope scope)
         {
             if (FindRecord(type) is not RecordTypeDef recordType)
                 throw new CompileException($"There is no field '{name}' as the value is of type {NameOf(type)}."
                     + (DescribeFunctionInstead(type, name, record, scope) is { Length: > 0 } hint ? hint 
                         : FindTagType(type) is { IsChoice: true } ? " Use cases to know what it contains." : ""), position);
             var index = Array.IndexOf(recordType.FieldNames, name);
-            return index >= 0 ? (recordType.FieldTypes[index], index, recordType.IsCalculated[index])
-                : throw new CompileException($"There is no field '{name}' in {NameOf(type)}." 
-                    + DescribeFunctionInstead(type, name, record, scope), position);
+            if (index >= 0)
+                return (recordType.FieldTypes[index], index, null);
+            if (FindCalculation(recordType, name, position) is ASTFunction calculation)
+                return (calculation.ReturnType, -1, calculation);
+            var calculatedIn = _definitions.Values.FirstOrDefault(d => d.Origin == null && d.Calculations.Any(c => c.Name == name) 
+                && IsConvertible(type, FindType(d.Name, d)))?.Name;
+            throw new CompileException($"There is no field '{name}' in {NameOf(type)}." + (calculatedIn != null
+                ? $" It is calculated for the type {calculatedIn}: declare this type, for example 'let a: {calculatedIn} = ...'."
+                : DescribeFunctionInstead(type, name, record, scope)), position);
         }
 
         /// <summary>
@@ -851,7 +881,61 @@ namespace Append
             return recordType == TypeId.None ? null : Types.GetTypeDef(recordType) as RecordTypeDef;
         }
 
-        private bool HasField(TypeId type, string name) => FindRecord(type)?.FieldNames.Contains(name) == true;
+        private bool HasField(TypeId type, string name) 
+            => FindRecord(type) is RecordTypeDef record && (record.FieldNames.Contains(name) || IsCalculated(record, name));
+
+        private static bool IsCalculated(RecordTypeDef record, string name) => record.Definition?.Calculations.Any(c => c.Name == name) == true;
+
+        /// <summary>
+        /// Function of a calculated field, or null if there is none with this name
+        /// </summary>
+        private ASTFunction? FindCalculation(RecordTypeDef record, string name, int position)
+        {
+            var function = record.Definition?.Calculations.FirstOrDefault(c => c.Name == name);
+            return function?.Generic == null ? function : MakeFunction(function, record.Definition!.Origin!.Value.Choice, position);
+        }
+
+        private static ASTCalculatedField CallCalculation(ASTFunction function, ASTNode record, Context context, int position, bool isOwn)
+        {
+            context.Container.UsedFunctions.Add(function);
+            return new ASTCalculatedField(function, record, context.Container.Depth - function.Depth + 1, isOwn) 
+                { Type = function.ReturnType, Position = position };
+        }
+
+        /// <summary>
+        /// Finds the functions of the calculated fields that a value of this type can contain, to be able to show them
+        /// </summary>
+        /// <param name="container">Function where the value is shown</param>
+        /// <returns>Whether there are some</returns>
+        internal bool PrepareDetails(TypeId type, ASTVarContainer container)
+        {
+            var found = false;
+            HashSet<TypeId> known = [TypeId.None];
+            List<TypeId> current = [type];
+            // calculated fields can give new types without end
+            for (int depth = 0; depth <= ValueWriter.MaxDepth; depth++)
+            {
+                List<TypeId> calculated = [];
+                var remaining = new Stack<TypeId>(current);
+                while (remaining.TryPop(out var id))
+                {
+                    if (!known.Add(id))
+                        continue;
+                    var definition = Types.GetTypeDef(id);
+                    foreach (var content in definition is TagTypeDef tagType ? tagType.Others.Concat(tagType.Tags.Select(t => t.ContentType))
+                        : definition is FunctionTypeDef ? [] : definition.Parameters)
+                        remaining.Push(content);
+                    if (definition is not RecordTypeDef { Definition: ASTTypeDef source } record)
+                        continue;
+                    record.Calculations = [.. source.Calculations.Select(c => FindCalculation(record, c.Name, source.Position)!)];
+                    container.UsedFunctions.UnionWith(record.Calculations);
+                    calculated.AddRange(record.Calculations.Select(c => c.ReturnType));
+                    found = true;
+                }
+                current = calculated;
+            }
+            return found;
+        }
 
         /// <summary>
         /// Tells how to call the function if "value.name" was written instead of "value name"
@@ -896,9 +980,9 @@ namespace Append
             foreach (var access in write.Path)
                 if (access.FieldName != null)
                 {
-                    (type, access.FieldIndex, var isCalculated) = FindField(type, access.FieldName, write.Position, new ASTReadVar(
+                    (type, access.FieldIndex, var calculation) = FindField(type, access.FieldName, write.Position, new ASTReadVar(
                         write.VarName + string.Concat(write.Path.TakeWhile(p => p != access))), scope);
-                    if (isCalculated)
+                    if (calculation != null)
                         throw new CompileException($"The field '{access.FieldName}' cannot be modified, as it is calculated from the other ones.", write.Position);
                 }
                 else if (FindDictionary(type) is DictionaryTypeDef dictionary)
@@ -1008,7 +1092,7 @@ namespace Append
         private static bool IsPure(ASTNode node)
             => node is ASTConst or ASTNativeValue or ASTReadVar or ASTMatchedValue or ASTCurrentElement or ASTMakeFunction
                 || node is ASTCallValue or ASTListOperation // functions used as values do not modify variables
-                    or ASTUnaryIntrinsic or ASTBinaryIntrinsic or ASTLogical or ASTIndex or ASTField
+                    or ASTUnaryIntrinsic or ASTBinaryIntrinsic or ASTLogical or ASTIndex or ASTField or ASTCalculatedField
                     or ASTInterpolation or ASTList or ASTDictionary or ASTTuple or ASTRecord or ASTTag or ASTConvert
                 && Enumerable.Range(0, node.SubNodeCount).All(i => IsPure(node.GetSubNode(i)));
 
@@ -1017,7 +1101,7 @@ namespace Append
         /// </summary>
         private static bool HasNoEffect(ASTNode node)
             => node is ASTConst or ASTNativeValue or ASTReadVar or ASTMatchedValue or ASTCurrentElement or ASTMakeFunction
-                || node is ASTUnaryIntrinsic { Operation.Name: not "ask" } or ASTBinaryIntrinsic or ASTLogical or ASTIndex or ASTField
+                || node is ASTUnaryIntrinsic { Operation.Name: not "ask" } or ASTBinaryIntrinsic or ASTLogical or ASTIndex or ASTField or ASTCalculatedField
                     or ASTInterpolation or ASTList or ASTDictionary or ASTTuple or ASTRecord or ASTTag or ASTConvert
                 && Enumerable.Range(0, node.SubNodeCount).All(i => HasNoEffect(node.GetSubNode(i)));
 
@@ -1083,10 +1167,17 @@ namespace Append
             }
             if (function.ReturnTypeName != "")
                 function.ReturnType = FindType(TypeName.Replace(function.ReturnTypeName, free), function);
+            if (function.IsCalculation && function.ReturnType == TypeId.Void)
+                throw new CompileException($"There is no value to put in the field '{function.Name}'.", function.Position);
         }
 
         private void CheckFunction(ASTFunction function, Scope parentScope)
         {
+            if (function.IsCalculation)
+            {
+                parentScope = MakeFieldScope(function, parentScope);
+                _calculations.Add(function);
+            }
             var scope = new Scope("func " + function.Name, parentScope);
             // the first parameter without name can still have cases
             foreach (var parameter in function.Parameters)
@@ -1106,6 +1197,36 @@ namespace Append
                 function.ReturnType = context.InferredType == TypeId.None ? TypeId.Void : context.InferredType;
             if (captures.Length > 0)
                 function.Entry = new ASTBlock([.. captures, function.Body!]) { Type = function.Body!.Type };
+        }
+
+        /// <summary>
+        /// Scope of a calculation: the fields can be used as variables, but not the variables of the program
+        /// </summary>
+        private Scope MakeFieldScope(ASTFunction function, Scope parentScope)
+        {
+            var scope = new Scope("record", parentScope) { HidesVariables = true };
+            var owner = function.Variables[0];
+            var record = (RecordTypeDef)Types.GetTypeDef(owner.TypeId);
+            for (int i = 0; i < record.FieldNames.Length; i++)
+                AddField(record.FieldNames[i], record.FieldTypes[i], i, null);
+            var isBefore = true;
+            foreach (var name in record.Definition!.Calculations.Select(c => c.Name))
+            {
+                isBefore &= name != function.Name;
+                // what is after cannot be used, so there is no endless calculation
+                var calculation = isBefore ? FindCalculation(record, name, function.Position) : null;
+                AddField(name, calculation?.ReturnType ?? TypeId.None, -1, calculation);
+            }
+            return scope;
+
+            void AddField(string name, TypeId type, int index, ASTFunction? calculation)
+                => scope.TryAddVariable(new Variable(name, "", function, index)
+                {
+                    TypeId = type,
+                    Kind = VariableKind.Field,
+                    FieldOf = (owner, index),
+                    Calculation = calculation
+                });
         }
 
         private void CheckReturn(ASTNode node, Scope scope, Context context)
@@ -1175,7 +1296,8 @@ namespace Append
                 context.InferredType = type;
             else if (type != expected)
                 throw new CompileException(
-                    (function.Name == "" ? "The lambda" : $"The function '{function.Name}'") + $" returns {NameOf(expected)} but the value is of type {NameOf(type)}."
+                    (function.IsCalculation ? $"The field '{function.Name}' is of type" : function.Name == "" ? "The lambda returns" : $"The function '{function.Name}' returns")
+                        + $" {NameOf(expected)} but the value is of type {NameOf(type)}."
                         + DescribeDivision(expected, node),
                     position);
         }
@@ -1211,7 +1333,7 @@ namespace Append
                 return second;
             else if (second == TypeId.None || second == first)
                 return first;
-            else if (used && IsConvertible(second, first))
+            else if (used && IsConvertible(second, first) && !(HasCalculations(second) && IsConvertible(first, second)))
                 return first;
             else if (used && IsConvertible(first, second))
                 return second;
@@ -1222,7 +1344,9 @@ namespace Append
                 return TypeId.Void;
         }
 
-        private void DefineTypes(ASTTypeDef[] definitions)
+        private bool HasCalculations(TypeId type) => Types.GetTypeDef(type) is RecordTypeDef { Definition: not null };
+
+        private void DefineTypes(ASTTypeDef[] definitions, ASTMain main)
         {
             foreach (var definition in definitions)
                 if (GlobalScope.TryFindType(definition.Name, out _) || _definitions.ContainsKey(definition.Name) 
@@ -1243,6 +1367,14 @@ namespace Append
                 _definedTags.UnionWith(FindTagType(FindType(definition.Name, definition))?.Tags ?? []);
             foreach (var definition in genericDefinitions)
                 FindType(string.Join("-", [.. definition.FreeNames.Select(OpaqueTypeDef.NameFor), definition.Name]), definition);
+
+            // the types of the calculated fields are found at the end, as they can refer to the type itself
+            foreach (var function in definitions.Concat(genericDefinitions).SelectMany(d => d.Calculations))
+            {
+                function.Depth = main.Depth + 1;
+                function.Parent = main;
+                FindSignature(function);
+            }
         }
 
         private bool IsCreatedFirst(ASTTypeDef definition)
@@ -1448,6 +1580,7 @@ namespace Append
         /// <summary>
         /// Whether a value of the first type can be given where the second one is needed: the latter accepts 
         /// all its tags. It also applies to what lists and tuples contain, as they are copied, and to functions.
+        /// A record can take a type with calculated fields or lose it, but not go from one to another.
         /// </summary>
         private bool IsConvertible(TypeId from, TypeId to)
         {
@@ -1460,7 +1593,8 @@ namespace Append
                 (ListTypeDef a, ListTypeDef b) => AreContentsAccepted([a.ElementType], [b.ElementType]),
                 (DictionaryTypeDef a, DictionaryTypeDef b) => AreContentsAccepted(a.Parameters, b.Parameters),
                 (TupleTypeDef a, TupleTypeDef b) => AreContentsAccepted(a.ElementTypes, b.ElementTypes),
-                (RecordTypeDef a, RecordTypeDef b) => a.FieldNames == b.FieldNames && AreContentsAccepted(a.FieldTypes, b.FieldTypes),
+                (RecordTypeDef a, RecordTypeDef b) => (a.Definition == null || b.Definition == null) && a.FieldNames == b.FieldNames 
+                    && AreContentsAccepted(a.FieldTypes, b.FieldTypes),
                 (FunctionTypeDef a, FunctionTypeDef b) => AreContentsAccepted(b.Parameters, a.Parameters) && AreContentsAccepted([a.ReturnType], [b.ReturnType]),
                 _ => false
             };
@@ -1470,7 +1604,13 @@ namespace Append
         /// Type among the ones without tag of a choice that a value of the given type will have, or None
         /// </summary>
         private TypeId FindChosenType(TypeId type, TagTypeDef choice)
-            => choice.Others.Contains(type) ? type : choice.Others.FirstOrDefault(other => IsConvertible(type, other));
+        {
+            if (choice.Others.Contains(type))
+                return type;
+            var suitable = choice.Others.Where(other => IsConvertible(type, other)).ToArray();
+            // a record could take several types with calculated fields
+            return suitable.Length > 1 && suitable.Count(HasCalculations) > 1 ? TypeId.None : suitable.FirstOrDefault();
+        }
 
         /// <summary>
         /// Whether each type is accepted, without having to change the values. This is the case of what is
@@ -1514,6 +1654,11 @@ namespace Append
         {
             if (!IsConvertible(node.Type, type))
                 return node;
+            if (MustChangeContent(node.Type, type))
+            {
+                var from = node.Type;
+                return new ASTConvert(node, type, type, [], value => ChangeType(value, from, type));
+            }
             Dictionary<TypeId, TypeId> changes = [];
             if (FindTagType(type) is not TagTypeDef choice)
                 return new ASTConvert(node, type, type, changes);
@@ -1522,6 +1667,77 @@ namespace Append
             foreach (var other in original.Others)
                 changes.Add(other, FindChosenType(other, choice));
             return new ASTConvert(node, type, type, changes);
+        }
+
+        /// <summary>
+        /// Whether the conversion concerns records with calculated fields that are inside the value. As a choice recognizes a value 
+        /// by the type that it keeps, this type must then be changed.
+        /// </summary>
+        private bool MustChangeContent(TypeId from, TypeId to)
+        {
+            if (from == to)
+                return false;
+            if (FindTagType(to) is TagTypeDef choice)
+                return (FindTagType(from)?.Others ?? [from]).Any(t => FindChosenType(t, choice) is var chosen && chosen != TypeId.None 
+                    && MustChangeContent(t, chosen));
+            if (FindTagType(from) != null || Types.GetTypeDef(from) is FunctionTypeDef)
+                return false;
+            return Types.GetTypeDef(from).Parameters.Zip(Types.GetTypeDef(to).Parameters)
+                .Any(p => p.First != p.Second && (ContainsCalculations(p.First) || ContainsCalculations(p.Second)));
+        }
+
+        private bool ContainsCalculations(TypeId type)
+        {
+            HashSet<TypeId> known = [];
+            var remaining = new Stack<TypeId>([type]);
+            while (remaining.TryPop(out var id))
+            {
+                if (!known.Add(id))
+                    continue;
+                if (HasCalculations(id))
+                    return true;
+                var definition = Types.GetTypeDef(id);
+                foreach (var content in definition is TagTypeDef choice ? choice.Others : definition is FunctionTypeDef ? [] : definition.Parameters)
+                    remaining.Push(content);
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// Changes the type of a value and of what it contains, except after a tag. The nesting is limited by the one of the types.
+        /// </summary>
+        private Value ChangeType(Value value, TypeId from, TypeId to)
+        {
+            if (from == to)
+                return value.Share();
+            if (FindTagType(to) is TagTypeDef choice)
+            {
+                if (value.Object is TagValue)
+                    return new Value(to, value.Data, value.Share().Object);
+                if (FindTagType(from) != null)
+                    from = value.TypeId;
+                return ChangeType(value, from, FindChosenType(from, choice));
+            }
+            var (old, wanted) = (Types.GetTypeDef(from).Parameters, Types.GetTypeDef(to).Parameters);
+            object? content = value.Object switch
+            {
+                RecordValue record => new RecordValue(record.FieldNames, ChangeItems(record.Items)),
+                TupleValue tuple => new TupleValue(ChangeItems(tuple.Items)),
+                ListValue list => new ListValue([.. list.Items.Select(item => ChangeType(item, old[0], wanted[0]))]),
+                DictionaryValue dictionary => ChangeDictionary(dictionary),
+                _ => value.Object
+            };
+            return new Value(to, value.Data, content);
+
+            Value[] ChangeItems(Value[] items) => [.. items.Select((item, i) => ChangeType(item, old[i], wanted[i]))];
+
+            DictionaryValue ChangeDictionary(DictionaryValue dictionary)
+            {
+                var changed = new DictionaryValue();
+                for (int i = 0; i < dictionary.Count; i++)
+                    changed.Set(ChangeType(dictionary.Keys[i], old[0], wanted[0]), ChangeType(dictionary.Values[i], old[1], wanted[1]));
+                return changed;
+            }
         }
 
         /// <summary>
@@ -1563,87 +1779,45 @@ namespace Append
         {
             RecordTypeDef[] records = [.. (expected ?? []).Distinct().Where(t => t != TypeId.None).Select(Types.GetTypeDef).OfType<RecordTypeDef>()];
             var fields = new (string Name, TypeId Type)[node.SubNodeCount];
-            bool[] isCalculated = [.. Enumerable.Range(0, fields.Length).Select(i => node.GetSubNode(i) is ASTProperty)];
-            node.OrderedNames = FindFieldOrder([.. node.FieldNames.Zip(isCalculated)]);
-
-            // a calculation can use the fields that have a value, and the calculated ones that are before
-            foreach (var i in Enumerable.Range(0, fields.Length).OrderBy(i => isCalculated[i]))
+            node.OrderedNames = FindFieldOrder(node.FieldNames);
+            for (int i = 0; i < fields.Length; i++)
             {
                 var name = node.FieldNames[i];
                 TypeId[] suitable = [.. records.Select(r => (Record: r, Index: Array.IndexOf(r.FieldNames, name)))
-                    .Where(r => r.Index >= 0 && r.Record.IsCalculated[r.Index] == isCalculated[i])
-                    .Select(r => r.Record.FieldTypes[r.Index]).Distinct()];
-                var type = isCalculated[i] ? CheckProperty(node, i, fields, scope, context, suitable.Length == 1 ? suitable[0] : TypeId.None)
-                    : CheckSubNode(node, i, scope, context, used: true, tail: false, suitable);
+                    .Where(r => r.Index >= 0).Select(r => r.Record.FieldTypes[r.Index]).Distinct()];
+                var type = CheckSubNode(node, i, scope, context, used: true, tail: false, suitable);
                 if (type is TypeId.None or TypeId.Void)
                     throw new CompileException($"There is no value to put in the field '{name}'.", PositionOf(node.GetSubNode(i), node));
                 fields[i] = (name, type);
             }
-            node.Type = FindRecordType([.. fields.Zip(isCalculated, (f, c) => (f.Name, f.Type, c))]);
+            node.Type = FindRecordType(fields);
         }
 
         /// <summary>
-        /// Checks the calculation of a field and replaces it by a function having the record as a parameter
-        /// </summary>
-        /// <param name="fields">Fields that can be used. The other ones have no name yet.</param>
-        /// <param name="expected">Expected type, or None if it is to be inferred</param>
-        private TypeId CheckProperty(ASTRecord node, int index, (string Name, TypeId Type)[] fields, Scope scope, Context context, TypeId expected)
-        {
-            var property = (ASTProperty)node.GetSubNode(index);
-            var function = new ASTFunction("", [new Parameter("", "")], property.Body)
-            {
-                Position = property.Position,
-                Depth = context.Container.Depth + 1,
-                Parent = context.Container,
-                ReturnType = expected
-            };
-            var fieldScope = new Scope("record", scope);
-            foreach (var (name, type) in fields)
-                if (name != null)
-                    AddField(name, type);
-            foreach (var name in node.FieldNames)
-                AddField(name, TypeId.None); // not known yet
-            CheckFunction(function, fieldScope);
-            var make = new ASTMakeFunction(property, function, context.Container, FindFunctionType([], function.ReturnType));
-            context.Container.UsedFunctions.Add(function);
-            _functionValues.Add(make);
-            node.SetSubNode(index, make);
-            return function.ReturnType;
-
-            void AddField(string name, TypeId type)
-                => fieldScope.TryAddVariable(new Variable(name, "", function, -1)
-                {
-                    TypeId = type,
-                    Kind = VariableKind.Field,
-                    FieldOf = (function.Variables[0], Array.IndexOf(node.OrderedNames, name))
-                });
-        }
-
-        /// <summary>
-        /// Order of the fields, for each set of names in alphabetical order, the calculated ones being followed by "=>"
+        /// Order of the fields, for each set of names in alphabetical order
         /// </summary>
         private readonly Dictionary<string, string[]> _fieldOrders = [];
 
         /// <summary>
         /// Order of these fields in a value, which is the one of the first record having them
         /// </summary>
-        private string[] FindFieldOrder((string Name, bool IsCalculated)[] fields)
+        private string[] FindFieldOrder(string[] fieldNames)
         {
-            var names = string.Join(' ', fields.Select(f => f.IsCalculated ? f.Name + "=>" : f.Name).Order(StringComparer.Ordinal));
+            var names = string.Join(' ', fieldNames.Order(StringComparer.Ordinal));
             if (!_fieldOrders.TryGetValue(names, out var order))
-                _fieldOrders.Add(names, order = [.. fields.Select(f => f.Name)]);
+                _fieldOrders.Add(names, order = fieldNames);
             return order;
         }
 
         /// <summary>
-        /// Type "{. name: type, name => type }", created the first time. The order does not matter.
+        /// Type "{. name: type }", created the first time. The order does not matter.
         /// </summary>
-        private TypeId FindRecordType((string Name, TypeId Type, bool IsCalculated)[] fields)
+        private TypeId FindRecordType((string Name, TypeId Type)[] fields)
         {
-            var order = FindFieldOrder([.. fields.Select(f => (f.Name, f.IsCalculated))]);
+            var order = FindFieldOrder([.. fields.Select(f => f.Name)]);
             var ordered = order.Select(name => fields.First(f => f.Name == name)).ToArray();
-            var record = new RecordTypeDef(RecordTypeDef.NameFor(ordered.Select(f => (f.Name, NameOf(f.Type), f.IsCalculated))), 
-                order, [.. ordered.Select(f => f.Type)], [.. ordered.Select(f => f.IsCalculated)]);
+            var record = new RecordTypeDef(RecordTypeDef.NameFor(ordered.Select(f => (f.Name, NameOf(f.Type)))), 
+                order, [.. ordered.Select(f => f.Type)]);
             if (GlobalScope.TryFindType(record.Name, out var found))
                 return found.RefTypeId;
             var id = Types.AddRefType(record);
@@ -1659,17 +1833,17 @@ namespace Append
         {
             var missing = expected.FieldNames.Except(actual.FieldNames).FirstOrDefault();
             var added = actual.FieldNames.Except(expected.FieldNames).FirstOrDefault();
+            if (added != null && IsCalculated(expected, added))
+                return $" The field '{added}' is calculated, so its value is not given.";
             if (added != null)
                 return $" There is no field '{added}'" + (missing != null ? $", but '{missing}' is missing." : ".");
             if (missing != null)
                 return $" The field '{missing}' is missing.";
             for (int i = 0; i < expected.FieldTypes.Length; i++)
-                if (expected.IsCalculated[i] != actual.IsCalculated[Array.IndexOf(actual.FieldNames, expected.FieldNames[i])])
-                    return $" The field '{expected.FieldNames[i]}' " + (expected.IsCalculated[i] ? $"must be calculated: '{expected.FieldNames[i]} => ...'."
-                        : $"must have a value instead of being calculated: '{expected.FieldNames[i]} = ...'.");
-            for (int i = 0; i < expected.FieldTypes.Length; i++)
                 if (expected.FieldTypes[i] != actual.FieldTypes[i] && !IsConvertible(actual.FieldTypes[i], expected.FieldTypes[i]))
                     return $" The field '{expected.FieldNames[i]}' is of type {NameOf(expected.FieldTypes[i])}.";
+            if (expected.Definition != null && actual.Definition != null)
+                return " They have the same data, but not the same calculated fields.";
             return "";
         }
 
@@ -1681,6 +1855,8 @@ namespace Append
             if (expected != TypeId.None && actual != TypeId.None 
                 && Types.GetTypeDef(expected) is RecordTypeDef expectedRecord && Types.GetTypeDef(actual) is RecordTypeDef actualRecord)
                 return DescribeFieldDifference(expectedRecord, actualRecord);
+            if (FindTagType(expected) is TagTypeDef choice && choice.Others.Where(t => IsConvertible(actual, t)).ToArray() is { Length: > 1 } possible)
+                return $" It could be of several types: {string.Join(" or ", possible.Select(NameOf))}. Store the value in a variable with a type to choose.";
             if (FindTagType(actual) is not { Tags: [Tag tag], IsChoice: false } || FindTagType(expected)?.FindTag(tag.Name) is not Tag other)
                 return "";
             if (tag.HasContent && other.HasContent && Types.GetTypeDef(tag.ContentType) is RecordTypeDef 
@@ -1871,10 +2047,10 @@ namespace Append
                     foreach (var (name, fieldPattern) in recordPattern.Fields)
                     {
                         var index = Array.IndexOf(recordType.FieldNames, name);
+                        if (index < 0 && IsCalculated(recordType, name))
+                            throw new CompileException($"The field '{name}' is calculated, so it cannot be in a pattern. Read it with '.{name}'.", recordPattern.Position);
                         if (index < 0)
                             throw new CompileException($"There is no field '{name}' in {NameOf(type)}.", recordPattern.Position);
-                        if (recordType.IsCalculated[index])
-                            throw new CompileException($"The field '{name}' is calculated, so it cannot be in a pattern. Read it with '.{name}'.", recordPattern.Position);
                         var fieldCondition = CheckPattern(fieldPattern, variable, [.. path, index],
                             recordType.FieldTypes[index], scope, caseScope, context, captures);
                         if (fieldCondition != null)
@@ -1926,7 +2102,7 @@ namespace Append
         {
             var suitable = choice.Others.Where(t => Types.GetTypeDef(t) is RecordTypeDef record
                 && pattern.Fields.All(f => record.FieldNames.Contains(f.Name))).ToArray();
-            var exact = suitable.Where(t => ((RecordTypeDef)Types.GetTypeDef(t)).IsCalculated.Count(c => !c) == pattern.Fields.Length).ToArray();
+            var exact = suitable.Where(t => ((RecordTypeDef)Types.GetTypeDef(t)).FieldNames.Length == pattern.Fields.Length).ToArray();
             if (exact.Length == 1)
                 return exact[0];
             if (suitable.Length > 1)
@@ -1964,30 +2140,30 @@ namespace Append
         /// Finds what a function used as a value needs to keep, once everything is checked 
         /// because it can call functions defined afterwards
         /// </summary>
-        private static void FindCapturedVariables(ASTMakeFunction node)
+        /// <param name="kind">What the function is, or null for one that has a name</param>
+        private static Variable[] FindCapturedVariables(ASTFunction node, string? kind, int position)
         {
-            var kind = node.IsLambda ? "A lambda" : node.IsProperty ? "A calculated field" : null;
             HashSet<ASTVarContainer> enclosing = [];
-            for (var container = node.Function.Parent; container != null; container = container.Parent)
+            for (var container = node.Parent; container != null; container = container.Parent)
                 enclosing.Add(container);
 
             HashSet<Variable> captured = [];
-            HashSet<ASTFunction> known = [node.Function];
+            HashSet<ASTFunction> known = [node];
             var remaining = new Stack<ASTFunction>(known);
             while (remaining.TryPop(out var function))
             {
-                foreach (var (variable, position) in function.OuterChanges.Where(c => enclosing.Contains(c.Variable.Container)))
-                    throw function == node.Function && kind != null
-                        ? new CompileException($"{kind} cannot modify '{variable.Name}', which is defined outside of it.", position)
+                foreach (var (variable, changePosition) in function.OuterChanges.Where(c => enclosing.Contains(c.Variable.Container)))
+                    throw function == node && kind != null
+                        ? new CompileException($"{kind} cannot modify '{variable.Name}', which is defined outside of it.", changePosition)
                         : new CompileException((kind != null ? $"{kind} cannot call '{function.Name}'" 
-                            : $"The function '{node.Function.Name}' cannot be used as a value")
-                            + $", because it modifies '{variable.Name}', which is defined outside of it.", node.Position);
+                            : $"The function '{node.Name}' cannot be used as a value")
+                            + $", because it modifies '{variable.Name}', which is defined outside of it.", position);
                 captured.UnionWith(function.OuterVariables.Where(v => enclosing.Contains(v.Container)));
                 foreach (var used in function.UsedFunctions)
                     if (known.Add(used))
                         remaining.Push(used);
             }
-            node.Captured = [.. captured];
+            return [.. captured];
         }
 
         private FunctionTypeDef[] FindFunctionTypes(IReadOnlyCollection<TypeId>? expected, int parameterCount = -1)
@@ -2124,13 +2300,13 @@ namespace Append
             if (function.ReturnType == TypeId.None)
                 throw new CompileException($"The return type of '{function.Name}' must be declared (-> type), "
                     + "because it is used before the end of its definition.", reference.Position);
-            return MakeFunctionValue(reference, function.Intrinsic == null ? function : WrapIntrinsic(function), context);
+            return MakeFunctionValue(reference, function.Intrinsic == null ? function : WrapIntrinsic(function, context), context);
         }
 
         /// <summary>
         /// Makes a normal function calling a native one
         /// </summary>
-        private static ASTFunction WrapIntrinsic(ASTFunction intrinsic)
+        private ASTFunction WrapIntrinsic(ASTFunction intrinsic, Context context)
         {
             var function = new ASTFunction(intrinsic.Name, [.. intrinsic.Parameters.Select(p => (p.Name, p.TypeName))])
                 { ReturnType = intrinsic.ReturnType };
@@ -2139,6 +2315,15 @@ namespace Append
             function.Body = intrinsic.Intrinsic!([.. function.Parameters.Select(p => 
                 new ASTReadVar(p.Name) { Variable = p, Type = p.TypeId })]);
             function.Body.Type = function.ReturnType;
+            if (IsNativeDetails(intrinsic) && PrepareDetails(function.Variables[0].TypeId, function))
+            {
+                // the calculated fields can use functions reading variables of the main program
+                var main = context.Container;
+                while (main.Parent != null)
+                    main = main.Parent;
+                function.Parent = main;
+                function.Depth = main.Depth + 1;
+            }
             return function;
         }
 
@@ -2492,6 +2677,8 @@ namespace Append
                 resolved = new ASTUnaryIntrinsic(text, UnaryIntrinsic.PrintText);
             else if (function.Intrinsic != null)
             {
+                if (IsNativeDetails(function))
+                    PrepareDetails(types[0], context.Container);
                 resolved = function.Intrinsic(call.Parameters);
                 if (function.Name == Operations.Exponentiation && types is [TypeId.Int, TypeId.Int] 
                     && call.Parameters[1] is ASTConst { Value.Data.Int: < 0 })
@@ -2511,6 +2698,9 @@ namespace Append
             resolved.Position = call.Position;
             return resolved;
         }
+
+        private static bool IsNativeDetails(ASTFunction function) 
+            => function is { Intrinsic: not null, Name: ASTDetails.Details or ASTDetails.Inspect, ParameterCount: 1 };
 
         private static bool IsNativePrint(ASTFunction function) => function is { Intrinsic: not null, Name: "print", ParameterCount: 1 };
 
@@ -2610,7 +2800,7 @@ namespace Append
 
         private ASTNativeValue MakeApp(int position)
         {
-            var type = FindRecordType([.. AppProperties.Select(p => (p.Name, p.Value is string[] ? FindListType(TypeId.String) : TypeId.String, false))]);
+            var type = FindRecordType([.. AppProperties.Select(p => (p.Name, p.Value is string[] ? FindListType(TypeId.String) : TypeId.String))]);
             var names = ((RecordTypeDef)Types.GetTypeDef(type)).FieldNames;
             var record = new RecordValue(names, [.. names.Select(n => MakeProperty(AppProperties.First(p => p.Name == n).Value))]);
             return new ASTNativeValue(AppName, Value.FromObject(record, type)) { Type = type, Position = position };
@@ -2628,6 +2818,8 @@ namespace Append
                 throw new CompileException($"'{AppName}' describes the program that runs, so it cannot be modified.", node.Position);
             var hint = scope.FindFunctions(name).Any() ? $" To call the function, write '() {name}' or 'value {name}'."
                 + $" To use it as a value, write it between quotes." : "";
+            if (scope.IsHidden(name))
+                hint = " A calculated field only depends on the other fields of the record.";
             throw new CompileException($"There is no variable '{name}' here.{hint}", node.Position);
         }
 
@@ -2642,6 +2834,15 @@ namespace Append
             {
                 if (!_followed.Add(definition))
                     throw ContainsItselfWithoutTag(definition);
+                if (definition.Calculations.Length > 0)
+                {
+                    var data = (RecordTypeDef)Types.GetTypeDef(FindType(definition.TypeNames[0], definition));
+                    var record = new RecordTypeDef(name, data.FieldNames, data.FieldTypes) { Definition = definition };
+                    var id = Types.AddRefType(record);
+                    GlobalScope.AddType(id, record);
+                    NativeTypes.AddCommonFunctions(Types, GlobalScope, id);
+                    return id;
+                }
                 var type = IsChoice(definition) ? FindChoiceType(FindPossibilities(definition.TypeNames, $"'{name}'", definition), name)
                     : FindType(definition.TypeNames[0], definition);
                 GlobalScope.AddType(type, name);
@@ -2660,7 +2861,7 @@ namespace Append
             }
             else if (name.StartsWith('{'))
             {
-                var fields = TypeName.SplitFields(name).Select(f => (f.Name, Type: FindType(f.TypeName, node), f.IsCalculated)).ToArray();
+                var fields = TypeName.SplitFields(name).Select(f => (f.Name, Type: FindType(f.TypeName, node))).ToArray();
                 return fields.Any(f => f.Type == TypeId.Void)
                     ? throw new CompileException($"The type '{name}' does not exist, as there is no value.", node.Position)
                     : FindRecordType(fields);
