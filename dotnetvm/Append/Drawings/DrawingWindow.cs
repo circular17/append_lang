@@ -2,12 +2,12 @@
 using System.Numerics;
 using Raylib_cs;
 
-namespace Append.Pictures
+namespace Append.Drawings
 {
     /// <summary>
-    /// Shows pictures in a window, with the library Raylib
+    /// Shows drawings in a window, with the library Raylib
     /// </summary>
-    internal class PictureWindow : IPictureWindow
+    internal class DrawingWindow : IDrawingWindow
     {
         private static readonly string[] _fonts =
         [
@@ -21,7 +21,7 @@ namespace Append.Pictures
         /// <summary>
         /// Raylib uses the height of the line and not the size of the letters
         /// </summary>
-        private const double LineHeight = TextPicture.Size * 1.33;
+        private const double LineHeight = TextDrawing.Size * 1.33;
 
         private static bool _isOpen; // Raylib only has one window
 
@@ -30,7 +30,7 @@ namespace Append.Pictures
         private readonly HashSet<int> _characters = [.. Enumerable.Range(' ', '~' - ' ' + 1)];
         private Font? _font;
 
-        public PictureWindow(Point size, bool isAnimated)
+        public DrawingWindow(Point size, bool isAnimated)
         {
             if (_isOpen)
                 throw new RunException("There is already a window. Close it before opening another one.");
@@ -69,13 +69,13 @@ namespace Append.Pictures
             }
         }
 
-        public void Draw(IReadOnlyList<Picture> pictures)
+        public void Draw(IReadOnlyList<Drawing> drawings)
         {
-            var font = FindFont(pictures);
+            var font = FindFont(drawings);
             Raylib.BeginDrawing();
             Raylib.ClearBackground(Color.White);
-            foreach (var picture in pictures)
-                Draw(picture, font);
+            foreach (var drawing in drawings)
+                Draw(drawing, font);
             Raylib.EndDrawing();
         }
 
@@ -92,10 +92,10 @@ namespace Append.Pictures
         /// <summary>
         /// Loads the characters that are used, as the font of Raylib only has the ones of English
         /// </summary>
-        private Font FindFont(IReadOnlyList<Picture> pictures)
+        private Font FindFont(IReadOnlyList<Drawing> drawings)
         {
             var count = _characters.Count;
-            foreach (var text in pictures.OfType<TextPicture>())
+            foreach (var text in drawings.OfType<TextDrawing>())
                 foreach (var rune in text.Text.EnumerateRunes())
                     _characters.Add(rune.Value);
             if (_font is Font font && _characters.Count == count)
@@ -111,11 +111,11 @@ namespace Append.Pictures
             return loaded;
         }
 
-        private static void Draw(Picture picture, Font font)
+        private static void Draw(Drawing drawing, Font font)
         {
-            var color = new Color(picture.Color.Red, picture.Color.Green, picture.Color.Blue, (byte)255);
-            var position = ToVector(picture.Position);
-            switch (picture)
+            var color = new Color(drawing.Color.Red, drawing.Color.Green, drawing.Color.Blue, (byte)255);
+            var position = ToVector(drawing.Position);
+            switch (drawing)
             {
                 case Circle circle:
                     var radius = (float)Math.Abs(circle.Radius);
@@ -128,11 +128,11 @@ namespace Append.Pictures
                 case Line line:
                     Raylib.DrawLineEx(position, ToVector(line.End), (float)Line.Thickness, color);
                     break;
-                case TextPicture text:
+                case TextDrawing text:
                     Raylib.DrawTextEx(font, text.Text, position, (float)LineHeight, 0, color);
                     break;
                 default:
-                    throw new NotSupportedException(picture.GetType().Name);
+                    throw new NotSupportedException(drawing.GetType().Name);
             }
         }
 

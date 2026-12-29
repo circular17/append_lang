@@ -547,7 +547,7 @@ type shape = #circle float
            | #rectangle (float, float)
            | #empty
 
-type drawing = shape | point2 | #text string      // all the tags of shape, and more
+type element = shape | point2 | #text string      // all the tags of shape, and more
 
 type tree = #empty | #node (tree, int, tree)
 ```
@@ -565,7 +565,7 @@ func p: point2 | #empty 'f' -> int | #none
 
 After the header of a function, the cases start on the next line, as `|` would continue the type. Brackets are needed before `?`, after a tag, in a pattern, and when there is also a function type: `(int | string) => int` is a function taking one or the other, `int | (string => int)` is an `int` or a function.
 
-A name does not create another type: `point2` and `#point int^2` are the same. A value can be given to any type that accepts all its possibilities: `#empty` can be a `shape` as well as a `tree`, and a `shape` can be a `drawing`. The other way round, a `drawing` is not a `shape`, as it can be something else. As lists and tuples are copied, a `[shape]` can be given where a `[drawing]` is needed. In the same way, a function for a `drawing` can be used as a function for a `shape`.
+A name does not create another type: `point2` and `#point int^2` are the same. A value can be given to any type that accepts all its possibilities: `#empty` can be a `shape` as well as a `tree`, and a `shape` can be an `element`. The other way round, an `element` is not a `shape`, as it can be something else. As lists and tuples are copied, a `[shape]` can be given where a `[element]` is needed. In the same way, a function for an `element` can be used as a function for a `shape`.
 
 ```
 var s: shape = #circle 2.5             // without the type, s would only accept #circle float
@@ -573,7 +573,7 @@ s := #empty
 #rectangle (2.0, 3.0) \ area
 ```
 
-- When a function exists for several types that accept the value, the most specific one is used: for `point2` rather than for `drawing`. If none is more specific than the others, it is an error: store the value in a variable with a type to choose.
+- When a function exists for several types that accept the value, the most specific one is used: for `point2` rather than for `element`. If none is more specific than the others, it is an error: store the value in a variable with a type to choose.
 - `=`, `!=`, `string` and `print` are available for all types with tags. Defining a function with the same name replaces them.
 - There is no default value, so a variable needs an initial value.
 
@@ -1021,18 +1021,18 @@ Without a program, `Append.exe` opens a console. Each instruction is run at once
 - If an instruction fails, what it defines is not kept.
 - `:reset` forgets everything, `:help` gives some help and `:quit` leaves. Ctrl+C stops what is running.
 
-## Pictures
+## Drawings
 
-A picture is a value. It describes what to draw, and `show` opens a window with it:
+A drawing is a value. It describes what to draw, and `show` opens a window with it:
 
 ```
-let picture = [
+let drawing = [
   (0, 300) rectangle (800, 100) \ color #green
   (700, 80) circle 40 \ color #yellow
   (20, 20) text "Hello"
 ]
-picture show (800, 400)
-picture svg (800, 400) \ writeText "picture.svg" \ require
+drawing show (800, 400)
+drawing svg (800, 400) \ writeText "drawing.svg" \ require
 ```
 
 | Function | |
@@ -1042,17 +1042,17 @@ picture svg (800, 400) \ writeText "picture.svg" \ require
 | `(x, y) line (x, y)` | from a point to another one |
 | `(x, y) text "Hello"` | the position is the top left corner |
 | `a color #red` | black by default |
-| `a move (x, y)` | the same picture somewhere else |
+| `a move (x, y)` | the same drawing somewhere else |
 | `a show`, `a show (width, height)` | opens a window and waits until it is closed, with the button or the Escape key |
-| `(width, height) animate f` | opens a window where the picture changes with time |
+| `(width, height) animate f` | opens a window where the drawing changes with time |
 | `a svg`, `a svg (width, height)` | vector image as a `string`, that a browser can show |
 
 - `(0, 0)` is the top left corner, and `y` goes down. The numbers can be `int` or `float`. The size is `(800, 600)` by default.
-- The type of these values is `picture`. All the functions from `color` also apply to a `[picture]`, where the last ones are drawn over the first ones.
-- The colors are `#black`, `#white`, `#gray`, `#red`, `#orange`, `#yellow`, `#green`, `#blue`, `#purple`, `#pink`, `#brown`, and `#rgb (red, green, blue)` with numbers from 0 to 255. Their type is `pictureColor`.
+- The type of these values is `drawing`. All the functions from `color` also apply to a `[drawing]`, where the last ones are drawn over the first ones.
+- The colors are `#black`, `#white`, `#gray`, `#red`, `#orange`, `#yellow`, `#green`, `#blue`, `#purple`, `#pink`, `#brown`, and `#rgb (red, green, blue)` with numbers from 0 to 255. Their type is `drawingColor`.
 - A function of the program with the same name replaces these ones for its own types.
 
-`animate` needs a function that gives the picture, or the list of pictures, from the number of seconds since the beginning, which is a `float`. It is called for each image, about 60 times per second, until the window is closed:
+`animate` needs a function that gives the drawing, or the list of drawings, from the number of seconds since the beginning, which is a `float`. It is called for each image, about 60 times per second, until the window is closed:
 
 ```
 (800, 400) animate @time => [

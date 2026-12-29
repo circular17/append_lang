@@ -1,6 +1,6 @@
 ﻿using Append.AST;
 using Append.Parsing;
-using Append.Pictures;
+using Append.Drawings;
 using Append.Types;
 
 namespace Append
@@ -38,7 +38,7 @@ namespace Append
         private readonly Dictionary<string, ASTTypeDef> _definitions = new()
         {
             ["err"] = new ASTTypeDef("err", ["#err string"]),
-            [PictureFunctions.ColorTypeName] = PictureFunctions.ColorDefinition
+            [DrawingFunctions.ColorTypeName] = DrawingFunctions.ColorDefinition
         };
 
         /// <summary>
@@ -605,15 +605,15 @@ namespace Append
         /// </summary>
         private static bool UsesRadians(string functionName) => functionName is "sin" or "cos" or "tan" or "angle";
 
-        private void CreatePictureFunctions()
+        private void CreateDrawingFunctions()
         {
             if (GlobalScope.FindFunctions("svg").Any())
                 return;
-            var list = FindListType(TypeId.Picture);
-            NativeTypes.AddPictureFunctions(Types, GlobalScope, list, 
-                FindType(PictureFunctions.ColorTypeName, _definitions[PictureFunctions.ColorTypeName]),
+            var list = FindListType(TypeId.Drawing);
+            NativeTypes.AddDrawingFunctions(Types, GlobalScope, list, 
+                FindType(DrawingFunctions.ColorTypeName, _definitions[DrawingFunctions.ColorTypeName]),
                 FindPairTypes(),
-                [FindFunctionType([TypeId.Float], list), FindFunctionType([TypeId.Float], TypeId.Picture)]);
+                [FindFunctionType([TypeId.Float], list), FindFunctionType([TypeId.Float], TypeId.Drawing)]);
         }
 
         /// <summary>
@@ -629,8 +629,8 @@ namespace Append
                 if (!GlobalScope.FindFunctions(functionName).Any(f => f.Intrinsic != null))
                     NativeTypes.AddDirection(Types, GlobalScope, FindPairTypes());
             }
-            else if (PictureFunctions.Names.Contains(functionName))
-                CreatePictureFunctions();
+            else if (DrawingFunctions.Names.Contains(functionName))
+                CreateDrawingFunctions();
             else if (functionName is "at" or "first" or "last" or "codepoint")
                 FindOutcomeType(TypeId.Codepoint, canFail: false);
             else if (functionName == "codes")

@@ -15,9 +15,9 @@ func s: shape 'show' => "{s} has an area of {s area}" print
 #empty \ show
 
 // A choice can include another one
-type drawing = shape | #text string
+type element = shape | #text string
 
-func d: drawing 'describe' -> string
+func d: element 'describe' -> string
   | #text @t -> "the text {t}"
   | _ -> "a shape: {d}"
 

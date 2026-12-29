@@ -62,7 +62,7 @@ namespace Append.Test
             TestPercent();
             TestUserInput();
             TestSession();
-            TestPictures();
+            TestDrawings();
             TestTagContent();
             TestAngle();
             TestMixedNumbers();
@@ -856,13 +856,13 @@ namespace Append.Test
         private void TestChoices()
         {
             const string types = "type point = #point int^2\ntype circle = #circle (point, int)\n"
-                + "type shape = point | circle | #empty\ntype drawing = shape | #text string\n";
+                + "type shape = point | circle | #empty\ntype element = shape | #text string\n";
             const string area = types + "func s: shape 'area'\n | #point _ -> 0\n | #circle (_, @r) -> 3 * r * r\n | #empty -> 0\n";
             Gives(area + "#circle (#point (1, 2), 2) \\ area", "12");
             Gives(area + "var c: circle = #circle (#point (1, 2), 2)\nc area", "12");
-            Gives(types + "var s: shape = #empty\nvar d: drawing = s\nd := #text \"a\"\n\"{s} {d}\"", "\"#empty #text \"\"a\"\"\"");
-            Gives(types + "var d: drawing = #text \"a\"\nd | #point _ -> 1 | #circle _ -> 2 | #empty -> 3 | #text _ -> 4", "4");
-            Gives(types + "var p = #point (1, 2)\nvar s: shape = p\nvar d: drawing = #empty\nd := yes ? p else s\ns = d & d = s & p = d", "yes");
+            Gives(types + "var s: shape = #empty\nvar d: element = s\nd := #text \"a\"\n\"{s} {d}\"", "\"#empty #text \"\"a\"\"\"");
+            Gives(types + "var d: element = #text \"a\"\nd | #point _ -> 1 | #circle _ -> 2 | #empty -> 3 | #text _ -> 4", "4");
+            Gives(types + "var p = #point (1, 2)\nvar s: shape = p\nvar d: element = #empty\nd := yes ? p else s\ns = d & d = s & p = d", "yes");
             // the order of definitions and of tags does not matter
             Gives("type a = b | #x\ntype b = #y int | #z\nvar v: a = #y 1\nv", "#y 1");
             Gives("type a = #x | #y\ntype b = #y | #x\nvar v: a = #x\nvar w: b = v\nvar l: [a] = [w]\nl", "[#x]");
@@ -880,8 +880,8 @@ namespace Append.Test
             Gives(types + "func p: (point | #none) 'f' => 1\nfunc p: shape 'f' => 2\n(#none \\ f) + (#circle (#point (1, 2), 3) \\ f)", "3");
             Gives("var a: (#a | #b)? = #ok #b\nvar b: [(#a | #b)] = [#a, #b]\n\"{a} {b}\"", "\"#ok #b [#a, #b]\"");
             // the most specific function
-            const string f = types + "func s: shape 'f' => 1\nfunc d: drawing 'f' => 2\n";
-            Gives(f + "var s: shape = #empty\nvar d: drawing = s\n[#empty \\ f, s f, d f, #text \"a\" \\ f]", "[1, 1, 2, 2]");
+            const string f = types + "func s: shape 'f' => 1\nfunc d: element 'f' => 2\n";
+            Gives(f + "var s: shape = #empty\nvar d: element = s\n[#empty \\ f, s f, d f, #text \"a\" \\ f]", "[1, 1, 2, 2]");
             // lists, tuples and functions
             Gives(types + "var l = [#point (1, 2)]\nvar s: [shape] = l\ns ++= [#empty]\nl[0] := #point (3, 4)\n\"{l} {s}\"", "\"[#point (3, 4)] [#point (1, 2), #empty]\"");
             Gives(types + "var l = [#point (1, 2)]\nvar s: [shape] = [#empty]\ns ++= l\ns ++ l", "[#empty, #point (1, 2), #point (1, 2)]");
@@ -890,17 +890,17 @@ namespace Append.Test
             Gives(area + "var f: (circle => int) = 'area'\nvar g: (shape => int) = 'area'\nf := g\nvar c = #circle (#point (1, 2), 1)\n(c f) + (c g)", "6");
             Gives(area + "var g: (shape => int) = 'area'\n[#empty, #empty] map g", "[0, 0]");
             Prints(area + "[#empty] loop 'print'\nfunc s: shape 'show' => \"{s}\" print\n[#empty] loop 'show'\nvar h = @s: shape => s print\n[#empty] loop h", "#empty\n#empty\n#empty\n");
-            Gives(types + "var t = (#empty, [#empty])\nvar u: (shape, [drawing]) = t\nu", "(#empty, [#empty])");
+            Gives(types + "var t = (#empty, [#empty])\nvar u: (shape, [element]) = t\nu", "(#empty, [#empty])");
             IsFormatted("type a = #x int\ntype b = a | #y | int?\nfunc p: a | #z 'f' q: [#x int | #none] -> int => 1\nvar l: b = #y");
 
-            Fails(types + "var d: drawing = #empty\nvar s: shape = d", "line 6, column 16: The variable 's' is of type shape but the value is of type drawing.");
+            Fails(types + "var d: element = #empty\nvar s: shape = d", "line 6, column 16: The variable 's' is of type shape but the value is of type element.");
             Fails("type a = #x int\ntype b = #x int^2\ntype c = a | b", "line 3, column 1: The tag #x is several times in 'c', with different contents.");
             Fails("type a = #x int | #x string", "line 1, column 1: The tag #x is several times in 'a', with different contents.");
             Fails("type a = b | #x\ntype b = a | #y", "line 1, column 1: The type 'a' cannot contain itself without a tag.");
             Fails("type a = a | #x", "line 1, column 1: The type 'a' cannot contain itself without a tag.");
             Fails("type a = foo | #x", "line 1, column 1: Unknown type 'foo'.");
             Fails(types + "var l: [shape] = []\nvar p: [point] = l", null);
-            Fails(area + "var g: (drawing => int) = 'area'", null);
+            Fails(area + "var g: (element => int) = 'area'", null);
             Fails(types + "var s: shape = #empty\ns | #point _ -> 1 | #empty -> 2", "line 6, column 1: The value #circle _ is not handled.");
         }
 
@@ -2346,7 +2346,7 @@ namespace Append.Test
             Compare("reset", "> > > line 1, column 1: There is no variable 'a' here.\n> \n", Write("let a = 1\n:reset\na"));
         }
 
-        private void TestPictures()
+        private void TestDrawings()
         {
             Gives("(400, 100) circle 40", "(400, 100) circle 40");
             Gives("(1.5, 2) circle 0.5", "(1.5, 2) circle 0.5");
@@ -2359,9 +2359,9 @@ namespace Append.Test
             Gives("(0, 0) circle 1 = ((0, 0) circle 2)", "no");
             Gives("(0, 0) circle 1 \\ color #black \\ string", "\"(0, 0) circle 1\"");
             Gives("let a = (0, 0) circle 1\nlet b = a color #blue\na", "(0, 0) circle 1");
-            Gives("func c: pictureColor 'dot' => (0, 0) circle 1 \\ color c\n(#pink) dot", "(0, 0) circle 1 \\ color #pink");
+            Gives("func c: drawingColor 'dot' => (0, 0) circle 1 \\ color c\n(#pink) dot", "(0, 0) circle 1 \\ color #pink");
             Gives("type color = #red | #green\nlet c: color = #red\n(0, 0) circle 1 \\ color c", "(0, 0) circle 1 \\ color #red");
-            Gives("var p: [picture]\np ++= [(0, 0) circle 1]\np count", "1");
+            Gives("var p: [drawing]\np ++= [(0, 0) circle 1]\np count", "1");
             Gives("func a: int 'circle' b: int => a * b\n3 circle 4", "12");
             Gives("type shape = #circle int\n#circle 5", "#circle 5");
             Gives("let line = 5\nlet text = \"a\"\nline", "5");
@@ -2370,7 +2370,7 @@ namespace Append.Test
             Gives("(10, 10) rectangle (-4, 5) \\ svg \\ has \"x=\"\"6\"\" y=\"\"10\"\" width=\"\"4\"\" height=\"\"5\"\"\"", "yes");
             Gives("[(0, 0) line (5, 6) \\ color #red] svg \\ has \"stroke=\"\"#dc2828\"\"\"", "yes");
             Fails("(0, 0) circle inf", null);
-            FailsWith("(1 / 0, 2) circle 1", "A picture cannot be drawn with inf.");
+            FailsWith("(1 / 0, 2) circle 1", "A drawing cannot be drawn with inf.");
             FailsWith("(0, 0) circle 1 \\ color #rgb (300, 0, 0)", "The parts of a color go from 0 to 255, but there is 300.");
             Fails("(0, 0) circle 1 \\ color #turquoise", null);
             FailsWith("(0, 0) circle 1 \\ svg (0, 10)", "The width and the height go from 1 to 10000, but the size is (0, 10).");
@@ -2397,7 +2397,7 @@ namespace Append.Test
                 ("(400, 200) animate @time => (time, 1) circle 4", "(0, 1) circle 4\n(0.5, 1) circle 4\n(1, 1) circle 4\nclosed\n"),
                 ("func t: float 'scene' => [(t, 0) circle 1, (0, 0) line (1, 1)]\n(9, 9) animate scene", "(0, 0) circle 1, (0, 0) line (1, 1)\n(0.5, 0) circle 1, (0, 0) line (1, 1)\n(1, 0) circle 1, (0, 0) line (1, 1)\nclosed\n"),
                 ("let r = 7\nfunc () 'go' { (9, 9) animate @t => { \nlet x = t * 2\nreturn [(x, 0) circle r] } }\n() go\n() go", "(0, 0) circle 7\n(1, 0) circle 7\n(2, 0) circle 7\nclosed\n(0, 0) circle 7\n(1, 0) circle 7\n(2, 0) circle 7\nclosed\n"),
-                ("let f: (float => [picture]) = @t => []\n(9, 9) animate f", "\n\n\nclosed\n"),
+                ("let f: (float => [drawing]) = @t => []\n(9, 9) animate f", "\n\n\nclosed\n"),
                 ("(9, 9) animate @t => (0..<2 \\ map @i => ((i, t) circle 1))", "(0, 0) circle 1, (1, 0) circle 1\n(0, 0.5) circle 1, (1, 0.5) circle 1\n(0, 1) circle 1, (1, 1) circle 1\nclosed\n"),
                 ("(9, 9) animate @t => [(1 / t, 0) circle 1]", "closed\n"),
             })
@@ -2413,16 +2413,16 @@ namespace Append.Test
 
             string FindShown(string source, out string regenerated)
             {
-                var usual = Pictures.PictureFunctions.Open;
+                var usual = Drawings.DrawingFunctions.Open;
                 var shown = "";
                 try
                 {
-                    Pictures.PictureFunctions.Open = (size, isAnimated) => new TestWindow(isAnimated ? 3 : 1, text => shown += text);
+                    Drawings.DrawingFunctions.Open = (size, isAnimated) => new TestWindow(isAnimated ? 3 : 1, text => shown += text);
                     Run(source, out _, out regenerated); // after an error, what is shown before is compared
                 }
                 finally
                 {
-                    Pictures.PictureFunctions.Open = usual;
+                    Drawings.DrawingFunctions.Open = usual;
                 }
                 return shown;
             }

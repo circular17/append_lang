@@ -1,29 +1,29 @@
 ﻿using System.Globalization;
 using Append.Types;
 
-namespace Append.Pictures
+namespace Append.Drawings
 {
     public readonly record struct Point(double X, double Y)
     {
         public static Point operator +(Point a, Point b) => new(a.X + b.X, a.Y + b.Y);
 
-        public override string ToString() => $"({Picture.Format(X)}, {Picture.Format(Y)})";
+        public override string ToString() => $"({Drawing.Format(X)}, {Drawing.Format(Y)})";
     }
 
     /// <param name="Name">Way to write it in a program</param>
-    public readonly record struct PictureColor(byte Red, byte Green, byte Blue, string Name)
+    public readonly record struct DrawingColor(byte Red, byte Green, byte Blue, string Name)
     {
-        public static readonly PictureColor Black = new(0, 0, 0, "#black");
+        public static readonly DrawingColor Black = new(0, 0, 0, "#black");
     }
 
     /// <summary>
     /// Something to draw, whatever is used to show it. The positions are in pixels from the top left corner.
     /// </summary>
-    public abstract record Picture(Point Position)
+    public abstract record Drawing(Point Position)
     {
-        public PictureColor Color { get; init; } = PictureColor.Black;
+        public DrawingColor Color { get; init; } = DrawingColor.Black;
 
-        public virtual Picture Move(Point distance) => this with { Position = Position + distance };
+        public virtual Drawing Move(Point distance) => this with { Position = Position + distance };
 
         /// <summary>
         /// Name of the function that makes it, with what is after it
@@ -36,36 +36,36 @@ namespace Append.Pictures
         /// Text as in the source code
         /// </summary>
         public sealed override string ToString()
-            => $"{Position} {Description}" + (Color == PictureColor.Black ? "" : $" \\ color {Color.Name}");
+            => $"{Position} {Description}" + (Color == DrawingColor.Black ? "" : $" \\ color {Color.Name}");
     }
 
-    public record Circle(Point Position, double Radius) : Picture(Position)
+    public record Circle(Point Position, double Radius) : Drawing(Position)
     {
         protected override string Description => $"circle {Format(Radius)}";
     }
 
-    public record Rectangle(Point Position, Point Size) : Picture(Position)
+    public record Rectangle(Point Position, Point Size) : Drawing(Position)
     {
         protected override string Description => $"rectangle {Size}";
     }
 
-    public record Line(Point Position, Point End) : Picture(Position)
+    public record Line(Point Position, Point End) : Drawing(Position)
     {
         public const double Thickness = 2;
 
-        public override Picture Move(Point distance) => this with { Position = Position + distance, End = End + distance };
+        public override Drawing Move(Point distance) => this with { Position = Position + distance, End = End + distance };
 
         protected override string Description => $"line {End}";
     }
 
-    public record TextPicture(Point Position, string Text) : Picture(Position)
+    public record TextDrawing(Point Position, string Text) : Drawing(Position)
     {
         public const double Size = 20;
 
         protected override string Description => $"text {StringTypeDef.Escape(Text)}";
     }
 
-    public class PictureTypeDef() : TypeDef("picture", [])
+    public class DrawingTypeDef() : TypeDef("drawing", [])
     {
         public override Value MakeValueFromLiteral(TypeId typeId, string text)
             => throw new NotSupportedException();
