@@ -56,6 +56,7 @@ namespace Append.Test
             TestIntAsFloat();
             TestDecimal();
             TestDivision();
+            TestAmbiguousCalls();
             TestMatch();
             TestTagErrors();
             TestLogic();
@@ -1852,6 +1853,33 @@ namespace Append.Test
             Fails("5 % 2", "line 1, column 3: The remainder of a division is written with 'mod', and not '%'.");
             Fails("var a = 5\na %= 2", "line 2, column 3: The remainder of a division is written with 'mod', and not '%'.");
             Fails("var div = 5", null);
+        }
+
+        private void TestAmbiguousCalls()
+        {
+            const string functions = "func a: int 'add' b: int => a + b\nfunc a: int 'sqr' => a * a\nfunc a: int 'clamp' low: int; high: int => a < low ? low else a > high ? high else a\nfunc () 'two' => 2\n";
+            Gives(functions + "2 add 3 \\ add 4", "9");
+            Gives(functions + "2 add (3 add 4)", "9");
+            Gives(functions + "2 add 3 sqr", "11");
+            Gives(functions + "2 add 3 \\ sqr", "25");
+            Gives(functions + "2 add 3 * 4 add 5", "45");
+            Gives(functions + "15 clamp 0; 10 sqr", "15");
+            Gives(functions + "15 clamp (0 add 1); (3 add 4)", "7");
+            Gives(functions + "[2 add 3, 4 add 5]", "[5, 9]");
+            Gives(functions + "2 add [3 add 4][0]", "9");
+            Gives(functions + "[1, 2] map @x => x add 3", "[4, 5]");
+            Gives(functions + "() two add 3", "5");
+            Gives(functions + "2 add () two", "4");
+            Gives(functions + "#ok 2 add 3", "#ok 5");
+            Gives(functions + "(2 add 3) add 4", "9");
+            Fails(functions + "2 add 3 add 4", "line 5, column 9: Both 'add' and 'add' have an argument. To apply 'add' to the result of 'add', write '\\' before it. Otherwise, put brackets around the argument of 'add'.");
+            Fails(functions + "15 clamp 0; 10 add 4", "line 5, column 16: Both 'clamp' and 'add' have an argument. To apply 'add' to the result of 'clamp', write '\\' before it. Otherwise, put brackets around the argument of 'clamp'.");
+            Fails(functions + "15 clamp 0 add 1; 10", "line 5, column 12: Both 'clamp' and 'add' have an argument. To apply 'add' to the result of 'clamp', write '\\' before it. Otherwise, put brackets around the argument of 'clamp'.");
+            Fails(functions + "2 add () two add 3", "line 5, column 14: Both 'add' and 'add' have an argument. To apply 'add' to the result of 'add', write '\\' before it. Otherwise, put brackets around the argument of 'add'.");
+            Fails(functions + "[1, 2] at 1 fill 0", "line 5, column 13: Both 'at' and 'fill' have an argument. To apply 'fill' to the result of 'at', write '\\' before it. Otherwise, put brackets around the argument of 'at'.");
+            Fails(functions + "2 add 3 clamp 0; 10", "line 5, column 9: Both 'add' and 'clamp' have an argument. To apply 'clamp' to the result of 'add', write '\\' before it. Otherwise, put brackets around the argument of 'add'.");
+            Fails(functions + "1 + 2 \\ add 3 add 4", "line 5, column 15: Both 'add' and 'add' have an argument. To apply 'add' to the result of 'add', write '\\' before it. Otherwise, put brackets around the argument of 'add'.");
+            Fails(functions + "[2 add 3 add 4]", "line 5, column 10: Both 'add' and 'add' have an argument. To apply 'add' to the result of 'add', write '\\' before it. Otherwise, put brackets around the argument of 'add'.");
         }
 
         private void TestMatch()
