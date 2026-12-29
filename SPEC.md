@@ -19,7 +19,7 @@ let page = {. title = "Home", `next` = 2 }
 page.next print
 ```
 
-After `#`, any word can be a tag, so `#next` does not need them.
+They are not needed either after `#` for a tag, or after `@` where a value takes a name. This value is then read with backticks: ``[1, 2] map @next => `next` + 1``.
 
 ## Types and values
 

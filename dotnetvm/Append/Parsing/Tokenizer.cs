@@ -44,8 +44,6 @@
                     IdentifierToken(input, ref pos);
                     var kind = input[startPos..pos] is Types.Number.InfinityName or Types.Number.UndefinedName ? TokenKind.SpecialNumber
                         : c == '#' ? TokenKind.Tag : TokenKind.Capture;
-                    if (kind == TokenKind.Capture && IsKeyword(input[(startPos + 1)..pos]))
-                        throw new ParsingException(DescribeKeyword(input[(startPos + 1)..pos], "@"), startPos);
                     tokens.Add(new Token(kind, startPos, pos - startPos, input));
                 }
                 else if (c == '@')
@@ -194,8 +192,11 @@
         /// </summary>
         internal static string ToName(string name) => IsKeyword(name) ? $"`{name}`" : name;
 
-        internal static string DescribeKeyword(string keyword, string prefix = "")
-            => $"'{keyword}' is a keyword. To use it as a name, write {prefix}{ToName(keyword)}.";
+        internal static string DescribeKeyword(string keyword)
+            => $"'{keyword}' is a keyword. To use it as a name, write {ToName(keyword)}.";
+
+        internal static string DescribeHiddenName(string keyword)
+            => $" There is a value named '{keyword}' here: to use it, write {ToName(keyword)}.";
 
         /// <summary>
         /// Name between backticks, which can be a keyword: "`next`", "@`next`"

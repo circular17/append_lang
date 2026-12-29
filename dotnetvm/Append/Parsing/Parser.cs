@@ -52,9 +52,19 @@ namespace Append.Parsing
             catch (ParsingException e) when (e.Position < 0)
             {
                 e.Position = CurrentPosition;
+                if (FindHiddenName() is string name)
+                    throw new ParsingException(e.Message + Tokenizer.DescribeHiddenName(name), e.Position);
                 throw;
             }
         }
+
+        /// <summary>
+        /// Finds a keyword around the current position which is also a name written before, like "@next"
+        /// </summary>
+        private string? FindHiddenName()
+            => Tokens.Skip(_index - 1).Take(_index == 0 ? 1 : 2).Where(t => t.Kind == TokenKind.Keyword).Select(t => t.ToString())
+                .FirstOrDefault(k => Tokens.Take(_index).Any(t => t.Kind == TokenKind.Identifier && t.ToString() == k 
+                    || t.Kind == TokenKind.Capture && t.ToString() == "@" + k));
 
         private int CurrentPosition => Finished ? Text.Length : Tokens[_index].Start;
 
@@ -258,7 +268,8 @@ namespace Append.Parsing
             }
 
             if (_blockDepth > 0)
-                throw new ParsingException("A type must be defined outside of blocks.", position);
+                throw new ParsingException("A type must be defined outside of blocks."
+                    + (FindHiddenName() is string name ? Tokenizer.DescribeHiddenName(name) : ""), position);
             if (!TryIdentifier(out var typeName))
                 throw NameExpected();
             List<string> freeNames = [];

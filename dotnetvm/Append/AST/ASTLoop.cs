@@ -102,7 +102,7 @@ namespace Append.AST
                 return $"{conditionStr}loop{Environment.NewLine}{Body}";
             if (Function != null)
                 return $"{conditionStr}loop {Function.ToString(Operations.Priorty(Operations.Piping))}";
-            var capture = Capture != null ? $"@{Parsing.Tokenizer.ToName(Capture)} " : Pattern != null ? $"{Pattern} " : "";
+            var capture = Capture != null ? $"@{Capture} " : Pattern != null ? $"{Pattern} " : "";
             return $"{conditionStr}loop {capture}{Body.ToString(surroundingPriority)}";
         }
     }

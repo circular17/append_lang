@@ -978,7 +978,18 @@ namespace Append.Test
             Fails("let next = 1", "line 1, column 5: 'next' is a keyword. To use it as a name, write `next`.");
             Fails("func next: int 'f' => 1", "line 1, column 6: 'next' is a keyword. To use it as a name, write `next`.");
             Fails("func a: int 'next' => 1", "line 1, column 14: 'next' is a keyword. To use it as a name, write `next`.");
-            Fails("[1] map @next => 1", "line 1, column 9: 'next' is a keyword. To use it as a name, write @`next`.");
+            // '@' is enough to tell that it is a name, but it is then read with backticks
+            Gives("[1] map @next => `next` + 1", "[2]");
+            Gives("let {. `type` = @type } = {. `type` = 5 }\n`type`", "5");
+            Gives("[1, 2]\n  | [@next, ...@else] -> (`next`, `else`)\n  | _ -> (0, [])", "(1, [2])");
+            const string Hidden = " There is a value named 'next' here: to use it, write `next`.";
+            Fails("[1] map @next => next + 1", "line 1, column 18: 'next' is outside of a loop." + Hidden);
+            Fails("[1] loop @next { next print }", "line 1, column 23: Unexpected token 'print'" + Hidden);
+            Fails("[1] loop @type { type print }", "line 1, column 18: A type must be defined outside of blocks." + Hidden.Replace("next", "type"));
+            Fails("[1] map @type => type * 2", "line 1, column 18: Instruction expected." + Hidden.Replace("next", "type"));
+            Fails("[1] map @else => 1 + else", "line 1, column 22: Right operand expected." + Hidden.Replace("next", "else"));
+            Fails("var `next` = 1\nlet a = next", "line 2, column 9: Expression expected." + Hidden);
+            Warns("[1] loop @next { next }", "()", "line 1, column 18: 'next' is an instruction for the loop." + Hidden);
             Fails("let `next = 1", "line 1, column 5: Expecting a name between backticks, for example `next`.");
             Fails("let `a b` = 1", "line 1, column 5: Expecting a name between backticks, for example `next`.");
             // changes
