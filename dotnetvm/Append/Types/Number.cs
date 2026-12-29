@@ -1,15 +1,15 @@
 ﻿namespace Append.Types
 {
     /// <summary>
-    /// Calculations on integers. As with floats, there are special values: #inf when the result is too large, 
-    /// and #undef when there is none, like 0 / 0.
+    /// Calculations on integers. As with floats, there are special values: inf when the result is too large,
+    /// and undef when there is none, like 0 / 0.
     /// </summary>
     internal static class Number
     {
-        public const string InfinityName = "#inf";
-        public const string UndefinedName = "#undef";
+        public const string InfinityName = "inf";
+        public const string UndefinedName = "undef";
 
-        // in this order, so that numbers that are not #undef can be directly compared
+        // in this order, so that numbers that are not undef can be directly compared
         public const long Undefined = long.MinValue;
         public const long NegativeInfinity = long.MinValue + 1;
         public const long Infinity = long.MaxValue;
@@ -17,7 +17,7 @@
         public static bool IsFinite(long value) => value > NegativeInfinity && value < Infinity;
 
         /// <summary>
-        /// Whether the value is an int or a float that is #undef
+        /// Whether the value is an int or a float that is undef
         /// </summary>
         public static bool IsUndefined(Value value)
             => value.TypeId is TypeId.Int or TypeId.Decimal or TypeId.Percent or TypeId.Angle && value.Data.Int == Undefined
@@ -76,7 +76,7 @@
         }
 
         /// <summary>
-        /// The result is #undef when it is not an integer, which can happen with a negative exponent
+        /// The result is undef when it is not an integer, which can happen with a negative exponent
         /// </summary>
         public static long Power(long a, long b)
         {
@@ -98,7 +98,7 @@
         }
 
         /// <summary>
-        /// The least of two numbers of the same type, or #undef if one of them is
+        /// The least of two numbers of the same type, or undef if one of them is
         /// </summary>
         /// <param name="isMax">To have the greatest one instead</param>
         public static Value Choose(Value a, Value b, bool isMax)
@@ -114,13 +114,13 @@
             return isLess != isMax ? a : b;
         }
 
-        // contrary to .NET, #undef is always kept
+        // contrary to .NET, undef is always kept
         public static double Power(double a, double b) 
             => double.IsNaN(a) || double.IsNaN(b) ? double.NaN : a == 0 && b < 0 ? double.PositiveInfinity : Math.Pow(a, b) + 0.0;
 
         public static bool AreEqual(double a, double b) => a == b || double.IsNaN(a) && double.IsNaN(b);
 
-        // #undef is not less or greater than anything
+        // undef is not less or greater than anything
         public static bool IsLess(long a, long b) => a < b && a != Undefined;
         public static bool IsLessOrEqual(long a, long b) => a == b || IsLess(a, b);
         public static bool IsLessOrEqual(double a, double b) => a < b || AreEqual(a, b);
@@ -150,7 +150,7 @@
             };
 
         /// <summary>
-        /// Special value of the given type: "#inf", "-#inf" or "#undef"
+        /// Special value of the given type: "inf", "-inf" or "undef"
         /// </summary>
         public static Value FromName(string name, TypeId type)
         {

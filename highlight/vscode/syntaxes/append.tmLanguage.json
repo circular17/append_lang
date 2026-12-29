@@ -67,7 +67,7 @@
 		},
 		"specialNumbers": {
 			"name": "constant.numeric.append",
-			"match": "#(inf|undef)\\b"
+			"match": "(?<!\\.)\\b(inf|undef)\\b"
 		},
 		"tags": {
 			"name": "entity.name.tag.append",

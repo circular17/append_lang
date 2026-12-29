@@ -549,7 +549,7 @@ namespace Append
 
         /// <summary>
         /// Tells how much the type of the value depends on what is around. It is 0 if it does not, 
-        /// 1 for a number like 2.5 which is preferably a float, 2 for an integer, and more for #inf, "a" and [].
+        /// 1 for a number like 2.5 which is preferably a float, 2 for an integer, and more for inf, "a" and [].
         /// </summary>
         private static int Flexibility(ASTNode node)
             => node switch
@@ -571,7 +571,7 @@ namespace Append
         }
 
         /// <summary>
-        /// Finds if "#inf" or "#undef" is an int, a float or a decimal
+        /// Finds if "inf" or "undef" is an int, a float or a decimal
         /// </summary>
         private TypeId FindNumberType(ASTSpecialNumber number, IReadOnlyCollection<TypeId>? expected)
         {
@@ -787,7 +787,7 @@ namespace Append
             string[] names = ["key", "value of a key"];
             for (int i = 0; i < 2 && !isKnown; i++)
             {
-                // #inf can have several types
+                // inf can have several types
                 var first = Enumerable.Range(0, node.SubNodeCount / 2).Select(n => n * 2 + i).MinBy(n => Flexibility(node.GetSubNode(n)));
                 types[i] = CheckSubNode(node, first, scope, context, used: true, tail: false, PreferString(suitable.Select(d => d.Parameters[i])));
                 if (types[i] is TypeId.None or TypeId.Void)
@@ -841,7 +841,7 @@ namespace Append
             if (list.SubNodeCount == 0)
                 throw new CompileException("The type of [] is not known here: store it in a variable with a type.", 
                     list.Position);
-            // the first element tells the type, except #inf which can have several ones
+            // the first element tells the type, except inf which can have several ones
             var first = Enumerable.Range(0, list.SubNodeCount).MinBy(i => Flexibility(list.GetSubNode(i)));
             var elementType = CheckSubNode(list, first, scope, context, used: true, tail: false, 
                 PreferString(expectedLists.Select(t => FindList(t)!.ElementType)));
@@ -1000,7 +1000,7 @@ namespace Append
                             + $"Take the value of {element} first, and then store the new one.", write.Position);
                     if (write.Assignment != ":=" && write.Reading == null)
                         throw new CompileException($"There may be no value for this key. Tell what to use in this case, for example: "
-                            + $"{element} fill {ExampleOf(type)} {write.Assignment} {(write.PipeStart != null ? "..." : write.GetSubNode(indexCount))}", write.Position);
+                            + $"{element} default {ExampleOf(type)} {write.Assignment} {(write.PipeStart != null ? "..." : write.GetSubNode(indexCount))}", write.Position);
                 }
                 else
                 {
@@ -1095,7 +1095,7 @@ namespace Append
         private static bool IsPure(ASTNode node)
             => node is ASTConst or ASTNativeValue or ASTReadVar or ASTMatchedValue or ASTCurrentElement or ASTMakeFunction
                 || node is ASTCallValue or ASTListOperation // functions used as values do not modify variables
-                    or ASTUnaryIntrinsic or ASTBinaryIntrinsic or ASTLogical or ASTIndex or ASTField or ASTCalculatedField
+                    or ASTUnaryIntrinsic or ASTBinaryIntrinsic or ASTFallback or ASTLogical or ASTIndex or ASTField or ASTCalculatedField
                     or ASTInterpolation or ASTList or ASTDictionary or ASTTuple or ASTRecord or ASTTag or ASTConvert
                 && Enumerable.Range(0, node.SubNodeCount).All(i => IsPure(node.GetSubNode(i)));
 
@@ -1104,7 +1104,7 @@ namespace Append
         /// </summary>
         private static bool HasNoEffect(ASTNode node)
             => node is ASTConst or ASTNativeValue or ASTReadVar or ASTMatchedValue or ASTCurrentElement or ASTMakeFunction
-                || node is ASTUnaryIntrinsic { Operation.Name: not "ask" } or ASTBinaryIntrinsic or ASTLogical or ASTIndex or ASTField or ASTCalculatedField
+                || node is ASTUnaryIntrinsic { Operation.Name: not "ask" } or ASTBinaryIntrinsic or ASTFallback or ASTLogical or ASTIndex or ASTField or ASTCalculatedField
                     or ASTInterpolation or ASTList or ASTDictionary or ASTTuple or ASTRecord or ASTTag or ASTConvert
                 && Enumerable.Range(0, node.SubNodeCount).All(i => HasNoEffect(node.GetSubNode(i)));
 
@@ -1309,7 +1309,7 @@ namespace Append
             IReadOnlyCollection<TypeId>? expected)
         {
             CheckValue(node, 0, scope, context, TypeId.Bool, "condition");
-            // the first value gives an indication for the other one, except #inf which can have several types
+            // the first value gives an indication for the other one, except inf which can have several types
             var (first, second) = Flexibility(node.GetSubNode(1)) > Flexibility(node.GetSubNode(2)) ? (2, 1) : (1, 2);
             var firstType = CheckSubNode(node, first, scope, context, used, tail, expected);
             CheckSubNode(node, second, scope, context, used, tail, expected ?? HintFrom(firstType));
@@ -1560,22 +1560,15 @@ namespace Append
                 if (content is ASTReadVar read && IsFunctionName(read, scope) && !contentTypes.Any(t => Types.GetTypeDef(t) is FunctionTypeDef))
                     throw new CompileException($"What follows a tag is its content. To apply '{read.VarName}' to #{node.TagName}, "
                         + $"write '#{node.TagName} \\ {read.VarName}'. To use it as a value, write it between quotes.", read.Position);
-                var call = content is ASTCall { Parameters.Length: > 0 } inner && !Operations.IsOperator(inner.FunctionName) ? inner : null;
-                if (call != null)
-                    call.OuterTag = node.TagName;
                 contentType = CheckSubNode(node, 0, scope, context, used: true, tail: false, contentTypes);
                 if (contentType is TypeId.None or TypeId.Void)
-                    throw new CompileException($"There is no value to put in #{node.TagName}."
-                        + (call != null ? DescribeTagPipe(call.FunctionName, node.TagName) : ""), PositionOf(node.GetSubNode(0), node));
+                    throw new CompileException($"There is no value to put in #{node.TagName}.", PositionOf(node.GetSubNode(0), node));
             }
             // without a precise expectation, the type is the tag itself, that can be converted afterwards
             node.Tag = Types.FindTag(node.TagName, contentType);
             suitable = [.. suitable.Where(t => t.Tag == node.Tag)];
             node.Type = suitable.Length == 1 ? suitable[0].Id : FindSingleTagType(node.Tag);
         }
-
-        private static string DescribeTagPipe(string functionName, string tagName)
-            => $" To apply '{functionName}' to #{tagName} with its content, write '\\' before '{functionName}'.";
 
         private TagTypeDef? FindTagType(TypeId type)
             => type == TypeId.None ? null : Types.GetTypeDef(type) as TagTypeDef;
@@ -2228,7 +2221,7 @@ namespace Append
                 var prefix = name.StartsWith("value") ? "item" : "value";
                 string[] parameters = [.. Enumerable.Range(1, parameterCount).Select(i => $"{prefix}{i}")];
                 var call = new ASTCall(name, [.. parameters.Select(p => new ASTReadVar(p) { Position = node.Position })])
-                    { Position = negation.Parameters[0].Position, IsQuoted = negation.Parameters[0] is ASTFunctionRef };
+                    { Position = negation.Parameters[0].Position, IsQuoted = negation.Parameters[0] is ASTFunctionRef, IsNegatedReference = true };
                 return new ASTLambda([.. parameters.Select(p => new Parameter(p, ""))], 
                     new ASTCall(Operations.BitNegationStrong, [call]) { Position = node.Position }) { Position = node.Position };
             }
@@ -2243,6 +2236,28 @@ namespace Append
                 && (scope.FindFunctions(read.VarName).Any() || scope.FindGenericFunctions(read.VarName).Any());
 
         /// <summary>
+        /// Whether it is the native "default" or "recover", which evaluates its second parameter only if it is needed
+        /// </summary>
+        private static bool IsNativeFallback(ASTFunction function)
+            => function.Intrinsic != null && function.Name is ASTFallback.Default or ASTFallback.Recover;
+
+        private CompileException FallbackAsValue(string name, int position, (TypeId[] Parameters, TypeId ReturnType)? expected, bool negated = false)
+        {
+            var message = $"'{name}' cannot be used as a value, because it evaluates its second parameter only if it is needed.";
+            if (expected is var (parameters, result) && parameters is [var first, ..] && FindOutcome(first) is { } outcome
+                && outcome.CanFail == (name == ASTFallback.Recover) && outcome.ValueType != TypeId.Void
+                && (result == TypeId.None || result == outcome.ValueType))
+            {
+                string Body(string other) => negated ? $"!(x {name} {other})" : $"x {name} {other}";
+                if (parameters.Length == 2 && parameters[1] == outcome.ValueType)
+                    message += $" Write '@x; @y => {Body("y")}'. Both arguments are evaluated before the lambda runs.";
+                else if (parameters.Length == 1 && ExampleOf(outcome.ValueType) is var example && example != "(...)")
+                    message += $" Write a lambda, for example: @x => {Body(example)}";
+            }
+            return new CompileException(message, position);
+        }
+
+        /// <summary>
         /// Finds the function to use as a value
         /// </summary>
         /// <param name="expected">Types that would be suitable, with None as a result if any is suitable. 
@@ -2251,10 +2266,8 @@ namespace Append
             (TypeId[] Parameters, TypeId ReturnType)[]? expected)
         {
             CreateTypesFor(reference.FunctionName);
-            var functions = scope.FindFunctions(reference.FunctionName).ToArray();
+            var functions = scope.FindFunctions(reference.FunctionName).Where(f => !IsNativeFallback(f)).ToArray();
             var generic = scope.FindGenericFunctions(reference.FunctionName).ToArray();
-            if (functions.Length == 0 && generic.Length == 0)
-                throw new CompileException($"There is no function '{reference.FunctionName}'.", reference.Position);
             var suitable = expected == null || expected.Length == 0 ? functions 
                 : [.. functions.Where(f => expected.Any(e => f.SameParameterTypes(e.Parameters)
                     && (e.ReturnType == TypeId.None || f.ReturnType == TypeId.None || f.ReturnType == e.ReturnType)))];
@@ -2285,6 +2298,10 @@ namespace Append
                     }
                 }
             }
+            if (suitable.Length == 0 && reference.FunctionName is ASTFallback.Default or ASTFallback.Recover)
+                throw FallbackAsValue(reference.FunctionName, reference.Position, expected is [var wantedType] ? wantedType : null);
+            if (functions.Length == 0 && generic.Length == 0)
+                throw new CompileException($"There is no function '{reference.FunctionName}'.", reference.Position);
             if (suitable.Length == 0)
                 throw new CompileException($"There is no function '{reference.FunctionName}' of type "
                     + string.Join(" or ", expected!.Select(e => FunctionTypeName(e.Parameters, e.ReturnType))) + ".", reference.Position);
@@ -2514,7 +2531,7 @@ namespace Append
 
             CreateTypesFor(call.FunctionName);
 
-            // "a f g" is "a f (g)", and "a f g h" is "a f (g h)"
+            // "a f g" passes g to f. A nested call now has explicit brackets.
             var argument = call.Parameters is [_, var second] && !Operations.IsOperator(call.FunctionName) ? second : null;
             var expectsFunction = ExpectsFunction(call, call.Parameters.Length - 1, scope);
             string? applied = null;
@@ -2561,7 +2578,7 @@ namespace Append
             var generic = scope.FindGenericFunctions(call.FunctionName).Where(f => f.ParameterCount == types.Length)
                 .Select(f => new GenericCall(f)).ToList();
 
-            // in "#inf - x", the second value tells the type
+            // in "inf - x", the second value tells the type
             IEnumerable<int> order = [.. Enumerable.Range(0, types.Length)];
             if (ASTListOperation.ParameterCountOf(call.FunctionName) != types.Length && !call.Parameters.Any(p => p is ASTLambda or ASTFunctionRef))
                 order = [.. order.OrderBy(i => Flexibility(call.Parameters[i]))];
@@ -2576,7 +2593,7 @@ namespace Append
                 if (suitable.Contains(TypeId.String) && !FindCandidates().Any(f => f.Variables[i].TypeId == TypeId.Codepoint
                     && Enumerable.Range(0, types.Length).All(j => types[j] != TypeId.None || CanBe(call.Parameters[j], f.Variables[j].TypeId))))
                     suitable = [.. suitable.Where(t => t != TypeId.Codepoint)];
-                // "#inf float" and "#inf int" do not need to tell what #inf is before
+                // "inf float" and "inf int" do not need to tell what inf is before
                 if (call.Parameters[i] is ASTSpecialNumber && suitable.Count(IsNumber) > 1)
                     suitable = [.. suitable.Where(t => t != TypeId.Decimal)];
                 // 5 is preferably an int and 2.5 a float, if the other values are then suitable
@@ -2621,6 +2638,8 @@ namespace Append
 
             var function = ChooseFunction(FindCandidates(), types, call)
                 ?? ChooseGeneric(generic, types, call.FunctionName, call.Position);
+            if (call.IsNegatedReference && function != null && IsNativeFallback(function))
+                throw FallbackAsValue(function.Name, call.Position, (types, TypeId.Bool), negated: true);
             if (function == null)
             {
                 var functions = scope.FindFunctions(call.FunctionName)
@@ -2631,10 +2650,10 @@ namespace Append
                     message += $" As {freeName} can be anything, write for example 'any {freeName} like int' to use what an int can do.";
                 else if (types.Length == 1 && HasField(types[0], call.FunctionName))
                     message += $" '{call.FunctionName}' is a field: write '{new ASTField(call.Parameters[0], call.FunctionName)}'.";
-                else if (call.FunctionName == "fill" && types.Length > 0 && FindOutcome(types[0]) is { CanFail: true })
+                else if (call.FunctionName == "default" && types.Length > 0 && FindOutcome(types[0]) is { CanFail: true })
                     message += " Use 'recover' to replace an error.";
                 else if (call.FunctionName == "recover" && types.Length > 0 && FindOutcome(types[0]) is { CanFail: false })
-                    message += " Use 'fill' to replace a missing value.";
+                    message += " Use 'default' to replace a missing value.";
                 else if (ASTListOperation.ParameterCountOf(call.FunctionName) > 0)
                     message += call.FunctionName switch
                     {
@@ -2659,9 +2678,6 @@ namespace Append
                 else if (types is [TypeId.Decimal, TypeId.Float] or [TypeId.Float, TypeId.Decimal]
                     && functions.Any(f => f.SameParameterTypes([TypeId.Decimal, TypeId.Decimal])))
                     message += " A float is not exact: to mix them, convert one of them with 'decimal' or 'float'.";
-                else if (call.OuterTag is string tagName 
-                    && functions.Any(f => f.ParameterCount == types.Length && FindTagType(f.Variables[0].TypeId)?.FindTag(tagName) != null))
-                    message += DescribeTagPipe(call.FunctionName, tagName);
                 else if (functions.Length > 0)
                     message += $" It exists for {string.Join(" or ", functions.Take(MaxSignatures).Select(Signature))}"
                         + (functions.Length > MaxSignatures ? " or other types." : ".");
@@ -2688,7 +2704,7 @@ namespace Append
                     return new ASTBinaryIntrinsic(call.Parameters[0], call.Parameters[1], BinaryIntrinsic.InversePower) 
                         { Type = TypeId.Float, Position = call.Position };
                 // these ones give back the parameter
-                if (function.Name is not ("fill" or "recover" or ASTDetails.Inspect) && call.Parameters.All(IsPure))
+                if (function.Name is not (ASTFallback.Default or ASTFallback.Recover or ASTDetails.Inspect) && call.Parameters.All(IsPure))
                     foreach (var parameter in call.Parameters)
                         Borrow(parameter);
             }

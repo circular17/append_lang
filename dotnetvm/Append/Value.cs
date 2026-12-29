@@ -26,7 +26,7 @@ namespace Append
             => new(TypeId.Float, new Data64 { Float = value });
 
         /// <summary>
-        /// Special values like #inf are in the data, and there is then no object
+        /// Special values like inf are in the data, and there is then no object
         /// </summary>
         public static Value FromDecimal(decimal value)
             => new(TypeId.Decimal, new Data64(), value);

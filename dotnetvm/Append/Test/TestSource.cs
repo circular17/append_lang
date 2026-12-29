@@ -41,6 +41,7 @@ namespace Append.Test
             TestPatternsOutsideOfCases();
             TestGenerics();
             TestSpecialNumbers();
+            TestFallback();
             TestDictionaries();
             TestListPatterns();
             TestPipeAssignment();
@@ -112,7 +113,7 @@ namespace Append.Test
             Gives("\"say \"\"hi\"\" {{x}}\"", "\"say \"\"hi\"\" {{x}}\"");
             Gives("3.9 int", "3");
             Gives("-3.9 int", "-3");
-            Gives("1e30 int", "#inf");
+            Gives("1e30 int", "inf");
             Gives("3 float / 2.0", "1.5");
             Gives("1 < 2 ? 10 else 20", "10");
             Gives("1 > 2 ? 10 else 2 > 1 ? 20 else 30", "20");
@@ -161,7 +162,7 @@ namespace Append.Test
             Gives("func n: int 'f' g: (int; int => int); m: int => n g m\n5 f @a; @b => a - b; 3", "2");
             Gives("func n: int 'adder' -> (int => int) => @x => x + n\nvar f = 10 adder\nvar g = 20 adder\n1 f + 1 g", "32");
             Gives("var f = @x: int => @y: int => x * y\nvar g = 3 f\n4 g", "12");
-            Gives("func n: int 'f' g: (int => int?) => n g \\ fill 0\n5 f @x => x > 3 ? #none else x", "0");
+            Gives("func n: int 'f' g: (int => int?) => n g \\ default 0\n5 f @x => x > 3 ? #none else x", "0");
             Gives("func n: int 'f' -> int! => n < 0 ? #err \"no\" else n\nvar g: (int => int!) = @x => (x f \\ require) + 1\n\"{1 g} {(-1) g}\"", "\"#ok 2 #err \"\"no\"\"\"");
             Gives("type t = #a (int => int)\n#a (@x => x + 1) | #a @f -> 2 f", "3");
             Gives("var l: [(int => int)] = [@x => x + 1, 'double']\nfunc x: int 'double' -> int => x * 2\nvar s = 0\nl loop @f { s += 5 f }\ns", "16");
@@ -408,7 +409,7 @@ namespace Append.Test
             Fails("[1] map @a; @b => a", "line 1, column 9: 'map' needs a function of type (int => ...).");
             Fails("[1] map 'print'", "line 1, column 5: There is no value to put in the list, use 'loop' instead of 'map'.");
             Fails("[\"a\"] sort '+'", "line 1, column 12: There is no function '+' of type (string; string => bool).");
-            Gives("[1, 0] map @x => 10 div x", "[10, #inf]");
+            Gives("[1, 0] map @x => 10 div x", "[10, inf]");
         }
 
         private void TestLists()
@@ -433,10 +434,10 @@ namespace Append.Test
             Gives("[1, 2] | [] -> 0 | [1, 2] -> 1 | _ -> 2", "1");
             Gives("[5, 6] count", "2");
             Gives("[5, 6] first", "#ok 5");
-            Gives("[5, 6] last \\ fill 0", "6");
+            Gives("[5, 6] last \\ default 0", "6");
             Gives("var a: [int]\na first", "#none");
             Gives("[5, 6] at 1", "#ok 6");
-            Gives("[5, 6] at 2 \\ fill 9", "9");
+            Gives("[5, 6] at 2 \\ default 9", "9");
             Gives("[5, 6] at (-1)", "#none");
             Gives("\"{[1, 2]} {[\"a\"]}\"", "\"[1, 2] [\"\"a\"\"]\"");
             Prints("[1, 2] print\n[yes] \\ string \\ print", "[1, 2]\n[yes]\n");
@@ -478,8 +479,8 @@ namespace Append.Test
             Gives("var a = [1, 2]\nfunc () 'f' {\n a ++= [3]\n a\n}\na = (() f)", "no");
             // through tags, optional values and cases
             Gives("type t = #a [int]\nvar x = [1]\nvar y = #a x\nx[0] := 2\ny | #a @l -> {\n var c = l\n c[0] := 3\n}\n\"{x} {y}\"", "\"[2] #a [1]\"");
-            Gives("var x: [int]? = #ok [1]\nvar y = x \\ fill []\ny[0] := 2\n\"{x} {y}\"", "\"#ok [1] [2]\"");
-            Gives("var x: [int]? = #none\nvar d = [1]\nvar y = x \\ fill d\ny[0] := 2\n\"{d} {y}\"", "\"[1] [2]\"");
+            Gives("var x: [int]? = #ok [1]\nvar y = x \\ default []\ny[0] := 2\n\"{x} {y}\"", "\"#ok [1] [2]\"");
+            Gives("var x: [int]? = #none\nvar d = [1]\nvar y = x \\ default d\ny[0] := 2\n\"{d} {y}\"", "\"[1] [2]\"");
             Gives("var x: [int]? = #ok [1]\nvar y = x \\ require\ny[0] := 2\n\"{x} {y}\"", "\"#ok [1] [2]\"");
             Gives("var x = [[1]]\nvar y = x first \\ require\ny[0] := 2\n\"{x} {y}\"", "\"[[1]] [2]\"");
             Gives("func () 'f' => [1]\nvar a = () f\na[0] := 2\n() f", "[1]");
@@ -563,14 +564,14 @@ namespace Append.Test
             Gives(_divide + "10 divide 0", "#none");
             Gives(_price + "5 price", "#ok 5");
             Gives(_price + "-5 price", "#err \"age -5\"");
-            Gives(_divide + "10 divide 2 \\ fill 7", "5");
-            Gives(_divide + "10 divide 0 \\ fill 7", "7");
+            Gives(_divide + "10 divide 2 \\ default 7", "5");
+            Gives(_divide + "10 divide 0 \\ default 7", "7");
             Gives(_price + "-1 price \\ recover 7", "7");
             Gives(_price + "5 price \\ recover 7", "5");
             Gives(_price + "20 price | #ok @p -> \"{p}\" | #err @m -> m", "\"10\"");
             Gives(_price + "-2 price | #ok @p -> \"{p}\" | #err @m -> m", "\"age -2\"");
             Gives(_divide + "10 divide 2 = #ok 5 & 10 divide 0 = #none", "yes");
-            Gives("var s: string? = #ok \"a\"\ns := #none\ns \\ fill \"b\"", "\"b\"");
+            Gives("var s: string? = #ok \"a\"\ns := #none\ns \\ default \"b\"", "\"b\"");
             Gives("var c: int? = #none\nc = #none ? c := #ok 3\nc = #none ? c := #ok 4\nc", "#ok 3");
             // #ok can be left out when returning, in every branch
             Gives("func n: int 'f' -> int?\n | 0 -> #none\n | 1 -> 10\n | 2 -> return 20\n | 3 -> #ok 30\n | _ -> { n * 10 }\n"
@@ -595,7 +596,7 @@ namespace Append.Test
             Prints(_divide + "func () 'm' {\n \"called\" print\n \"m\"\n}\nfunc n: int 'f' -> int! => 10 divide n \\ require (() m)\n5 f \\ print\n0 f \\ print", 
                 "#ok 2\ncalled\n#err \"m\"\n");
             // only the closest function is left
-            Gives(_divide + "func () 'f' -> int! {\n func n: int 'g' -> int? => 1 divide n \\ require\n 0 g \\ fill 8\n}\n() f", "#ok 8");
+            Gives(_divide + "func () 'f' -> int! {\n func n: int 'g' -> int? => 1 divide n \\ require\n 0 g \\ default 8\n}\n() f", "#ok 8");
             // in the main program
             Gives(_divide + "10 divide 5 \\ require \\ string", "\"2\"");
             Fails(_price + "-1 price \\ require \\ print", "line 5, column 12: age -1");
@@ -617,8 +618,8 @@ namespace Append.Test
             Fails("var x: foo? = #none", "line 1, column 1: Unknown type 'foo'.");
             Fails("func () 'f' -> void? => #none", "line 1, column 1: The type 'void?' does not exist, as there is no value.");
             Fails(_divide + "(1 divide 2) + 1", null);
-            Fails(_divide + "1 divide 2 \\ recover 1", "line 2, column 14: There is no function 'recover' for (int?, int). Use 'fill' to replace a missing value.");
-            Fails(_price + "1 price \\ fill 1", "line 5, column 11: There is no function 'fill' for (int!, int). Use 'recover' to replace an error.");
+            Fails(_divide + "1 divide 2 \\ recover 1", "line 2, column 14: There is no function 'recover' for (int?, int). Use 'default' to replace a missing value.");
+            Fails(_price + "1 price \\ default 1", "line 5, column 11: There is no function 'default' for (int!, int). Use 'recover' to replace an error.");
             Fails(_price + "1 price | #ok @p -> p", "line 5, column 3: The value #err _ is not handled.");
             // ignored errors
             const string ignored = "This can be an error, which is ignored: use 'require' or cases.";
@@ -660,7 +661,7 @@ namespace Append.Test
             Gives(area + "#rectangle (2.0, 3.0) \\ area", "6.0");
             Gives(area + "#empty \\ area", "0.0");
             Gives(area + "var s: shape = #circle 1.0\ns := #empty\n\"{s}: {s area}\"", "\"#empty: 0.0\"");
-            Gives("func n: float 'double' => n * 2.0\n" + shape + "#circle 2.0 double", "#circle 4.0");
+            Gives("func n: float 'double' => n * 2.0\n" + shape + "#circle (2.0 double)", "#circle 4.0");
             Prints(shape + "#circle 2.5 \\ print", "#circle 2.5\n");
             // equality
             Gives(shape + "#circle 1.0 = #circle 1.0 & #circle 1.0 != #circle 2.0 & #circle 1.0 = #circle 1.0", "yes");
@@ -757,7 +758,7 @@ namespace Append.Test
             Gives(shape + "func n: int 'f' -> shape? {\n var e = #empty\n e\n}\n0 f", "#ok #empty");
             Gives(shape + "var c = #circle 1.0\nvar l: [shape] = [c, #empty]\nl", "[#circle 1.0, #empty]");
             Gives(shape + "var c = #circle 1.0\nvar t: (shape, int) = (c, 1)\nt", "(#circle 1.0, 1)");
-            Gives("var x = #ok 5\nvar y: int? = x\nvar z: int! = x\ny fill 0 + (z recover 0)", "10");
+            Gives("var x = #ok 5\nvar y: int? = x\nvar z: int! = x\ny default 0 + (z recover 0)", "10");
             IsFormatted("type point = #point (int, int)\ntype pair = (int, int)\ntype o = #a | #b [int]\nfunc p: point 'f' q: #a int -> #none => #none\n#point (1, 2) = #point (3, 4)\nvar v: (#a int)? = #none");
 
             Fails("var p = #point (2, 3)\np := #empty", "line 2, column 6: The variable 'p' is of type #point (int, int) but the value is of type #empty.");
@@ -791,7 +792,7 @@ namespace Append.Test
             Gives("type a = #x | #y\ntype b = #y | #z\ntype c = a | b\nvar v: c = #z\nv", "#z");
             Gives("type a = #x int\ntype b = #x int\ntype c = a | b\nvar v: c = #x 1\nv", "#x 1");
             Gives("type r = int? | #err string\nfunc n: int 'f' -> int? => n\nvar v: r = 1 f\nv := #err \"e\"\nv", "#err \"e\"");
-            Gives("type r = #none | #ok int\nfunc n: int 'f' -> r => n = 0 ? #none else n\n(5 f \\ fill 1) + (0 f \\ fill 1)", "6");
+            Gives("type r = #none | #ok int\nfunc n: int 'f' -> r => n = 0 ? #none else n\n(5 f \\ default 1) + (0 f \\ default 1)", "6");
             // types containing themselves
             Gives("type tree = leaf | node\ntype leaf = #leaf\ntype node = #node (tree, tree)\nfunc t: tree 'size' -> int\n | #leaf -> 1\n | #node (@a, @b) -> a size + b size\n"
                 + "let n: node = #node (#leaf, #node (#leaf, #leaf))\nn size", "3");
@@ -856,7 +857,7 @@ namespace Append.Test
             Gives(json + "func j: json 'sum' -> int\n | @n: int -> n\n | @l: [json] -> l map 'sum' \\ reduce 0; '+'\n | _ -> 0\n[1, \"a\", [2, [3, 4]], #null] \\ sum", "10");
             // tuples, optional values, functions
             Gives("func v: (int | int^2 | int^3) 'f' => v | @a: int -> a | (@a, @b) -> a + b | (@a, _, 0) -> a | _: int^3 -> 0\n[5 f, (1, 2) f, (7, 1, 0) f, (7, 1, 1) f]", "[5, 3, 7, 0]");
-            Gives("var v: (int | string)? = #ok 5\nvar w = v \\ fill \"a\"\nv := #none\n\"{w} {v \\ fill \"a\"}\"", "\"5 a\"");
+            Gives("var v: (int | string)? = #ok 5\nvar w = v \\ default \"a\"\nv := #none\n\"{w} {v \\ default \"a\"}\"", "\"5 a\"");
             Gives("var t: ((int | string), int) = (\"a\", 1)\nt := (2, 3)\nt | (@n: int, @m) -> n + m | _ -> 0", "5");
             Gives("var v: (int | (int => int)) = @x => x + 1\nv | @n: int -> n | @f: (int => int) -> 5 f", "6");
             Gives("var f: ((int | string) => int) = @v => (v | @n: int -> n | _ -> 0)\n[1, 2] map f", "[1, 2]");
@@ -1010,7 +1011,7 @@ namespace Append.Test
             Gives("let r: {. x: int, f: int => int } = {. x = 5, f = @n => n + 1 }\nlet f = r.f\nr.x f", "6");
             Gives("type p = {. id: int | string, tags: [int] }\nvar a: p = {. tags = [], id = \"a\" }\na.id := 5\na", "{. id = 5, tags = [] }");
             Gives("type c = #c int\ntype s = c | #e\nlet a = {. s = #c 1 }\nvar b: {. s: s } = a\nb.s := #e\n(a, b)", "({. s = #c 1 }, {. s = #e })");
-            Gives(ada + "var o: person? = #ok ada\nlet n = (o \\ fill #person {. age = 0, name = \"?\" }).name\nn", "\"Ada\"");
+            Gives(ada + "var o: person? = #ok ada\nlet n = (o \\ default #person {. age = 0, name = \"?\" }).name\nn", "\"Ada\"");
             Gives("type person = #person {. person: int }\nlet a: person = #person {. person = 1 }\na.person", "1");
             Gives("var p = {. x = 1 }\n\"{p.x}{ {. y = 2 } }\"", "\"1{{. y = 2 }}\"");
             // patterns
@@ -1071,8 +1072,8 @@ namespace Append.Test
             Gives("var s = 0\n[#c 1, #c 2] loop #c @r { s += r }\n[{. x = 1, y = 2 }] loop {. y = @a }\n{ s += a }\ns", "5");
             Gives("func a: int 'divide' b: int => (a div b, a mod b)\nlet (@quotient, @rest) = 17 divide 5\n\"{quotient}, {rest}\"", "\"3, 2\"");
             Gives("let {. name = @n, size = (@w, _) } = {. name = \"A\", size = (3, 4) }\n(n, w)", "(\"A\", 3)");
-            Gives("let (@a: int?, @b: int) = (#ok 1, 2)\n(a \\ fill 5) + b", "3");
-            Gives("let (@a, @b) = (1, 2)\nfunc () 'g' => a + b\n[() g, [1] map (@x => x + a) \\ at 0 \\ fill 0]", "[3, 2]");
+            Gives("let (@a: int?, @b: int) = (#ok 1, 2)\n(a \\ default 5) + b", "3");
+            Gives("let (@a, @b) = (1, 2)\nfunc () 'g' => a + b\n[() g, [1] map (@x => x + a) \\ at 0 \\ default 0]", "[3, 2]");
             IsFormatted("func #point (@x: int, _: int) 'f' (@a: (int => int), @b: int); _: int | string\n  => 1\nlet (@x, @y) = (1, 2)\n[(1, 2)] map ((@a, @b) => a)\n[#c 1] map ((#c @r) => r)\n[1] map (_ => 0)\n[(1, 2)] loop (@a, @b) {\n  a print\n}\nlet f = @n: int; (@a: int, _: int) => a");
             Fails("func #point int^2 'f' => 1", "line 1, column 13: Expecting a name and a type, as the parameters tell the types that a function accepts: '@name: type'.");
             Fails("func #point (x: int, y: int) 'f' => 1", "line 1, column 14: The name of a value starts with '@' in a pattern: '@x: type'.");
@@ -1146,55 +1147,103 @@ namespace Append.Test
             Warns("any T func x: T 'f' {\n 5\n x\n}\n(1 f, \"a\" f)", "(1, \"a\")", "line 2, column 2: This has no effect, as its value is not used.");
         }
 
+        private void TestFallback()
+        {
+            Gives("let xs = [7]\nxs at 0 \\ default xs[9]", "7");
+            Gives("let n: int! = #ok 4\nn recover [1][9]", "4");
+            Gives("var d = [1 -> 2]\nd[1] default [1][9] += 3\nd[1]", "#ok 5");
+            const string notValue = "' cannot be used as a value, because it evaluates its second parameter only if it is needed.";
+            const string eager = " Both arguments are evaluated before the lambda runs.";
+            const string binary = "line 1, column 29: 'default" + notValue + " Write '@x; @y => x default y'." + eager;
+            const string negated = "column 33: 'default" + notValue + " Write '@x; @y => !(x default y)'." + eager;
+            Fails("let f: (int?; int => int) = 'default'", binary);
+            Fails("let f: (int!; int => int) = 'recover'", "line 1, column 29: 'recover" + notValue + " Write '@x; @y => x recover y'." + eager);
+            Fails("let f: (int?; int => int) = default", binary);
+            Fails("let f: (int?; int => bool) = 'default'", "line 1, column 30: 'default" + notValue);
+            Fails("let f = 'default'", "line 1, column 9: 'default" + notValue);
+            Fails("let f: (bool?; bool => bool) = !default", "line 1, " + negated);
+            Fails("let l: [string?] = [#none]\nl map default",
+                "line 2, column 7: 'default" + notValue + " Write a lambda, for example: @x => x default \"\"");
+            Fails("let l: [bool!] = [#ok yes]\nl map recover",
+                "line 2, column 7: 'recover" + notValue + " Write a lambda, for example: @x => x recover no");
+
+            // An unrelated overload must not make a native fallback available through negation.
+            const string otherDefault = "func a: int 'default' b: int -> int => a + b\n";
+            Fails(otherDefault + "let f: (bool?; bool => bool) = !default", "line 2, " + negated);
+            Fails(otherDefault + "let f: (bool?; bool => bool) = !'default'", "line 2, " + negated);
+            Fails("let default = 5\nlet f: (bool?; bool => bool) = !'default'", "line 2, " + negated);
+            const string otherRecover = "func a: int 'recover' b: int -> bool => a > b\n";
+            Fails(otherRecover + "let f: (bool!; bool => bool) = !recover",
+                "line 2, column 33: 'recover" + notValue + " Write '@x; @y => !(x recover y)'." + eager);
+            Gives(otherRecover + "let f: (int; int => bool) = !recover\n1 f 2", "yes");
+            Gives(otherDefault + "let f: (bool?; bool => bool) = @x; @y => !(x default y)\nlet x: bool? = #ok yes\nx f no", "no");
+            Gives("let x: int? = #none\nlet f: (int?; int => int) = @a; @b => a default b\nx f 8", "8");
+            Gives("let l: [int?] = [#ok 1, #none]\nl map @x => x default 0", "[1, 0]");
+            Gives("func a: int 'default' b: int -> int => a = 0 ? b else a\nlet f: (int; int => int) = 'default'\n0 f 4", "4");
+            Fails("func a: int 'default' b: int -> int => a = 0 ? b else a\nlet f: (int?; int => int) = 'default'", null);
+            Gives("let default = 5\ndefault + 1", "6");
+            Fails("func a: int 'inc' -> int => a + 1\n2 max inc inf", "line 2, column 7: To apply 'inc' to the result of 'max', write '\\' between them: 'max \\ inc'.");
+            Fails("func a: int 'inc' -> int => a + 1\n2 max inc undef", "line 2, column 7: To apply 'inc' to the result of 'max', write '\\' between them: 'max \\ inc'.");
+            Gives("func x: int? 'add' y: int => (x default 0) + y\nlet f = 'add'\nlet x: int? = #ok 3\nx f 8", "11");
+            const string fallback = "func () 'other' {\n \"called\" print\n 9\n}\n";
+            Prints(fallback + "let x: int? = #none\nx default () other \\ print", "called\n9\n");
+            Prints(fallback + "let x: int! = #err \"bad\"\nx recover () other \\ print", "called\n9\n");
+            Gives("func x: int? 'get' -> int! {\n let y: int! = #err \"bad\"\n x default (y require)\n}\n#ok 2 \\ get", "#ok 2");
+        }
+
         private void TestSpecialNumbers()
         {
-            Gives("[5 div 0, -5 div 0, 0 div 0, 5 mod 0]", "[#inf, -#inf, #undef, #undef]");
-            Gives("[9223372036854775806 + 1, -9223372036854775806 - 1, 9223372036854775806 + 9223372036854775806, 4611686018427387904 * 2, -4611686018427387904 * 2]", "[#inf, -#inf, #inf, #inf, -#inf]");
-            Gives("[9223372036854775805 + 1, 0 - 9223372036854775806, 4611686018427387903 * 2, 3037000500 * 3037000500, -4611686018427387904 * -2]", "[9223372036854775806, -9223372036854775806, 9223372036854775806, #inf, #inf]");
-            Gives("[5.0 / 0.0, -5.0 / 0.0, 0.0 / 0.0]", "[#inf, -#inf, #undef]");
-            Gives("var x: int = #inf\n[x - x, x + 1, x * -2, x div 5, 5 div x, 5 mod x, x mod 5, -x, x * 0, x div 0, x div x]", "[#undef, #inf, -#inf, #inf, 0, 5, #undef, -#inf, #undef, #inf, #undef]");
-            Gives("var x: float = #inf\n[x - x, x + 1.0, x * -2.0, x / 5.0, 5.0 / x, 5.0 mod x, x mod 5.0, -x, x * 0.0, x / 0.0, x / x]", "[#undef, #inf, -#inf, #inf, 0.0, 5.0, #undef, -#inf, #undef, #inf, #undef]");
-            Gives("var x: int = #undef\n[x + 1, x - x, x * 0, 1 div x, x mod 2, -x]", "[#undef, #undef, #undef, #undef, #undef, #undef]");
-            Gives("var x: int = #undef\n[x = x, x != x, x < 5, x > 5, x <= x, x >= x, x = 5, x < #inf, x > -#inf]", "[yes, no, no, no, yes, yes, no, no, no]");
-            Gives("var x: float = #undef\n[x = x, x != x, x < 5.0, x > 5.0, x <= x, x >= x, [x] = [x]]", "[yes, no, no, no, yes, yes, yes]");
-            Gives("[5 + #inf, #inf + 5, 5 - -#inf]", "[#inf, #inf, #inf]");
-            Gives("[1.5 < #inf, #inf < 1.5, -#inf < 1.5]", "[yes, no, yes]");
-            Gives("(-#inf float, #undef float, #inf int)", "(-#inf, #undef, #inf)");
-            Gives("var maximum: float = -#inf\nmaximum < -1e300", "yes");
-            Gives("([#inf, 5], [#inf, 5.5, -#inf])", "([#inf, 5], [#inf, 5.5, -#inf])");
-            Gives("func n: int 'f' => n = 0 ? #inf else n\n[0 f, 3 f]", "[#inf, 3]");
-            Gives("func n: int 'g' -> string\n | #undef -> \"undef\"\n | -#inf -> \"small\"\n | < 0 -> \"negative\"\n | #inf -> \"big\"\n | _ -> \"number\"\n[#undef, -#inf, -4, #inf, 4] map 'g'", "[\"undef\", \"small\", \"negative\", \"big\", \"number\"]");
-            Gives("type value = int | string\nfunc n: value 'h' -> string\n | #inf -> \"inf\"\n | _ -> \"x\"\n(#inf h, \"a\" h, 5 h)", "(\"inf\", \"x\", \"x\")");
-            Gives("type number = int | float\nfunc n: number 'h' -> string\n | @i: int -> i = #inf ? \"big int\" else \"int\"\n | @f: float -> f = #inf ? \"big float\" else \"float\"\n[(#inf int) h, (#inf float) h, 5 h]", "[\"big int\", \"big float\", \"int\"]");
-            Gives("type number = int | float\nfunc n: number 'h' => 1\n5 = #inf", "no");
-            Gives("[3, 9, 2] reduce (-#inf); @a; @b => a > b ? a else b", "9");
-            Gives("([3, #undef, 1, #inf, -#inf, 2] sort '<', [3.0, #undef, 1.0] sort '>')", "([-#inf, 1, 2, 3, #inf, #undef], [3.0, 1.0, #undef])");
+            Gives("[5 div 0, -5 div 0, 0 div 0, 5 mod 0]", "[inf, -inf, undef, undef]");
+            Gives("[9223372036854775806 + 1, -9223372036854775806 - 1, 9223372036854775806 + 9223372036854775806, 4611686018427387904 * 2, -4611686018427387904 * 2]", "[inf, -inf, inf, inf, -inf]");
+            Gives("[9223372036854775805 + 1, 0 - 9223372036854775806, 4611686018427387903 * 2, 3037000500 * 3037000500, -4611686018427387904 * -2]", "[9223372036854775806, -9223372036854775806, 9223372036854775806, inf, inf]");
+            Gives("[5.0 / 0.0, -5.0 / 0.0, 0.0 / 0.0]", "[inf, -inf, undef]");
+            Gives("var x: int = inf\n[x - x, x + 1, x * -2, x div 5, 5 div x, 5 mod x, x mod 5, -x, x * 0, x div 0, x div x]", "[undef, inf, -inf, inf, 0, 5, undef, -inf, undef, inf, undef]");
+            Gives("var x: float = inf\n[x - x, x + 1.0, x * -2.0, x / 5.0, 5.0 / x, 5.0 mod x, x mod 5.0, -x, x * 0.0, x / 0.0, x / x]", "[undef, inf, -inf, inf, 0.0, 5.0, undef, -inf, undef, inf, undef]");
+            Gives("var x: int = undef\n[x + 1, x - x, x * 0, 1 div x, x mod 2, -x]", "[undef, undef, undef, undef, undef, undef]");
+            Gives("var x: int = undef\n[x = x, x != x, x < 5, x > 5, x <= x, x >= x, x = 5, x < inf, x > -inf]", "[yes, no, no, no, yes, yes, no, no, no]");
+            Gives("var x: float = undef\n[x = x, x != x, x < 5.0, x > 5.0, x <= x, x >= x, [x] = [x]]", "[yes, no, no, no, yes, yes, yes]");
+            Gives("[5 + inf, inf + 5, 5 - -inf]", "[inf, inf, inf]");
+            Gives("[1.5 < inf, inf < 1.5, -inf < 1.5]", "[yes, no, yes]");
+            Gives("(-inf float, undef float, inf int)", "(-inf, undef, inf)");
+            Gives("var maximum: float = -inf\nmaximum < -1e300", "yes");
+            Gives("([inf, 5], [inf, 5.5, -inf])", "([inf, 5], [inf, 5.5, -inf])");
+            Gives("func n: int 'f' => n = 0 ? inf else n\n[0 f, 3 f]", "[inf, 3]");
+            Gives("func n: int 'g' -> string\n | undef -> \"undef\"\n | -inf -> \"small\"\n | < 0 -> \"negative\"\n | inf -> \"big\"\n | _ -> \"number\"\n[undef, -inf, -4, inf, 4] map 'g'", "[\"undef\", \"small\", \"negative\", \"big\", \"number\"]");
+            Gives("type value = int | string\nfunc n: value 'h' -> string\n | inf -> \"inf\"\n | _ -> \"x\"\n(inf h, \"a\" h, 5 h)", "(\"inf\", \"x\", \"x\")");
+            Gives("type number = int | float\nfunc n: number 'h' -> string\n | @i: int -> i = inf ? \"big int\" else \"int\"\n | @f: float -> f = inf ? \"big float\" else \"float\"\n[(inf int) h, (inf float) h, 5 h]", "[\"big int\", \"big float\", \"int\"]");
+            Gives("type number = int | float\nfunc n: number 'h' => 1\n5 = inf", "no");
+            Gives("[3, 9, 2] reduce (-inf); @a; @b => a > b ? a else b", "9");
+            Gives("([3, undef, 1, inf, -inf, 2] sort '<', [3.0, undef, 1.0] sort '>')", "([-inf, 1, 2, 3, inf, undef], [3.0, 1.0, undef])");
             Gives("[5 finite, (5 div 0) finite, (0 div 0) finite]", "[#ok 5, #none, #none]");
-            Gives("((1.0 / 0.0) finite, [1, #inf] map 'finite')", "(#none, [#ok 1, #none])");
-            Gives("let v: int? = #ok (-#inf)\nv | #ok -#inf -> \"min\" | _ -> \"other\"", "\"min\"");
-            Gives("[1, 2] at #inf", "#none");
-            Gives("1..=#inf", "1..=#inf");
-            Gives("[1..=#inf \\ count, 1..<#inf \\ count, 5..=-#inf \\ count]", "[#inf, #inf, 0]");
-            Gives("var s = 0\n1..=#inf loop @i { i > 3 ? break\n s += i }\ns", "6");
-            Gives("any T like int func l: [T] 'max' -> T {\n var m: T = -#inf\n l loop @x { x > m ? m := x }\n m\n}\n([1, 5] max, [1.5] max)", "(5, 1.5)");
-            Gives("func l: [int] 'average' => (l reduce 0; '+') div l count\n([1, 2, 3] average, [] average)", "(2, #undef)");
-            Gives("(1e30 int, -1e30 int, (0.0 / 0.0) int, (5 div 0) float, (-5 div 0) float, (0 div 0) float)", "(#inf, -#inf, #undef, #inf, -#inf, #undef)");
-            Gives("\"{1 / 0} {-1.0 / 0.0}\"", "\"#inf -#inf\"");
-            Gives("{. x = 5 } = {. x = #inf }", "no");
-            IsFormatted("var x: int = #undef\nx = (-#inf) ? -#inf else 5 - #inf\nx f (-#inf)");
-            IsFormatted("func n: int 'g' -> string\n  | #undef -> \"undef\"\n  | -#inf -> \"small\"\n  | < 0 -> \"negative\"\n  | #inf -> \"big\"\n  | _ -> \"number\"");
-            Fails("var m = #inf", "line 1, column 9: #inf can be an int or a float: write for example '#inf float', or store it in a variable with a type.");
-            Fails("#inf print", "line 1, column 1: #inf can be an int or a float: write for example '#inf float', or store it in a variable with a type.");
-            Fails("let s: string = #inf", "line 1, column 17: #inf is a number but a value of type string is needed.");
-            Fails("type number = int | float\nfunc n: number 'h' -> int\n | #inf -> 1\n | _ -> 2", "line 3, column 4: #inf can be an int or a float: write for example '#inf float', or store it in a variable with a type.");
-            Fails("type t = #inf | #a", "line 1, column 10: '#inf' is a number, so it cannot be the name of a tag.");
-            Fails("type t = #undef int", "line 1, column 10: '#undef' is a number, so it cannot be the name of a tag.");
-            Fails("[1, 2][5 div 0]", "line 1, column 7: There is no element #inf: the list goes from 0 to 1.");
-            Fails("#undef..=5", "line 1, column 7: A range cannot start with #undef.");
-            Fails("1..=#undef", "line 1, column 2: A range cannot end with #undef.");
+            Gives("((1.0 / 0.0) finite, [1, inf] map 'finite')", "(#none, [#ok 1, #none])");
+            Gives("let v: int? = #ok (-inf)\nv | #ok -inf -> \"min\" | _ -> \"other\"", "\"min\"");
+            Gives("[1, 2] at inf", "#none");
+            Gives("1..=inf", "1..=inf");
+            Gives("[1..=inf \\ count, 1..<inf \\ count, 5..=-inf \\ count]", "[inf, inf, 0]");
+            Gives("var s = 0\n1..=inf loop @i { i > 3 ? break\n s += i }\ns", "6");
+            Gives("any T like int func l: [T] 'max' -> T {\n var m: T = -inf\n l loop @x { x > m ? m := x }\n m\n}\n([1, 5] max, [1.5] max)", "(5, 1.5)");
+            Gives("func l: [int] 'average' => (l reduce 0; '+') div l count\n([1, 2, 3] average, [] average)", "(2, undef)");
+            Gives("(1e30 int, -1e30 int, (0.0 / 0.0) int, (5 div 0) float, (-5 div 0) float, (0 div 0) float)", "(inf, -inf, undef, inf, -inf, undef)");
+            Gives("\"{1 / 0} {-1.0 / 0.0}\"", "\"inf -inf\"");
+            Gives("{. x = 5 } = {. x = inf }", "no");
+            IsFormatted("var x: int = undef\nx = (-inf) ? -inf else 5 - inf\nx f (-inf)");
+            IsFormatted("func n: int 'g' -> string\n  | undef -> \"undef\"\n  | -inf -> \"small\"\n  | < 0 -> \"negative\"\n  | inf -> \"big\"\n  | _ -> \"number\"");
+            Fails("var m = inf", "line 1, column 9: inf can be an int or a float: write for example 'inf float', or store it in a variable with a type.");
+            Fails("inf print", "line 1, column 1: inf can be an int or a float: write for example 'inf float', or store it in a variable with a type.");
+            Fails("let s: string = inf", "line 1, column 17: inf is a number but a value of type string is needed.");
+            Fails("type number = int | float\nfunc n: number 'h' -> int\n | inf -> 1\n | _ -> 2", "line 3, column 4: inf can be an int or a float: write for example 'inf float', or store it in a variable with a type.");
+            Gives("type t = #inf | #undef\nlet v: t = #inf\nv", "#inf");
+            Gives("let `inf` = 7\n`inf`", "7");
+            Gives("let p = {. `undef` = 3 }\np.undef", "3");
+            Fails("let inf = 3", null);
+            Fails("type t = inf | #a", "line 1, column 10: Missing type.");
+            Fails("type t = undef int", "line 1, column 10: Missing type.");
+            Fails("[1, 2][5 div 0]", "line 1, column 7: There is no element inf: the list goes from 0 to 1.");
+            Fails("undef..=5", "line 1, column 6: A range cannot start with undef.");
+            Fails("1..=undef", "line 1, column 2: A range cannot end with undef.");
             Fails("9223372036854775807", "line 1, column 1: Number out of range: 9223372036854775807");
             Fails("-9223372036854775807", "line 1, column 1: Number out of range: -9223372036854775807");
-            Fails("func n: int 'g' -> string\n | #undef -> \"undef\"\n | -#inf -> \"small\"\n | < 0 -> \"negative\"\n | #inf -> \"big\"\n", null);
+            Fails("func n: int 'g' -> string\n | undef -> \"undef\"\n | -inf -> \"small\"\n | < 0 -> \"negative\"\n | inf -> \"big\"\n", null);
         }
 
         private void TestDictionaries()
@@ -1209,29 +1258,29 @@ namespace Append.Test
             Fails("var d = [5]\nd[0] require += 2", "line 2, column 14: 'require' is only useful here for a key that can be missing in a dictionary.");
             Fails("var d = [1 -> 5]\nfunc () 'f' {\n d[1] require += 2\n}", null);
             IsFormatted("d[1] require \"missing\" += 2\nd[1] require += 2");
-            Gives("var c: [string -> int] = []\n[\"a\", \"b\", \"a\"] loop @w { c[w] fill 0 += 1 }\nc", "[\"a\" -> 2, \"b\" -> 1]");
-            Gives("var g: [int -> [int]]\n1..=5 loop @n { g[n mod 2] fill [] ++= [n] }\ng", "[1 -> [1, 3, 5], 0 -> [2, 4]]");
-            Gives("var c = [1 -> 5]\nc[1] \\ fill 0 *= 2\nc[2] fill (-3) -= 2\nc", "[1 -> 10, 2 -> -5]");
-            Gives("var c: [string -> bool]\nc[\"a\"] fill yes &= no\nc[\"b\"] fill yes &= yes\nc", "[\"a\" -> no, \"b\" -> yes]");
-            Gives("var n = 0\nvar c: [int -> int]\nfunc () 'following' -> int {\n n += 1\n n\n}\nc[() following] fill 10 += 1\n(n, c)", "(1, [1 -> 11])");
-            Gives("var l = [[\"a\" -> 1], [\"b\" -> 2]]\nl[1][\"b\"] fill 0 += 1\nl[0][\"b\"] fill 0 += 1\nl", "[[\"a\" -> 1, \"b\" -> 1], [\"b\" -> 3]]");
-            Gives("var p = {. names = [\"a\" -> 1.5] }\np.names[\"b\"] fill 0.0 += 2.0\np", "{. names = [\"a\" -> 1.5, \"b\" -> 2.0] }");
-            Gives("var a = [\"x\" -> 1]\nvar b = a\nb[\"x\"] fill 0 += 1\n(a, b)", "([\"x\" -> 1], [\"x\" -> 2])");
-            Gives("any K func l: [K] 'counts' -> [K -> int] {\n var r: [K -> int]\n l loop @x { r[x] fill 0 += 1 }\n r\n}\n([1, 2, 1] counts, [\"a\"] counts)", "([1 -> 2, 2 -> 1], [\"a\" -> 1])");
-            Fails("var c = [\"a\" -> 1]\nc[\"a\"] fill 0 := 2", "line 2, column 15: ':=' replaces the value without reading it, so 'fill' has no use.");
-            Fails("var c = [1]\nc[0] fill 0 += 2", "line 2, column 13: 'fill' is only useful here for a key that can be missing in a dictionary.");
-            Fails("var c = [\"a\" -> 1]\nc[\"a\"] fill \"x\" += 2", null);
-            Fails("var c = [\"a\" -> 1]\nc[\"a\"] fill 0 += \"x\"", null);
-            Fails("let c = [\"a\" -> 1]\nc[\"a\"] fill 0 += 1", null);
-            Fails("var c = 5\nc fill 0 += 1", null);
-            IsFormatted("c[\"a\"] fill (-3) += 1\nc[1] fill [] ++= [x]");
+            Gives("var c: [string -> int] = []\n[\"a\", \"b\", \"a\"] loop @w { c[w] default 0 += 1 }\nc", "[\"a\" -> 2, \"b\" -> 1]");
+            Gives("var g: [int -> [int]]\n1..=5 loop @n { g[n mod 2] default [] ++= [n] }\ng", "[1 -> [1, 3, 5], 0 -> [2, 4]]");
+            Gives("var c = [1 -> 5]\nc[1] \\ default 0 *= 2\nc[2] default (-3) -= 2\nc", "[1 -> 10, 2 -> -5]");
+            Gives("var c: [string -> bool]\nc[\"a\"] default yes &= no\nc[\"b\"] default yes &= yes\nc", "[\"a\" -> no, \"b\" -> yes]");
+            Gives("var n = 0\nvar c: [int -> int]\nfunc () 'following' -> int {\n n += 1\n n\n}\nc[() following] default 10 += 1\n(n, c)", "(1, [1 -> 11])");
+            Gives("var l = [[\"a\" -> 1], [\"b\" -> 2]]\nl[1][\"b\"] default 0 += 1\nl[0][\"b\"] default 0 += 1\nl", "[[\"a\" -> 1, \"b\" -> 1], [\"b\" -> 3]]");
+            Gives("var p = {. names = [\"a\" -> 1.5] }\np.names[\"b\"] default 0.0 += 2.0\np", "{. names = [\"a\" -> 1.5, \"b\" -> 2.0] }");
+            Gives("var a = [\"x\" -> 1]\nvar b = a\nb[\"x\"] default 0 += 1\n(a, b)", "([\"x\" -> 1], [\"x\" -> 2])");
+            Gives("any K func l: [K] 'counts' -> [K -> int] {\n var r: [K -> int]\n l loop @x { r[x] default 0 += 1 }\n r\n}\n([1, 2, 1] counts, [\"a\"] counts)", "([1 -> 2, 2 -> 1], [\"a\" -> 1])");
+            Fails("var c = [\"a\" -> 1]\nc[\"a\"] default 0 := 2", "line 2, column 18: ':=' replaces the value without reading it, so 'default' has no use.");
+            Fails("var c = [1]\nc[0] default 0 += 2", "line 2, column 16: 'default' is only useful here for a key that can be missing in a dictionary.");
+            Fails("var c = [\"a\" -> 1]\nc[\"a\"] default \"x\" += 2", null);
+            Fails("var c = [\"a\" -> 1]\nc[\"a\"] default 0 += \"x\"", null);
+            Fails("let c = [\"a\" -> 1]\nc[\"a\"] default 0 += 1", null);
+            Fails("var c = 5\nc default 0 += 1", null);
+            IsFormatted("c[\"a\"] default (-3) += 1\nc[1] default [] ++= [x]");
             Gives("let a = [\"Ada\" -> 36, \"Tim\" -> 12]\n(a[\"Ada\"], a[\"Zoe\"], a count, a keys, a values, a has \"Tim\", a has \"x\")", "(#ok 36, #none, 2, [\"Ada\", \"Tim\"], [36, 12], yes, no)");
             Gives("var a: [string -> int] = []\na[\"x\"] := 1\na[\"y\"] := 2\na[\"x\"] := 3\na", "[\"x\" -> 3, \"y\" -> 2]");
             Gives("var a: [string -> int]\nlet b = a\na ++= [\"a\" -> 1, \"b\" -> 2]\na ++= [\"a\" -> 5]\n(a, a without \"a\", a without \"c\", b)", "([\"a\" -> 5, \"b\" -> 2], [\"b\" -> 2], [\"a\" -> 5, \"b\" -> 2], [])");
             Gives("[\"a\" -> 1, \"b\" -> 2] ++ [\"c\" -> 3, \"a\" -> 4]", "[\"a\" -> 4, \"b\" -> 2, \"c\" -> 3]");
-            Gives("var c: [string -> int] = []\n[\"a\", \"b\", \"a\"] loop @w { c[w] := c[w] fill 0 + 1 }\nc", "[\"a\" -> 2, \"b\" -> 1]");
+            Gives("var c: [string -> int] = []\n[\"a\", \"b\", \"a\"] loop @w { c[w] := c[w] default 0 + 1 }\nc", "[\"a\" -> 2, \"b\" -> 1]");
             Gives("var a = [\"x\" -> 1]\nvar b = a\nb[\"x\"] := 2\nb[\"y\"] := 2\n(a, b)", "([\"x\" -> 1], [\"x\" -> 2, \"y\" -> 2])");
-            Gives("var a = [\"x\" -> [1]]\nvar b = a[\"x\"] fill []\nb[0] := 2\n(a, b)", "([\"x\" -> [1]], [2])");
+            Gives("var a = [\"x\" -> [1]]\nvar b = a[\"x\"] default []\nb[0] := 2\n(a, b)", "([\"x\" -> [1]], [2])");
             Gives("func d: [int -> int] 'add' -> [int -> int] {\n var r = d\n r[5] := 6\n r\n}\nlet d = [1 -> 2]\n(d add, d)", "([1 -> 2, 5 -> 6], [1 -> 2])");
             Gives("[\"a\" -> 1, \"b\" -> 2] = [\"b\" -> 2, \"a\" -> 1]", "yes");
             Gives("[\"a\" -> 1, \"b\" -> 2] = [\"b\" -> 1, \"a\" -> 1]", "no");
@@ -1248,9 +1297,9 @@ namespace Append.Test
             Gives("type color = #red | #rgb int^3\nlet n: [color -> string] = [#red -> \"red\", #rgb (1, 2, 3) -> \"x\"]\n(n[#rgb (1, 2, 3)], n[#red], n[#rgb (3, 2, 1)])", "(#ok \"x\", #ok \"red\", #none)");
             Gives("type color = #red | #rgb int^3\nfunc n: [color -> color] 'f' => n[#red]\nlet n = [#red -> #red]\nn f", "#ok #red");
             Gives("type key = int | string\nlet d: [key -> int] = [1 -> 1, \"1\" -> 2]\n(d[1], d[\"1\"], d[\"2\"])", "(#ok 1, #ok 2, #none)");
-            Gives("([1.5 -> 1, #undef -> 2, #inf -> 3][#undef], [#inf -> 1, 2 -> #inf])", "(#ok 2, [#inf -> 1, 2 -> #inf])");
+            Gives("([1.5 -> 1, undef -> 2, inf -> 3][undef], [inf -> 1, 2 -> inf])", "(#ok 2, [inf -> 1, 2 -> inf])");
             Gives("type json = int | string | [json] | [string -> json] | #null\nfunc j: json 'size' -> int\n | @l: [json] -> l map 'size' \\ reduce 0; '+'\n | @o: [string -> json] -> o values \\ size\n | _ -> 1\nlet j: json = [\"a\" -> 1, \"b\" -> [1, 2], \"c\" -> [\"d\" -> #null], \"e\" -> []]\n(j size, j)", "(4, [\"a\" -> 1, \"b\" -> [1, 2], \"c\" -> [\"d\" -> #null], \"e\" -> []])");
-            Gives("any K, V func d: [K -> V] 'get' k: K; other: V -> V => d[k] fill other\n([\"a\" -> 1] get \"b\"; 5, [1 -> 1.5] get 1; 0.0)", "(5, 1.5)");
+            Gives("any K, V func d: [K -> V] 'get' k: K; other: V -> V => d[k] default other\n([\"a\" -> 1] get \"b\"; 5, [1 -> 1.5] get 1; 0.0)", "(5, 1.5)");
             Gives("any K, V func d: [K -> V] 'swap' -> [V -> K] {\n var r: [V -> K] = []\n d loop (@k, @v) { r[v] := k }\n r\n}\n[\"a\" -> 1, \"b\" -> 2] swap", "[1 -> \"a\", 2 -> \"b\"]");
             Gives("type K-V-table = [K -> V]\nlet t: string-int-table = [\"a\" -> 1]\nt[\"a\"]", "#ok 1");
             Gives("type point = {. x: int, names: [string -> int] }\nvar p: point = {. x = 1, names = [] }\np.names[\"a\"] := 5\np", "{. x = 1, names = [\"a\" -> 5] }");
@@ -1263,9 +1312,9 @@ namespace Append.Test
             Gives("let d: [int -> string] = [5 -> \"five\"]\nd[5] \\ require", "\"five\"");
             Gives("var d: [int -> int] = []\n0..<50000 loop @i { d ++= [i -> i]\n d[i mod 10] := i }\n(d count, d[3])", "(50000, #ok 49993)");
             Gives("\"{[\"a\" -> 1]}\"", "\"[\"\"a\"\" -> 1]\"");
-            IsFormatted("let a: [string -> int] = [\"Ada\" -> 30 + 6, \"Tim\" -> 12]\nvar b: [(int | string) -> [int -> int]] = []\na[\"Ada\"] fill 0 + 1\na loop (@name, @age) {\n  name print\n}");
-            Fails("var c = [\"a\" -> 1]\nc[\"a\"] += 1", "line 2, column 8: There may be no value for this key. Tell what to use in this case, for example: c[\"a\"] fill 0 += 1");
-            Fails("var c = [\"a\" -> \"x\"]\nc[\"a\"] ++= \"y\"", "line 2, column 8: There may be no value for this key. Tell what to use in this case, for example: c[\"a\"] fill \"\" ++= \"y\"");
+            IsFormatted("let a: [string -> int] = [\"Ada\" -> 30 + 6, \"Tim\" -> 12]\nvar b: [(int | string) -> [int -> int]] = []\na[\"Ada\"] default 0 + 1\na loop (@name, @age) {\n  name print\n}");
+            Fails("var c = [\"a\" -> 1]\nc[\"a\"] += 1", "line 2, column 8: There may be no value for this key. Tell what to use in this case, for example: c[\"a\"] default 0 += 1");
+            Fails("var c = [\"a\" -> \"x\"]\nc[\"a\"] ++= \"y\"", "line 2, column 8: There may be no value for this key. Tell what to use in this case, for example: c[\"a\"] default \"\" ++= \"y\"");
             Fails("var c = [\"a\" -> [1, 2]]\nc[\"a\"][0] := 1", null);
             Fails("[\"a\" -> 1, \"a\" -> 2]", "line 1, column 12: The key \"a\" is several times in the dictionary.");
             Fails("var d: [(int => int) -> int]", "line 1, column 1: A function cannot be the key of a dictionary, as functions cannot be compared.");
@@ -1329,7 +1378,7 @@ namespace Append.Test
             Gives("var l = [1, 2, 3]\nl \\=\n  without 1 \\\n  dropAt 0\nl", "[3]");
             Gives("var l = [[3, 1], [2]]\nl[0] \\= sort '<'\nl[0] \\= without 1 \\ without 7\nl", "[[3], [2]]");
             Gives("var g = [{. cards = [1, 2], name = \"a\" }]\ng[0].cards \\= dropAt 1\ng", "[{. cards = [1], name = \"a\" }]");
-            Gives("var d: [int -> [int]]\nd[1] fill [3, 1] \\= sort '<'\nd[1] require \\= dropAt 0\nd", "[1 -> [3]]");
+            Gives("var d: [int -> [int]]\nd[1] default [3, 1] \\= sort '<'\nd[1] require \\= dropAt 0\nd", "[1 -> [3]]");
             Gives("var d = [\"a\" -> 1, \"b\" -> 2]\nd \\= without \"a\"\nd", "[\"b\" -> 2]");
             Gives("var x = 5\nfunc n: int 'double' => n * 2\nx \\= double \\ double\nx", "20");
             Gives("var a = [1, 2]\nvar b = a\nb \\= dropAt 0\n(a, b)", "([1, 2], [2])");
@@ -1338,8 +1387,8 @@ namespace Append.Test
             Gives("([1, 2, 1] has 2, [1] has 2, [1, 2, 1] without 1, [1] without 5)", "(yes, no, [2], [1])");
             Gives("([\"a\", \"b\", \"c\"] dropAt 1, [(1, \"a\")] has (1, \"a\"), [[1], [2]] without [1])", "([\"a\", \"c\"], yes, [[2]])");
             Gives("([1] at 0, [\"a\"] at 0, [1.5] first, [(1, 2)] last, [[1]] first)", "(#ok 1, #ok \"a\", #ok 1.5, #ok (1, 2), #ok [1])");
-            Gives("([1.5, #undef] without #undef, [#inf, 1] has #inf)", "([1.5], yes)");
-            Fails("var d = [1 -> [1]]\nd[1] \\= dropAt 0", "line 2, column 6: There may be no value for this key. Tell what to use in this case, for example: d[1] fill [] \\= ...");
+            Gives("([1.5, undef] without undef, [inf, 1] has inf)", "([1.5], yes)");
+            Fails("var d = [1 -> [1]]\nd[1] \\= dropAt 0", "line 2, column 6: There may be no value for this key. Tell what to use in this case, for example: d[1] default [] \\= ...");
             Fails("var l = [1, 2]\nl \\= count", "line 2, column 6: The variable 'l' is of type [int] but the value is of type int.");
             Fails("var l = [[1, 2]]\nl[0] \\= count", "line 2, column 6: The element of 'l' is of type [int] but the value is of type int.");
             Fails("let l = [1, 2]\nl \\= without 1", "line 2, column 1: 'l' cannot be modified, as it is defined with 'let'.");
@@ -1375,14 +1424,14 @@ namespace Append.Test
             Gives("\"ab\" repeat 3", "\"ababab\"");
             Gives("\"ab\" repeat 0", "\"\"");
             Gives("\"ab\" repeat (-1)", "\"\"");
-            Fails("\"ab\" repeat #inf", "line 1, column 6: A string cannot be repeated #inf times.");
+            Fails("\"ab\" repeat inf", "line 1, column 6: A string cannot be repeated inf times.");
             Fails("\"ab\" repeat 1000000000000", "line 1, column 6: The string would be too long.");
             Gives("\"ab\" left 4", "\"ab  \"");
             Gives("\"ab\" right 4", "\"  ab\"");
             Gives("\"abcde\" left 4", "\"abcde\"");
             Gives("\"e\u0301\" right 3 \\ count", "4"); // two spaces, as the accent is not seen separately
             Gives("\"{5 string \\ right 3}|\"", "\"  5|\"");
-            Fails("\"ab\" left #undef", "line 1, column 6: The width of a text cannot be #undef.");
+            Fails("\"ab\" left undef", "line 1, column 6: The width of a text cannot be undef.");
         }
 
         private void TestMissingPipe()
@@ -1391,13 +1440,13 @@ namespace Append.Test
             const string hint = "To apply 'inc' to the result of 'inc', write '\\' between them: 'inc \\ inc'.";
             const string quotes = " To use it as a value, write it between quotes.";
             Fails(inc + "5 inc inc", "line 4, column 7: " + hint + quotes);
-            Fails(inc + "5 inc inc print", "line 4, column 7: " + hint + quotes);
+            Fails(inc + "5 inc inc print", null);
             Fails(inc + "\"{5 inc inc}\"", "line 4, column 9: " + hint + quotes);
             Fails(inc + "5 inc plus 3", "line 4, column 7: To apply 'plus' to the result of 'inc', write '\\' between them: 'inc \\ plus'.");
             Fails(inc + "5 half require", "line 4, column 8: To apply 'require' to the result of 'half', write '\\' between them: 'half \\ require'.");
             Fails("[2, 1] sorted map @x => x", "line 1, column 15: To apply 'map' to the result of 'sorted', write '\\' between them: 'sorted \\ map'.");
             Gives(inc + "5 inc \\ inc", "7");
-            Gives(inc + "5 plus 3 inc", "9");
+            Gives(inc + "5 plus (3 inc)", "9");
             Gives(inc + "let inc = 3\n5 plus inc", "8");
             Gives(inc + "5 half \\ require \\ plus 3", "5");
 
@@ -1415,10 +1464,10 @@ namespace Append.Test
             Gives("[1, 2, 3] takeLast 2", "[2, 3]");
             Gives("[1, 2, 3] skipLast 2", "[1]");
             Gives("[1, 2, 3] take 5", "[1, 2, 3]");
-            Gives("[1, 2, 3] skip #inf", "[]");
+            Gives("[1, 2, 3] skip inf", "[]");
             Gives("[1, 2, 3] takeLast (-1)", "[]");
             Gives("[1, 2, 3] skipLast 0", "[1, 2, 3]");
-            Fails("[1, 2] take #undef", "line 1, column 8: The number of elements cannot be #undef.");
+            Fails("[1, 2] take undef", "line 1, column 8: The number of elements cannot be undef.");
             Gives("var a = [[1], [2]]\nvar b = a take 1\nb[0][0] := 5\na", "[[1], [2]]");
             Gives("var a = [1, 2, 3]\na \\= skip 1 \\ take 1\na", "[2]");
 
@@ -1436,7 +1485,7 @@ namespace Append.Test
             Gives("\"hello\" at (-1)", "#none");
             Gives(accents + " at 3", "#ok \"\U0001F600\"");
             Gives(accents + " at 4", "#none");
-            Gives("\"hello\" first \\ fill \"?\"", "\"h\"");
+            Gives("\"hello\" first \\ default \"?\"", "\"h\"");
             Gives(accents + " last", "#ok \"\U0001F600\"");
             Gives("\"\" last", "#none");
             Gives("[\"a\"] at 0", "#ok \"a\"");
@@ -1460,14 +1509,14 @@ namespace Append.Test
             Gives("(-1) codepoint", "#none");
             Gives("55296 codepoint", "#none");
             Gives("1114112 codepoint", "#none");
-            Gives("#inf codepoint", "#none");
-            Gives("233 codepoint \\ fill \"?\" \\ ordinal", "233");
-            Gives("(-1) codepoint \\ fill \"?\"", "\"?\"");
+            Gives("inf codepoint", "#none");
+            Gives("233 codepoint \\ default \"?\" \\ ordinal", "233");
+            Gives("(-1) codepoint \\ default \"?\"", "\"?\"");
             Gives("func c: codepoint 'digit' -> int?\n  => c >= \"0\" & c <= \"9\" ? c ordinal - \"0\" ordinal else #none\nfunc text: string 'number' -> int? {\n  var n = 0\n  text codes \\ loop @c { n := n * 10 + (c digit \\ require) }\n  text count > 0 ? n else #none\n}\n\"125\" number", "#ok 125");
             Gives("func c: codepoint 'digit' -> int?\n  => c >= \"0\" & c <= \"9\" ? c ordinal - \"0\" ordinal else #none\nfunc text: string 'number' -> int? {\n  var n = 0\n  text codes \\ loop @c { n := n * 10 + (c digit \\ require) }\n  text count > 0 ? n else #none\n}\n\"12a\" number", "#none");
             Gives("func c: codepoint 'digit' -> int?\n  => c >= \"0\" & c <= \"9\" ? c ordinal - \"0\" ordinal else #none\nfunc text: string 'number' -> int? {\n  var n = 0\n  text codes \\ loop @c { n := n * 10 + (c digit \\ require) }\n  text count > 0 ? n else #none\n}\n\"\" number", "#none");
-            Gives("func c: codepoint 'shifted' {\n  c < \"a\" or c > \"z\" ? return c\n  (c ordinal - \"a\" ordinal + 3) mod 26 + \"a\" ordinal \\ codepoint \\ fill c\n}\n\"hello xyz\" codes \\ map 'shifted' \\ join \"\"", "\"khoor abc\"");
-            Gives("var counts: [codepoint -> int]\n\"hello\" codes \\ loop @c { counts[c] fill 0 += 1 }\n(counts[\"l\"], counts)", "(#ok 2, [\"h\" -> 1, \"e\" -> 1, \"l\" -> 2, \"o\" -> 1])");
+            Gives("func c: codepoint 'shifted' {\n  c < \"a\" or c > \"z\" ? return c\n  (c ordinal - \"a\" ordinal + 3) mod 26 + \"a\" ordinal \\ codepoint \\ default c\n}\n\"hello xyz\" codes \\ map 'shifted' \\ join \"\"", "\"khoor abc\"");
+            Gives("var counts: [codepoint -> int]\n\"hello\" codes \\ loop @c { counts[c] default 0 += 1 }\n(counts[\"l\"], counts)", "(#ok 2, [\"h\" -> 1, \"e\" -> 1, \"l\" -> 2, \"o\" -> 1])");
             Gives("\"hello\" has \"l\"", "yes");
             Gives("\"hello\" has \"lo\"", "yes");
             Gives("\"hello\" has \"ol\"", "no");
@@ -1532,7 +1581,7 @@ namespace Append.Test
             Gives("\"1,234\" parseInt", "#none");
             Gives("\"9223372036854775807\" parseInt", "#none");
             Gives("\"99999999999999999999\" parseInt", "#none");
-            Gives("\"#inf\" parseInt", "#none");
+            Gives("\"inf\" parseInt", "#none");
             Gives("\"23.40\" parseFloat", "#ok 23.4");
             Gives("\"12\" parseFloat", "#ok 12.0");
             Gives("\" 1.5 \" parseFloat", "#ok 1.5");
@@ -1591,7 +1640,7 @@ namespace Append.Test
             Gives("-1234.5 string \"en-US\"", "\"-1234.5\"");
             Gives("4.0 string \"fr-FR\"", "\"4,0\"");
             Gives("1234 string \"fr-FR\"", "\"1234\"");
-            Gives("(1.0 / 0.0) string \"fr-FR\"", "\"#inf\"");
+            Gives("(1.0 / 0.0) string \"fr-FR\"", "\"inf\"");
             Gives("let c = app.culture\n(\"1.5\" parseFloat c) = (\"1.5\" parseFloat app.culture)", "yes");
             Gives("func s: string 'parseLocal' => s parseFloat app.culture\n\"12\" parseLocal", "#ok 12.0");
             Fails("\"1\" parseFloat \"french\"", "line 1, column 5: There is no culture 'french'. Write for example \"en-US\" or \"fr-FR\".");
@@ -1602,7 +1651,7 @@ namespace Append.Test
             Gives("func () 'three' => 3\nfunc a: int 'add' b: int => a + b\nfunc a: int 'squared' => a * a\n() three squared", "9");
             Gives("func () 'three' => 3\nfunc a: int 'add' b: int => a + b\nfunc a: int 'squared' => a * a\n() three add 4", "7");
             Gives("func () 'three' => 3\nfunc a: int 'add' b: int => a + b\nfunc a: int 'squared' => a * a\n() three add () three", "6");
-            Gives("func () 'three' => 3\nfunc a: int 'add' b: int => a + b\nfunc a: int 'squared' => a * a\n2 add () three squared", "11");
+            Gives("func () 'three' => 3\nfunc a: int 'add' b: int => a + b\nfunc a: int 'squared' => a * a\n2 add (() three squared)", "11");
             Gives("func () 'three' => 3\nfunc a: int 'add' b: int => a + b\nfunc a: int 'squared' => a * a\n() three squared + 1", "10");
             Gives("func () 'three' => 3\nfunc a: int 'add' b: int => a + b\nfunc a: int 'squared' => a * a\n() three squared \\ add 1", "10");
             Gives("func () 'three' => 3\nfunc a: int 'add' b: int => a + b\nfunc a: int 'squared' => a * a\n() three string", "\"3\"");
@@ -1637,7 +1686,7 @@ namespace Append.Test
             // a variable comes first
             Fails("let trim = 5\n[\" a\"] map trim", "line 2, column 12: 'map' needs a function of type (string => ...) but the value is of type int.");
             Gives("let trim = 5\n[\" a\"] map 'trim'", "[\"a\"]");
-            Fails("[\"a\"] map trim count", "line 1, column 11: To apply 'count' to the result of 'trim', write '\\' between them: 'trim \\ count'.");
+            Fails("[\"a\"] map trim count", null);
             Fails("func a: int 'inc' => a + 1\n5 inc print", "line 2, column 7: To apply 'print' to the result of 'inc', write '\\' between them: 'inc \\ print'. To use it as a value, write it between quotes.");
             Fails("[1] map trim", "line 1, column 9: There is no function 'trim' of type (int => ...).");
             Fails("[1] map unknown", "line 1, column 9: There is no variable 'unknown' here.");
@@ -1759,31 +1808,31 @@ namespace Append.Test
             Gives("let p: decimal = 23.40\np int", "23");
             Gives("let p: decimal = 23.40\np float", "23.4");
             Gives("-2.9 decimal \\ int", "-2");
-            Gives("1 decimal / 0", "#inf");
-            Gives("-1 decimal / 0", "-#inf");
-            Gives("0 decimal / 0", "#undef");
-            Gives("5 decimal mod 0", "#undef");
-            Gives("5 decimal / #inf", "0");
-            Gives("#inf decimal", "#inf");
-            Gives("#inf decimal - 1", "#inf");
-            Gives("#inf decimal * 0", "#undef");
-            Gives("5 decimal mod #inf", "5");
-            Gives("9E27 decimal * 1E10", "#inf");
-            Gives("-9E27 decimal * 1E10", "-#inf");
-            Gives("#undef decimal = #undef", "yes");
-            Gives("1 decimal < #inf", "yes");
-            Gives("#undef decimal < 1", "no");
-            Gives("#inf decimal \\ int", "#inf");
-            Gives("1E20 decimal \\ int", "#inf");
+            Gives("1 decimal / 0", "inf");
+            Gives("-1 decimal / 0", "-inf");
+            Gives("0 decimal / 0", "undef");
+            Gives("5 decimal mod 0", "undef");
+            Gives("5 decimal / inf", "0");
+            Gives("inf decimal", "inf");
+            Gives("inf decimal - 1", "inf");
+            Gives("inf decimal * 0", "undef");
+            Gives("5 decimal mod inf", "5");
+            Gives("9E27 decimal * 1E10", "inf");
+            Gives("-9E27 decimal * 1E10", "-inf");
+            Gives("undef decimal = undef", "yes");
+            Gives("1 decimal < inf", "yes");
+            Gives("undef decimal < 1", "no");
+            Gives("inf decimal \\ int", "inf");
+            Gives("1E20 decimal \\ int", "inf");
             Gives("5 decimal \\ finite", "#ok 5");
             Gives("5 decimal / 0 \\ finite", "#none");
-            Gives("let f = 1e300\nf decimal", "#inf");
+            Gives("let f = 1e300\nf decimal", "inf");
             Gives("\"23.40\" parseDecimal", "#ok 23.4");
             Gives("\" -1 \" parseDecimal", "#ok (-1)");
             Gives("\"x\" parseDecimal", "#none");
             Gives("\"1 234,50\" parseDecimal \"fr-FR\"", "#ok 1234.5");
-            Gives("\"5\" parseDecimal \\ fill 0", "5");
-            Gives("\"5\" parseDecimal \\ fill 0.5", "5");
+            Gives("\"5\" parseDecimal \\ default 0", "5");
+            Gives("\"5\" parseDecimal \\ default 0.5", "5");
             Gives("let p: decimal = 23.40\np string \"fr-FR\"", "\"23,4\"");
             Gives("let p: decimal = 23.40\n\"{p} {p decimals 2}\"", "\"23.4 23.40\"");
             Gives("2.5 decimals 2", "\"2.50\"");
@@ -1791,7 +1840,7 @@ namespace Append.Test
             Gives("0.125 decimal \\ decimals 2", "\"0.13\"");
             Gives("-0.001 decimal \\ decimals 2", "\"0.00\"");
             Gives("-0.001 decimals 2", "\"0.00\"");
-            Gives("#inf decimal \\ decimals 2", "\"#inf\"");
+            Gives("inf decimal \\ decimals 2", "\"inf\"");
             Gives("2.5 decimal \\ round 0", "3");
             Gives("-0.125 decimal \\ round 2", "-0.13");
             Gives("let l: [decimal] = [1, 2.5]\nl", "[1, 2.5]");
@@ -1833,9 +1882,9 @@ namespace Append.Test
             Gives("7.5 mod 2", "1.5");
             Gives("7.5 decimal mod 2", "1.5");
             Gives("0 / -5", "0.0");
-            Gives("[1 / 0, -1 / 0, 0 / 0]", "[#inf, -#inf, #undef]");
-            Gives("5 / #inf", "0.0");
-            Gives("5 div #inf", "0");
+            Gives("[1 / 0, -1 / 0, 0 / 0]", "[inf, -inf, undef]");
+            Gives("5 / inf", "0.0");
+            Gives("5 div inf", "0");
             Gives("1 + 7 div 2 * 3", "10");
             Gives("2 * 7 div 4", "3");
             Gives("20 div 3 mod 4", "2");
@@ -1863,12 +1912,12 @@ namespace Append.Test
             Gives("1 mod 0.1 > 0", "yes");
             Gives("1 decimal div 0.1", "10");
             Gives("1 decimal mod 0.1", "0");
-            Gives("5.0 div 0", "#inf");
-            Gives("-5 decimal div 0", "-#inf");
-            Gives("0 decimal div 0", "#undef");
-            Gives("5 decimal div #inf", "0");
-            Gives("5.0 div #inf", "0");
-            Gives("1E25 decimal div 0.5", "#inf");
+            Gives("5.0 div 0", "inf");
+            Gives("-5 decimal div 0", "-inf");
+            Gives("0 decimal div 0", "undef");
+            Gives("5 decimal div inf", "0");
+            Gives("5.0 div inf", "0");
+            Gives("1E25 decimal div 0.5", "inf");
             Fails("let n: int = 7 / 2", "line 1, column 16: The variable 'n' is of type int but the value is of type float. Use 'div' for a division without decimals.");
             Fails("var n = 7\nn /= 2", "line 2, column 3: The variable 'n' is of type int but the value is of type float. Use 'div' for a division without decimals.");
             Fails("func a: int 'half' -> int => a / 2", "line 1, column 32: The function 'half' returns int but the value is of type float. Use 'div' for a division without decimals.");
@@ -1889,7 +1938,7 @@ namespace Append.Test
             Gives("func a: decimal 'half' => a / 2\n(1 / 2) half", "0.25");
             Gives("func a: decimal 'f' => \"decimal\"\nfunc a: float 'f' => \"float\"\n(1 / 2) f", "\"float\"");
             Gives("func a: int '/' b: int => 7\nlet x = 1 / 2\nx", "7");
-            Gives("let d: decimal = 1 / 0\nd", "#inf");
+            Gives("let d: decimal = 1 / 0\nd", "inf");
             Gives("[1 / 2, 2.5]", "[0.5, 2.5]");
             Gives("2 * (3 / 4)", "1.5");
             Fails("var d: decimal = 1 / 2\nd * (2 * 4 / 3)", "line 2, column 3: There is no function '*' for (decimal, float). A float is not exact: to mix them, convert one of them with 'decimal' or 'float'.");
@@ -1906,23 +1955,30 @@ namespace Append.Test
             const string functions = "func a: int 'add' b: int => a + b\nfunc a: int 'sqr' => a * a\nfunc a: int 'clamp' low: int; high: int => a < low ? low else a > high ? high else a\nfunc () 'two' => 2\n";
             Gives(functions + "2 add 3 \\ add 4", "9");
             Gives(functions + "2 add (3 add 4)", "9");
-            Gives(functions + "2 add 3 sqr", "11");
+            Fails(functions + "2 add 3 sqr", "line 5, column 9: Put brackets around the argument of 'add' to call 'sqr' inside it. To apply 'sqr' to the result of 'add', write '\\' before it.");
+            Fails(functions + "2 add () two sqr", null);
+            Fails(functions + "15 clamp 0; 10 sqr", null);
+            Fails(functions + "#ok 2 add 3", null);
+            Fails(functions + "#ok 2 sqr", null);
+            Gives(functions + "#ok () two", "#ok 2");
+            Gives("func () 'separator' => \", \"\n[\"a\", \"b\"] join () separator", "\"a, b\"");
+            Gives(functions + "2 add (3 sqr)", "11");
             Gives(functions + "2 add 3 \\ sqr", "25");
             Gives(functions + "2 add 3 * 4 add 5", "45");
-            Gives(functions + "15 clamp 0; 10 sqr", "15");
+            Gives(functions + "15 clamp 0; (10 sqr)", "15");
             Gives(functions + "15 clamp (0 add 1); (3 add 4)", "7");
             Gives(functions + "[2 add 3, 4 add 5]", "[5, 9]");
             Gives(functions + "2 add [3 add 4][0]", "9");
             Gives(functions + "[1, 2] map @x => x add 3", "[4, 5]");
             Gives(functions + "() two add 3", "5");
             Gives(functions + "2 add () two", "4");
-            Gives(functions + "#ok 2 add 3", "#ok 5");
+            Gives(functions + "#ok (2 add 3)", "#ok 5");
             Gives(functions + "(2 add 3) add 4", "9");
             Fails(functions + "2 add 3 add 4", "line 5, column 9: Both 'add' and 'add' have an argument. To apply 'add' to the result of 'add', write '\\' before it. Otherwise, put brackets around the argument of 'add'.");
             Fails(functions + "15 clamp 0; 10 add 4", "line 5, column 16: Both 'clamp' and 'add' have an argument. To apply 'add' to the result of 'clamp', write '\\' before it. Otherwise, put brackets around the argument of 'clamp'.");
             Fails(functions + "15 clamp 0 add 1; 10", "line 5, column 12: Both 'clamp' and 'add' have an argument. To apply 'add' to the result of 'clamp', write '\\' before it. Otherwise, put brackets around the argument of 'clamp'.");
             Fails(functions + "2 add () two add 3", "line 5, column 14: Both 'add' and 'add' have an argument. To apply 'add' to the result of 'add', write '\\' before it. Otherwise, put brackets around the argument of 'add'.");
-            Fails(functions + "[1, 2] at 1 fill 0", "line 5, column 13: Both 'at' and 'fill' have an argument. To apply 'fill' to the result of 'at', write '\\' before it. Otherwise, put brackets around the argument of 'at'.");
+            Fails(functions + "[1, 2] at 1 default 0", "line 5, column 13: Both 'at' and 'default' have an argument. To apply 'default' to the result of 'at', write '\\' before it. Otherwise, put brackets around the argument of 'at'.");
             Fails(functions + "2 add 3 clamp 0; 10", "line 5, column 9: Both 'add' and 'clamp' have an argument. To apply 'clamp' to the result of 'add', write '\\' before it. Otherwise, put brackets around the argument of 'add'.");
             Fails(functions + "1 + 2 \\ add 3 add 4", "line 5, column 15: Both 'add' and 'add' have an argument. To apply 'add' to the result of 'add', write '\\' before it. Otherwise, put brackets around the argument of 'add'.");
             Fails(functions + "[2 add 3 add 4]", "line 5, column 10: Both 'add' and 'add' have an argument. To apply 'add' to the result of 'add', write '\\' before it. Otherwise, put brackets around the argument of 'add'.");
@@ -1943,26 +1999,26 @@ namespace Append.Test
             Gives("2 ^ -1", "0.5");
             Gives("10 ^ -2", "0.01");
             Gives("let n = 4\nn ^ -1", "0.25");
-            Gives("let e = -1\n[2 ^ e, 1 ^ e, 0 ^ e, (-1) ^ e]", "[#undef, 1, #inf, -1]");
-            Gives("let e = -3000\n2 ^ e", "#undef");
+            Gives("let e = -1\n[2 ^ e, 1 ^ e, 0 ^ e, (-1) ^ e]", "[undef, 1, inf, -1]");
+            Gives("let e = -3000\n2 ^ e", "undef");
             Gives("2.5 ^ 2", "6.25");
             Gives("2 ^ 0.5 > 1.41", "yes");
             Gives("4 ^ 0.5", "2.0");
             Gives("let x = 1.5\nlet n = 2\nx ^ n", "2.25");
             Gives("(1.5 decimal) ^ 3", "3.375");
             Gives("(2 decimal) ^ -2", "0.25");
-            Gives("(0 decimal) ^ -1", "#inf");
-            Gives("(10 decimal) ^ 30", "#inf");
-            Gives("(-10 decimal) ^ 31", "-#inf");
+            Gives("(0 decimal) ^ -1", "inf");
+            Gives("(10 decimal) ^ 30", "inf");
+            Gives("(-10 decimal) ^ 31", "-inf");
             Gives("2 ^ 62", "4611686018427387904");
-            Gives("2 ^ 63", "#inf");
-            Gives("(-2) ^ 63", "-#inf");
-            Gives("10 ^ 100", "#inf");
+            Gives("2 ^ 63", "inf");
+            Gives("(-2) ^ 63", "-inf");
+            Gives("10 ^ 100", "inf");
             Gives("(-1) ^ 1000000001", "-1");
-            Gives("let x: int = #undef\n[x ^ 0, 1 ^ x]", "[#undef, #undef]");
+            Gives("let x: int = undef\n[x ^ 0, 1 ^ x]", "[undef, undef]");
             Gives("func () 'two' => 2\n(() two) ^ 3", "8");
-            Gives("let x: int = #inf\n[x ^ 2, x ^ 0, 2 ^ x, (-x) ^ 3]", "[#inf, 1, #inf, -#inf]");
-            Gives("(-1.0) ^ 0.5", "#undef");
+            Gives("let x: int = inf\n[x ^ 2, x ^ 0, 2 ^ x, (-x) ^ 3]", "[inf, 1, inf, -inf]");
+            Gives("(-1.0) ^ 0.5", "undef");
             Gives("func a: int 'add' b: int => a + b\n3^2 add 4^2", "25");
             Gives("let a = [3]\na[0] ^ 2", "9");
             Gives("let r = {. x = 3 }\nr.x ^ 2 + 1", "10");
@@ -1999,8 +2055,8 @@ namespace Append.Test
             Gives("60.0 / 120%", "50.0");
             Gives("30% / 4", "7.5%");
             Gives("30% / 2.5", "12%");
-            Gives("5 / 0%", "#inf");
-            Gives("0 / 0%", "#undef");
+            Gives("5 / 0%", "inf");
+            Gives("0 / 0%", "undef");
             Gives("20% float", "0.2");
             Gives("20% decimal", "0.2");
             Gives("20% string", "\"20%\"");
@@ -2008,8 +2064,8 @@ namespace Append.Test
             Gives("(1 / 4) percent", "25%");
             Gives("(1 / 3) percent \\ round 1", "33.3%");
             Gives("(1 / 3) percent \\ decimals 2", "\"33.33%\"");
-            Gives("(1 / 0) percent", "#inf");
-            Gives("(1 / 0) percent \\ decimals 2", "\"#inf\"");
+            Gives("(1 / 0) percent", "inf");
+            Gives("(1 / 0) percent \\ decimals 2", "\"inf\"");
             Gives("(0 / 0) percent \\ finite", "#none");
             Gives("20% finite", "#ok 20%");
             Gives("12.5% string \"fr-FR\"", "\"12,5%\"");
@@ -2075,7 +2131,7 @@ namespace Append.Test
         private void TestUserInput()
         {
             Gives("app.arguments", "[]");
-            Gives("app.arguments first \\ fill \"none\"", "\"none\"");
+            Gives("app.arguments first \\ default \"none\"", "\"none\"");
             string Run(string source, string input, params string[] arguments)
             {
                 var (usualInput, usualOutput) = (Console.In, Console.Out);
@@ -2095,10 +2151,10 @@ namespace Append.Test
             }
             Compare("arguments", "[\"a b\", \"5\"]\n5\n", Run("app.arguments print\napp.arguments[1] print", "", "a b", "5"));
             Compare("argument cases", "5\n", Run("app.arguments\n| [@only] -> only print\n| _ -> \"one number\" print", "", "5"));
-            Compare("ask", "Name? Hello Ada\n", Run("let name = \"Name? \" ask \\ fill \"you\"\n\"Hello {name}\" print", "Ada\nTim\n"));
+            Compare("ask", "Name? Hello Ada\n", Run("let name = \"Name? \" ask \\ default \"you\"\n\"Hello {name}\" print", "Ada\nTim\n"));
             Compare("ask at the end", "? #ok \"\"\n? #none\n", Run("\"? \" ask \\ print\n\"? \" ask \\ print", "\n"));
             Compare("ask again", "? ? 12\n", Run("func q: string 'askInt' -> int? {\n  let answer = q ask \\ require\n  answer parseInt | #ok @n -> #ok n | #none -> q askInt\n}\n"
-                + "\"? \" askInt \\ fill 0 \\ print", "x\n12\n"));
+                + "\"? \" askInt \\ default 0 \\ print", "x\n12\n"));
             Compare("ask to pause", "Press Enter", Run("\"Press Enter\" ask\n1", "\n"));
             Warns("func a: string 'f' {\n  a ask\n  1\n}\n2", "2");
             Fails("5 ask", null);
@@ -2236,8 +2292,8 @@ namespace Append.Test
             Gives("(0, 0) text \"<b>&\" \\ svg \\ has \"&lt;b&gt;&amp;</text>\"", "yes");
             Gives("(10, 10) rectangle (-4, 5) \\ svg \\ has \"x=\"\"6\"\" y=\"\"10\"\" width=\"\"4\"\" height=\"\"5\"\"\"", "yes");
             Gives("[(0, 0) line (5, 6) \\ color #red] svg \\ has \"stroke=\"\"#dc2828\"\"\"", "yes");
-            Fails("(0, 0) circle #inf", null);
-            FailsWith("(1 / 0, 2) circle 1", "A picture cannot be drawn with #inf.");
+            Fails("(0, 0) circle inf", null);
+            FailsWith("(1 / 0, 2) circle 1", "A picture cannot be drawn with inf.");
             FailsWith("(0, 0) circle 1 \\ color #rgb (300, 0, 0)", "The parts of a color go from 0 to 255, but there is 300.");
             Fails("(0, 0) circle 1 \\ color #turquoise", null);
             FailsWith("(0, 0) circle 1 \\ svg (0, 10)", "The width and the height go from 1 to 10000, but the size is (0, 10).");
@@ -2298,17 +2354,17 @@ namespace Append.Test
         private void TestTagContent()
         {
             Fails("type msg = #none | #some int\nfunc m: msg 'send' => \"sent {m}\"\n#none send", "line 3, column 7: What follows a tag is its content. To apply 'send' to #none, write '#none \\ send'. To use it as a value, write it between quotes.");
-            Fails("type msg = #none | #some int\nfunc m: msg 'send' => \"sent {m}\"\n#some 5 send", "line 3, column 9: There is no function 'send' for (int). To apply 'send' to #some with its content, write '\\' before 'send'.");
+            Fails("type msg = #none | #some int\nfunc m: msg 'send' => \"sent {m}\"\n#some 5 send", null);
             Fails("#none print", "line 1, column 7: What follows a tag is its content. To apply 'print' to #none, write '#none \\ print'. To use it as a value, write it between quotes.");
-            Fails("#circle 5 print", "line 1, column 11: There is no value to put in #circle. To apply 'print' to #circle with its content, write '\\' before 'print'.");
+            Fails("#circle 5 print", "line 1, column 11: Put brackets around the content of #circle to call 'print' inside it. To apply 'print' to the tag, write '\\' before it.");
             Fails("#circle ()", null);
-            Fails("#some 5 trim", "line 1, column 9: There is no function 'trim' for (int). It exists for (string).");
+            Fails("#some 5 trim", null);
             Fails("#none unknown", "line 1, column 7: There is no variable 'unknown' here.");
             Gives("type msg = #none | #some int\nfunc m: msg 'send' => \"sent {m}\"\n#none \\ send", "\"sent #none\"");
             Gives("type msg = #none | #some int\nfunc m: msg 'send' => \"sent {m}\"\n#some 5 \\ send", "\"sent #some 5\"");
             Gives("func a: int 'inc' => a + 1\nfunc () 'find' -> #ok (int => int) | #none => #ok inc\n() find\n| #ok @f -> 4 f\n| #none -> 0", "5");
             Gives("let send = 3\n#some send", "#some 3");
-            Gives("#some 5 float", "#some 5.0");
+            Gives("#some (5 float)", "#some 5.0");
         }
 
         private void TestAngle()
@@ -2342,18 +2398,18 @@ namespace Append.Test
             Gives("12.5° string \"fr-FR\"", "\"12,5°\"");
             Gives("100° / 3 \\ round 1", "33.3°");
             Gives("100° / 3 \\ decimals 2", "\"33.33°\"");
-            Gives("90° / 0", "#inf");
-            Gives("90° / 0 \\ sin", "#undef");
+            Gives("90° / 0", "inf");
+            Gives("90° / 0 \\ sin", "undef");
             Gives("90° / 0 \\ finite", "#none");
             Gives("90° finite", "#ok 90°");
             Gives("90° | 90° -> \"a\" | _ -> \"b\"", "\"a\"");
             Gives("#ok (-5°)", "#ok (-5°)");
             Gives("[0°, 30°, 45°, 60°, 90°, 180°, 270°, 360°, -30°, 720°] map sin", "[0.0, 0.5, 0.7071067811865476, 0.8660254037844386, 1.0, 0.0, -1.0, 0.0, -0.5, 0.0]");
             Gives("[0°, 30°, 45°, 60°, 90°, 180°, 270°, 360°, -60°, 720°] map cos", "[1.0, 0.8660254037844386, 0.7071067811865476, 0.5, 0.0, -1.0, 0.0, 1.0, 0.5, 1.0]");
-            Gives("[0°, 45°, 60°, 90°, 135°, 180°, 270°, -45°] map tan", "[0.0, 1.0, 1.7320508075688772, #inf, -1.0, 0.0, -#inf, -1.0]");
-            Gives("[0.0, 0.5, 0.5 sqrt, 0.75 sqrt, 1.0, -0.5, -1.0, 1.5] map asin", "[0°, 30°, 45°, 60°, 90°, -30°, -90°, #undef]");
-            Gives("[0.0, 0.5, 0.5 sqrt, 0.75 sqrt, 1.0, -0.5, -1.0, 1.5] map acos", "[90°, 60°, 45°, 30°, 0°, 120°, 180°, #undef]");
-            Gives("[0.0, 1.0, 3 sqrt, -1.0, #inf, -#inf] map atan", "[0°, 45°, 60°, -45°, 90°, -90°]");
+            Gives("[0°, 45°, 60°, 90°, 135°, 180°, 270°, -45°] map tan", "[0.0, 1.0, 1.7320508075688772, inf, -1.0, 0.0, -inf, -1.0]");
+            Gives("[0.0, 0.5, 0.5 sqrt, 0.75 sqrt, 1.0, -0.5, -1.0, 1.5] map asin", "[0°, 30°, 45°, 60°, 90°, -30°, -90°, undef]");
+            Gives("[0.0, 0.5, 0.5 sqrt, 0.75 sqrt, 1.0, -0.5, -1.0, 1.5] map acos", "[90°, 60°, 45°, 30°, 0°, 120°, 180°, undef]");
+            Gives("[0.0, 1.0, 3 sqrt, -1.0, inf, -inf] map atan", "[0°, 45°, 60°, -45°, 90°, -90°]");
             Gives("1 asin", "90°");
             Gives("0.0 sin", "0.0");
             Gives("1.0 cos", "0.5403023058681398");
@@ -2363,24 +2419,24 @@ namespace Append.Test
             Gives("1.5 angle", "85.9436692696235°");
             Gives("[(1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1), (0, -1)] map direction", "[0°, 45°, 90°, 135°, 180°, -135°, -90°]");
             Gives("(1.5, 1.5) direction", "45°");
-            Gives("(0, 0) direction", "#undef");
+            Gives("(0, 0) direction", "undef");
             Gives("2 sqrt", "1.4142135623730951");
             Gives("2.25 sqrt", "1.5");
-            Gives("-1.0 sqrt", "#undef");
+            Gives("-1.0 sqrt", "undef");
             Gives("-5 abs", "5");
             Gives("-2.5 abs", "2.5");
             Gives("-5% abs", "5%");
             Gives("-5° abs", "5°");
             Gives("5 abs", "5");
-            Gives("(-1 / 0) abs", "#inf");
+            Gives("(-1 / 0) abs", "inf");
             Gives("3 min 5", "3");
             Gives("3 max 5", "5");
             Gives("1.5 min 2.5", "1.5");
             Gives("10° max 5°", "10°");
             Gives("10% min 5%", "5%");
-            Gives("(0.0 / 0) min 1.0", "#undef");
-            Gives("1.0 max (0.0 / 0)", "#undef");
-            Gives("[3, 9, 2] reduce #inf; min", "2");
+            Gives("(0.0 / 0) min 1.0", "undef");
+            Gives("1.0 max (0.0 / 0)", "undef");
+            Gives("[3, 9, 2] reduce inf; min", "2");
             Gives("let n = 45\nn * 1°", "45°");
             Gives("let a = 45°\na / 1°", "45");
             Gives("let d: decimal = -2.5\nd abs", "2.5");
@@ -2432,8 +2488,8 @@ namespace Append.Test
             Gives("let n = 3\nlet x = 1.5\nlet d: decimal = 2.5\nn min d", "2.5");
             Gives("let n = 3\nlet x = 1.5\nlet d: decimal = 2.5\nd max n", "3");
             Gives("let n = 3\nlet x = 1.5\nlet d: decimal = 2.5\nn * x + n", "7.5");
-            Gives("let n = 3\nlet x = 1.5\nlet d: decimal = 2.5\n(1 / 0) + n", "#inf");
-            Gives("let n = 3\nlet x = 1.5\nlet d: decimal = 2.5\nlet m: int = #inf\nm + x", "#inf");
+            Gives("let n = 3\nlet x = 1.5\nlet d: decimal = 2.5\n(1 / 0) + n", "inf");
+            Gives("let n = 3\nlet x = 1.5\nlet d: decimal = 2.5\nlet m: int = inf\nm + x", "inf");
             Gives("let n = 3\nlet x = 1.5\nlet d: decimal = 2.5\nn * 3600 + 60.0", "10860.0");
             Gives("let n = 3\nlet x = 1.5\nlet d: decimal = 2.5\n[1, 2] map @i => i * x", "[1.5, 3.0]");
             Gives("var x = 1.5\nlet n = 2\nx += n\nx *= n\nx", "7.0");
@@ -2459,7 +2515,7 @@ namespace Append.Test
             Gives(R + "[r] string", "\"[{{. width = 2, height = 3 }}]\"");
             Gives(R + "r = {. height = 3, width = 2 }", "yes");
             Gives(R + "r = {. width = 1, height = 3 }", "no");
-            Gives(R + "let d = [r -> 1]\nd[r] fill 0", "1");
+            Gives(R + "let d = [r -> 1]\nd[r] default 0", "1");
             Gives(R + "let t: #rect rect = #rect r\nt.area", "6");
             Gives(R + "let t: #rect rect = #rect {. width = 4, height = 3 }\nt.area", "12");
             Gives(R + "r\n  | {. width = 2, height = @h } -> h\n  | _ -> 0", "3");
@@ -2469,7 +2525,7 @@ namespace Append.Test
             Gives("type t = {.\na: int\nb -> int => {\nlet c = a + 1\nc * c\n}\nc: int\n}\nlet r: t = {. a = 2, c = 1 }\nr.b", "9");
             Gives("type t = {. a: int, b -> [int] => [1, 2] map @x => x + a }\nlet r: t = {. a = 2 }\nr.b", "[3, 4]");
             Gives("type t = {. a: int, b -> int => a + 1, c -> [int] => [1, 2] map @x => x + b }\nlet r: t = {. a = 2 }\nr.c", "[4, 5]");
-            Gives("type t = {. a: [int], b -> int => a sort '<' \\ first \\ fill 0, c: int }\nlet r: t = {. a = [3, 1], c = 0 }\nr.b", "1");
+            Gives("type t = {. a: [int], b -> int => a sort '<' \\ first \\ default 0, c: int }\nlet r: t = {. a = [3, 1], c = 0 }\nr.b", "1");
             Gives("type t = {. a: int, b -> float => a > 1 ? 1 else 2 }\nlet r: t = {. a = 2 }\nr.b", "1.0");
             Gives("type t = {. a: int, b -> int | string => a > 1 ? a else \"no\" }\nlet r: t = {. a = 2 }\nr.b", "2");
             Gives("type t = {. a: int, b -> (int => int) => @x => x + a }\nlet r: t = {. a = 2 }\n3 r.b", "5");
@@ -2772,7 +2828,7 @@ namespace Append.Test
             Gives("func a: int 'divides' b: int => b mod a = 0\n3 !divides 10 & 5 divides 10", "yes");
             Gives("func a: int 'f' b: bool => a > 1 & b\n2 f !no", "yes");
             Gives("func a: int 'f' b: bool => a > 1 & b\n2 !f !no", "no");
-            Gives("func a: bool 'g' b: bool => a & b\n" + even + "yes g 5 !even", "yes");
+            Gives("func a: bool 'g' b: bool => a & b\n" + even + "yes g (5 !even)", "yes");
             Gives("func 'done' => no\n() !done", "yes");
             Fails("func n: int 'inc' => n + 1\n5 !inc", "line 2, column 4: There is no function '!' for (int). It exists for (bool).");
             // the right operand is evaluated only if needed
@@ -2828,8 +2884,8 @@ namespace Append.Test
             Gives("func a: int 'f' b: int; c: int => a * 100 + b * 10 + c\n1 f 2; 3", "123");
             Gives("func a: int 'f' b: float => a\n1 f 2.5", "1");
             Gives("func a: int 'f' b: float => b\n1 f 2.5", "2.5");
-            // the argument can be a call, the pipe applies to the whole
-            Gives("func a: int 'add' b: int => a + b\nfunc a: int 'sq' => a * a\n2 add 3 sq", "11");
+            // brackets put the call inside the argument, the pipe applies it to the whole
+            Gives("func a: int 'add' b: int => a + b\nfunc a: int 'sq' => a * a\n2 add (3 sq)", "11");
             Gives("func a: int 'add' b: int => a + b\nfunc a: int 'sq' => a * a\n2 add 3 \\ sq", "25");
             Gives("func a: int 'add' b: int => a + b\n1 + 2\n  \\ add 3\n  \\ add 4", "10");
             Gives("func () 'f' => 42\n() f", "42");

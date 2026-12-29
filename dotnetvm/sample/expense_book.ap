@@ -46,7 +46,7 @@ func budget: decimal? 'leftAfter' spent: decimal
 // Report
 
 // without argument, it is the example beside the program
-let path = app.arguments first \ fill ([app.folder, "expenses.txt"] combinePath)
+let path = app.arguments first \ default ([app.folder, "expenses.txt"] combinePath)
 let lines = path readLines \ require
 var expenses: [expense]
 var errors: [string]

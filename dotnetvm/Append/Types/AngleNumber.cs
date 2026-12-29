@@ -115,7 +115,7 @@
         }
 
         /// <summary>
-        /// Angle from the direction of x to the one of the point, or #undef for (0, 0) which has no direction
+        /// Angle from the direction of x to the one of the point, or undef for (0, 0) which has no direction
         /// </summary>
         public static Value Direction(double x, double y)
             => FromRadians(x == 0 && y == 0 ? double.NaN : Math.Atan2(y + 0.0, x + 0.0));

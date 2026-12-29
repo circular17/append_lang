@@ -13,7 +13,6 @@
         EndOfLine,
         Void,             // ()
         Tag,              // #name
-        SpecialNumber,    // #inf, #undef
         Capture,          // @name
         AtSign,           // @ alone, as in @.name
         AnyValue,         // _

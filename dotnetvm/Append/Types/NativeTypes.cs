@@ -198,10 +198,9 @@ namespace Append.Types
                 AddFileFunctions(typeManager, scope, type, definition);
             if (definition.ValueType == TypeId.Void)
                 return;
-            var operation = new BinaryIntrinsic(definition.CanFail ? "recover" : "fill", type, definition.ValueType,
-                (outcome, other) => OutcomeTypeDef.GetValue((TagValue)outcome.Object!) ?? other, definition.ValueType);
-            AddIntrinsic(typeManager, scope, operation.Name, [type, definition.ValueType],
-                operation.ResultType, p => new ASTBinaryIntrinsic(p[0], p[1], operation));
+            var name = definition.CanFail ? ASTFallback.Recover : ASTFallback.Default;
+            AddIntrinsic(typeManager, scope, name, [type, definition.ValueType], definition.ValueType,
+                p => new ASTFallback(name, p));
 
             if (!definition.CanFail && definition.ValueType == TypeId.String)
                 AddUnary(typeManager, scope, new("ask", TypeId.String, q => Value.FromObject(TextFunctions.Ask(q) is Value answer

@@ -39,7 +39,7 @@ namespace Append.AST
         /// </summary>
         public string Assignment { get; } = Assignment;
         /// <summary>
-        /// What to do for the operation if the key is missing in a dictionary: "a[key] fill 0 += 1", "a[key] require += 1".
+        /// What to do for the operation if the key is missing in a dictionary: "a[key] default 0 += 1", "a[key] require += 1".
         /// The first subnode is the element.
         /// </summary>
         public ASTNode? Reading { get; init; }

@@ -73,7 +73,7 @@
             => Value.FromString(AddSign(percent, StringTypeDef.GetValue(DecimalNumber.ToText(
                 DecimalNumber.IsFinite(percent) ? percent : new Value(TypeId.Decimal, percent.Data, null), decimals))));
 
-        // #inf and #undef are not percentages
+        // inf and undef are not percentages
         private static string AddSign(Value percent, string number) => DecimalNumber.IsFinite(percent) ? number + "%" : number;
     }
 }

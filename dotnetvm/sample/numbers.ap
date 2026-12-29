@@ -9,8 +9,8 @@
 func list: [int] 'average' => (list reduce 0; '+') div list count
 
 func list: [int] 'report' => list average
-  | #undef -> "no value"
-  | #inf, -#inf -> "too large"
+  | undef -> "no value"
+  | inf, -inf -> "too large"
   | @n -> "average: {n}"
 
 [1, 2, 3] report \ print
@@ -18,15 +18,15 @@ func list: [int] 'report' => list average
 
 // "finite" gives an optional value
 [1, 2, 3] average \ finite \ print
-5 div 0 \ finite \ fill 100 \ print
+5 div 0 \ finite \ default 100 \ print
 
-// The type of #inf comes from what is around
-var minimum: float = #inf
+// The type of inf comes from what is around
+var minimum: float = inf
 [2.5, 1.5, 3.5] loop @x { x < minimum ? minimum := x }
 minimum print
 
 // A range can be infinite
-1..=#inf loop @n {
+1..=inf loop @n {
   n * n > 50 ? break
   n * n \ print
 }

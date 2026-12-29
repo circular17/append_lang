@@ -12,14 +12,14 @@ let ingredients: [ingredient] = [
 // asks again until the answer is a positive number, and gives #none if there is no answer
 func question: string 'askNumber' -> int? {
   let answer = question ask \ require
-  let number = answer parseInt \ fill 0
+  let number = answer parseInt \ default 0
   number > 0 ? return #ok number
   "Write a number like 6." print
   question askNumber
 }
 
 "Pancakes" print
-let people = "How many people? " askNumber \ fill servings
+let people = "How many people? " askNumber \ default servings
 
 "For {people}:" print
 ingredients loop {. name = @name, quantity = @quantity, unit = @unit } {
