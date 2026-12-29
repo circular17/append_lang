@@ -10,7 +10,7 @@ tasks has "call Tim" \ print
 
 // Several functions can follow each other
 var numbers = 1..=10 \ list
-numbers \= where @n => n % 3 != 0 \ sort '>'
+numbers \= where @n => n mod 3 != 0 \ sort '>'
 numbers print
 
 // It also applies to what is inside of a value

@@ -55,6 +55,7 @@ namespace Append.Test
             TestFiles();
             TestIntAsFloat();
             TestDecimal();
+            TestDivision();
             TestMatch();
             TestTagErrors();
             TestLogic();
@@ -89,7 +90,7 @@ namespace Append.Test
             Gives("1.5 + 2.5", "4.0");
             Gives(".5 * 2.0", "1.0");
             Gives("1e3", "1000.0");
-            Gives("7 % 4", "3");
+            Gives("7 mod 4", "3");
             Gives("2 >= 2", "yes");
             Gives("2 > 2", "no");
             Gives("2 != 3", "yes");
@@ -124,7 +125,7 @@ namespace Append.Test
             Gives("var i = 0\ni < 3 loop { i += 1 }\ni", "3");
             Gives("var i = 0\ni < 3 loop\n{\n i += 1\n}\ni", "3");
             Gives("var i = 0\nloop {\n i += 1\n i > 3 ? break\n}\ni", "4");
-            Gives("var i = 0\nvar s = 0\ni < 5 loop {\n i += 1\n i % 2 = 0 ? next\n s += i\n}\ns", "9");
+            Gives("var i = 0\nvar s = 0\ni < 5 loop {\n i += 1\n i mod 2 = 0 ? next\n s += i\n}\ns", "9");
             Gives("var n = 0\nvar i = 0\ni < 3 loop {\n var j = 0\n loop {\n  j += 1\n  n += 1\n  j = 2 ? break\n }\n i += 1\n}\nn", "6");
             // each block has its own variables, set again each time
             Gives("var a = 1\nyes ? {\n var a = 2.5\n a := 3.5\n}\na", "1");
@@ -195,7 +196,7 @@ namespace Append.Test
             Gives("[1, 2] map @x => \"{x}\"", "[\"1\", \"2\"]");
             Gives("1..=3 \\ map @x => [x]", "[[1], [2], [3]]");
             Gives("[1, 2, 3] where @x => x != 2", "[1, 3]");
-            Gives("0..<10 \\ where @x => x % 3 = 0", "[0, 3, 6, 9]");
+            Gives("0..<10 \\ where @x => x mod 3 = 0", "[0, 3, 6, 9]");
             Gives("[1, 2, 3] reduce 0; '+'", "6");
             Gives("[1, 2, 3] reduce \"\"; @s; @x => \"{s}{x}\"", "\"123\"");
             Gives("var a: [int]\na reduce 5; '+'", "5");
@@ -204,10 +205,10 @@ namespace Append.Test
             Gives("[\"b\", \"a\", \"\"] sort '<'", "[\"\", \"a\", \"b\"]");
             Gives("var a: [int]\na sort '<' \\ map @x => x", "[]");
             Gives("[1] sort '<'", "[1]");
-            Gives("[31, 12, 21, 11, 32] sort @a; @b => a % 10 < b % 10", "[31, 21, 11, 12, 32]"); // equal ones keep their order
+            Gives("[31, 12, 21, 11, 32] sort @a; @b => a mod 10 < b mod 10", "[31, 21, 11, 12, 32]"); // equal ones keep their order
             Gives("var a = [3, 1]\nvar b = a sort '<'\nb[0] := 9\n\"{a} {b}\"", "\"[3, 1] [9, 3]\"");
             Gives("var a = [[1], [2]]\nvar b = a where @x => yes\nb[0][0] := 9\nvar c = a map @x => x\nc[1][0] := 8\n\"{a} {b} {c}\"", "\"[[1], [2]] [[9], [2]] [[1], [8]]\"");
-            Gives("0..<2000 \\ map @x => (x * 7919) % 2003 \\ sort '<' \\ reduce (-1); @a; @x => x > a ? x else 99999", "2002");
+            Gives("0..<2000 \\ map @x => (x * 7919) mod 2003 \\ sort '<' \\ reduce (-1); @a; @x => x > a ? x else 99999", "2002");
             Gives("[[2, 1], [4, 3]] map @l => { l sort '<' }", "[[1, 2], [3, 4]]");
             Gives("[1, 2] map @x => { [10, 20] map @y => x * y }", "[[10, 20], [20, 40]]");
             // other functions with these names
@@ -395,7 +396,7 @@ namespace Append.Test
             Fails("[1] map @a; @b => a", "line 1, column 9: 'map' needs a function of type (int => ...).");
             Fails("[1] map 'print'", "line 1, column 5: There is no value to put in the list, use 'loop' instead of 'map'.");
             Fails("[\"a\"] sort '+'", "line 1, column 12: There is no function '+' of type (string; string => bool).");
-            Gives("[1, 0] map @x => 10 / x", "[10, #inf]");
+            Gives("[1, 0] map @x => 10 div x", "[10, #inf]");
         }
 
         private void TestLists()
@@ -541,7 +542,7 @@ namespace Append.Test
             Fails("0..<9999999999 \\ list", "line 1, column 18: The range is too long to be a list.");
         }
 
-        private const string _divide = "func a: int 'divide' b: int -> int? => b = 0 ? #none else a / b\n";
+        private const string _divide = "func a: int 'divide' b: int -> int? => b = 0 ? #none else a div b\n";
         private const string _price = "func age: int 'price' -> int! {\n age < 0 ? return #err \"age {age}\"\n age < 12 ? 5 else 10\n}\n";
 
         private void TestOutcomes()
@@ -675,7 +676,7 @@ namespace Append.Test
             Gives("var a: ([int], int) = ([], 1)\na", "([], 1)");
             Gives("func p: (int, int) 'sum' => p | (@a, @b) -> a + b\n(1, 2) sum", "3");
             Gives("func p: int^2 'swap' -> int^2\n | (@a, @b) -> (b, a)\n(1, 2) \\ swap", "(2, 1)");
-            Gives("func n: int 'divide' d: int => (n / d, n % d)\n17 divide 5", "(3, 2)");
+            Gives("func n: int 'divide' d: int => (n div d, n mod d)\n17 divide 5", "(3, 2)");
             Gives("[1, 2] map @x => (x, x * x)", "[(1, 1), (2, 4)]");
             Gives("[(2, \"b\"), (1, \"a\")] sort @p; @q => p string < (q string)", "[(1, \"a\"), (2, \"b\")]");
             Gives("var f: (int^2 => int) = @p => (p | (@a, @b) -> a * b)\n(3, 4) f", "12");
@@ -856,7 +857,7 @@ namespace Append.Test
             Gives("let t: (int | string, int => int) = (\"a\", @x => x + 1)\nt | (_, @f) -> 5 f", "6");
             Gives("let t: (int; int => int, int) = ('+', 3)\nt | (@f, @n) -> 5 f n", "8");
             Gives("var v: int | string = 5\nv := \"a\"\nv", "\"a\"");
-            Gives("type test = (int => bool)\nlet l: [test] = [@n => n > 0, 'even']\nfunc n: int 'even' -> bool => n % 2 = 0\nl map @f => 5 f", "[yes, no]");
+            Gives("type test = (int => bool)\nlet l: [test] = [@n => n > 0, 'even']\nfunc n: int 'even' -> bool => n mod 2 = 0\nl map @f => 5 f", "[yes, no]");
             Gives("type op = (int; int => int)\ntype make = (() => op)\nlet m: make = () => '-'\nlet o = () m\n5 o 3", "2");
             Gives("func f: (int => int) 'twice' n: int => n f \\ f\n(@x => x * 3) twice 2", "18");
             // choice in the header of a function
@@ -1021,7 +1022,7 @@ namespace Append.Test
             Gives("func n: int 'f' g: (int => int) => n g\nfunc n: int 'f' m: int; g: (int => int) => n g + m\n5 f (3); @x => x * 2", "13");
             Gives("var s = 0\nvar l = [(1, 2), (3, 4), (5, 6)]\nl loop (@a, @b) {\n a = 1 ? next\n a = 5 ? break\n s += b\n}\ns", "4");
             Gives("var s = 0\n[#c 1, #c 2] loop #c @r { s += r }\n[{. x = 1, y = 2 }] loop {. y = @a }\n{ s += a }\ns", "5");
-            Gives("func a: int 'divide' b: int => (a / b, a % b)\nlet (@quotient, @rest) = 17 divide 5\n\"{quotient}, {rest}\"", "\"3, 2\"");
+            Gives("func a: int 'divide' b: int => (a div b, a mod b)\nlet (@quotient, @rest) = 17 divide 5\n\"{quotient}, {rest}\"", "\"3, 2\"");
             Gives("let {. name = @n, size = (@w, _) } = {. name = \"A\", size = (3, 4) }\n(n, w)", "(\"A\", 3)");
             Gives("let (@a: int?, @b: int) = (#ok 1, 2)\n(a \\ fill 5) + b", "3");
             Gives("let (@a, @b) = (1, 2)\nfunc () 'g' => a + b\n[() g, [1] map (@x => x + a) \\ at 0 \\ fill 0]", "[3, 2]");
@@ -1100,13 +1101,13 @@ namespace Append.Test
 
         private void TestSpecialNumbers()
         {
-            Gives("[5 / 0, -5 / 0, 0 / 0, 5 % 0]", "[#inf, -#inf, #undef, #undef]");
+            Gives("[5 div 0, -5 div 0, 0 div 0, 5 mod 0]", "[#inf, -#inf, #undef, #undef]");
             Gives("[9223372036854775806 + 1, -9223372036854775806 - 1, 9223372036854775806 + 9223372036854775806, 4611686018427387904 * 2, -4611686018427387904 * 2]", "[#inf, -#inf, #inf, #inf, -#inf]");
             Gives("[9223372036854775805 + 1, 0 - 9223372036854775806, 4611686018427387903 * 2, 3037000500 * 3037000500, -4611686018427387904 * -2]", "[9223372036854775806, -9223372036854775806, 9223372036854775806, #inf, #inf]");
             Gives("[5.0 / 0.0, -5.0 / 0.0, 0.0 / 0.0]", "[#inf, -#inf, #undef]");
-            Gives("var x: int = #inf\n[x - x, x + 1, x * -2, x / 5, 5 / x, 5 % x, x % 5, -x, x * 0, x / 0, x / x]", "[#undef, #inf, -#inf, #inf, 0, 5, #undef, -#inf, #undef, #inf, #undef]");
-            Gives("var x: float = #inf\n[x - x, x + 1.0, x * -2.0, x / 5.0, 5.0 / x, 5.0 % x, x % 5.0, -x, x * 0.0, x / 0.0, x / x]", "[#undef, #inf, -#inf, #inf, 0.0, 5.0, #undef, -#inf, #undef, #inf, #undef]");
-            Gives("var x: int = #undef\n[x + 1, x - x, x * 0, 1 / x, x % 2, -x]", "[#undef, #undef, #undef, #undef, #undef, #undef]");
+            Gives("var x: int = #inf\n[x - x, x + 1, x * -2, x div 5, 5 div x, 5 mod x, x mod 5, -x, x * 0, x div 0, x div x]", "[#undef, #inf, -#inf, #inf, 0, 5, #undef, -#inf, #undef, #inf, #undef]");
+            Gives("var x: float = #inf\n[x - x, x + 1.0, x * -2.0, x / 5.0, 5.0 / x, 5.0 mod x, x mod 5.0, -x, x * 0.0, x / 0.0, x / x]", "[#undef, #inf, -#inf, #inf, 0.0, 5.0, #undef, -#inf, #undef, #inf, #undef]");
+            Gives("var x: int = #undef\n[x + 1, x - x, x * 0, 1 div x, x mod 2, -x]", "[#undef, #undef, #undef, #undef, #undef, #undef]");
             Gives("var x: int = #undef\n[x = x, x != x, x < 5, x > 5, x <= x, x >= x, x = 5, x < #inf, x > -#inf]", "[yes, no, no, no, yes, yes, no, no, no]");
             Gives("var x: float = #undef\n[x = x, x != x, x < 5.0, x > 5.0, x <= x, x >= x, [x] = [x]]", "[yes, no, no, no, yes, yes, yes]");
             Gives("[5 + #inf, #inf + 5, 5 - -#inf]", "[#inf, #inf, #inf]");
@@ -1121,7 +1122,7 @@ namespace Append.Test
             Gives("type number = int | float\nfunc n: number 'h' => 1\n5 = #inf", "no");
             Gives("[3, 9, 2] reduce (-#inf); @a; @b => a > b ? a else b", "9");
             Gives("([3, #undef, 1, #inf, -#inf, 2] sort '<', [3.0, #undef, 1.0] sort '>')", "([-#inf, 1, 2, 3, #inf, #undef], [3.0, 1.0, #undef])");
-            Gives("[5 finite, (5 / 0) finite, (0 / 0) finite]", "[#ok 5, #none, #none]");
+            Gives("[5 finite, (5 div 0) finite, (0 div 0) finite]", "[#ok 5, #none, #none]");
             Gives("((1.0 / 0.0) finite, [1, #inf] map 'finite')", "(#none, [#ok 1, #none])");
             Gives("let v: int? = #ok (-#inf)\nv | #ok -#inf -> \"min\" | _ -> \"other\"", "\"min\"");
             Gives("[1, 2] at #inf", "#none");
@@ -1129,8 +1130,8 @@ namespace Append.Test
             Gives("[1..=#inf \\ count, 1..<#inf \\ count, 5..=-#inf \\ count]", "[#inf, #inf, 0]");
             Gives("var s = 0\n1..=#inf loop @i { i > 3 ? break\n s += i }\ns", "6");
             Gives("any T like int func l: [T] 'max' -> T {\n var m: T = -#inf\n l loop @x { x > m ? m := x }\n m\n}\n([1, 5] max, [1.5] max)", "(5, 1.5)");
-            Gives("func l: [int] 'average' => (l reduce 0; '+') / l count\n([1, 2, 3] average, [] average)", "(2, #undef)");
-            Gives("(1e30 int, -1e30 int, (0.0 / 0.0) int, (5 / 0) float, (-5 / 0) float, (0 / 0) float)", "(#inf, -#inf, #undef, #inf, -#inf, #undef)");
+            Gives("func l: [int] 'average' => (l reduce 0; '+') div l count\n([1, 2, 3] average, [] average)", "(2, #undef)");
+            Gives("(1e30 int, -1e30 int, (0.0 / 0.0) int, (5 div 0) float, (-5 div 0) float, (0 div 0) float)", "(#inf, -#inf, #undef, #inf, -#inf, #undef)");
             Gives("\"{1 / 0} {-1.0 / 0.0}\"", "\"#inf -#inf\"");
             Gives("{. x = 5 } = {. x = #inf }", "no");
             IsFormatted("var x: int = #undef\nx = (-#inf) ? -#inf else 5 - #inf\nx f (-#inf)");
@@ -1141,7 +1142,7 @@ namespace Append.Test
             Fails("type number = int | float\nfunc n: number 'h' -> int\n | #inf -> 1\n | _ -> 2", "line 3, column 4: #inf can be an int or a float: write for example '#inf float', or store it in a variable with a type.");
             Fails("type t = #inf | #a", "line 1, column 10: '#inf' is a number, so it cannot be the name of a tag.");
             Fails("type t = #undef int", "line 1, column 10: '#undef' is a number, so it cannot be the name of a tag.");
-            Fails("[1, 2][5 / 0]", "line 1, column 7: There is no element #inf: the list goes from 0 to 1.");
+            Fails("[1, 2][5 div 0]", "line 1, column 7: There is no element #inf: the list goes from 0 to 1.");
             Fails("#undef..=5", "line 1, column 7: A range cannot start with #undef.");
             Fails("1..=#undef", "line 1, column 2: A range cannot end with #undef.");
             Fails("9223372036854775807", "line 1, column 1: Number out of range: 9223372036854775807");
@@ -1162,7 +1163,7 @@ namespace Append.Test
             Fails("var d = [1 -> 5]\nfunc () 'f' {\n d[1] require += 2\n}", null);
             IsFormatted("d[1] require \"missing\" += 2\nd[1] require += 2");
             Gives("var c: [string -> int] = []\n[\"a\", \"b\", \"a\"] loop @w { c[w] fill 0 += 1 }\nc", "[\"a\" -> 2, \"b\" -> 1]");
-            Gives("var g: [int -> [int]]\n1..=5 loop @n { g[n % 2] fill [] ++= [n] }\ng", "[1 -> [1, 3, 5], 0 -> [2, 4]]");
+            Gives("var g: [int -> [int]]\n1..=5 loop @n { g[n mod 2] fill [] ++= [n] }\ng", "[1 -> [1, 3, 5], 0 -> [2, 4]]");
             Gives("var c = [1 -> 5]\nc[1] \\ fill 0 *= 2\nc[2] fill (-3) -= 2\nc", "[1 -> 10, 2 -> -5]");
             Gives("var c: [string -> bool]\nc[\"a\"] fill yes &= no\nc[\"b\"] fill yes &= yes\nc", "[\"a\" -> no, \"b\" -> yes]");
             Gives("var n = 0\nvar c: [int -> int]\nfunc () 'following' -> int {\n n += 1\n n\n}\nc[() following] fill 10 += 1\n(n, c)", "(1, [1 -> 11])");
@@ -1213,7 +1214,7 @@ namespace Append.Test
             Gives("func d: [string -> int] 'total' => d values \\ reduce 0; '+'\n([] total, [\"a\" -> 5] total)", "(0, 5)");
             Gives("let m = [\n \"a\" -> 1,\n \"b\" ->\n  2\n]\nm", "[\"a\" -> 1, \"b\" -> 2]");
             Gives("let d: [int -> string] = [5 -> \"five\"]\nd[5] \\ require", "\"five\"");
-            Gives("var d: [int -> int] = []\n0..<50000 loop @i { d ++= [i -> i]\n d[i % 10] := i }\n(d count, d[3])", "(50000, #ok 49993)");
+            Gives("var d: [int -> int] = []\n0..<50000 loop @i { d ++= [i -> i]\n d[i mod 10] := i }\n(d count, d[3])", "(50000, #ok 49993)");
             Gives("\"{[\"a\" -> 1]}\"", "\"[\"\"a\"\" -> 1]\"");
             IsFormatted("let a: [string -> int] = [\"Ada\" -> 30 + 6, \"Tim\" -> 12]\nvar b: [(int | string) -> [int -> int]] = []\na[\"Ada\"] fill 0 + 1\na loop (@name, @age) {\n  name print\n}");
             Fails("var c = [\"a\" -> 1]\nc[\"a\"] += 1", "line 2, column 8: There may be no value for this key. Tell what to use in this case, for example: c[\"a\"] fill 0 += 1");
@@ -1339,7 +1340,7 @@ namespace Append.Test
 
         private void TestMissingPipe()
         {
-            const string inc = "func a: int 'inc' => a + 1\nfunc a: int 'plus' b: int => a + b\nfunc a: int 'half' -> int? => a / 2\n";
+            const string inc = "func a: int 'inc' => a + 1\nfunc a: int 'plus' b: int => a + b\nfunc a: int 'half' -> int? => a div 2\n";
             const string hint = "To apply 'inc' to the result of 'inc', write '\\' between them: 'inc \\ inc'.";
             const string quotes = " To use it as a value, write it between quotes.";
             Fails(inc + "5 inc inc", "line 4, column 7: " + hint + quotes);
@@ -1418,7 +1419,7 @@ namespace Append.Test
             Gives("func c: codepoint 'digit' -> int?\n  => c >= \"0\" & c <= \"9\" ? c ordinal - \"0\" ordinal else #none\nfunc text: string 'number' -> int? {\n  var n = 0\n  text codes \\ loop @c { n := n * 10 + (c digit \\ require) }\n  text count > 0 ? n else #none\n}\n\"125\" number", "#ok 125");
             Gives("func c: codepoint 'digit' -> int?\n  => c >= \"0\" & c <= \"9\" ? c ordinal - \"0\" ordinal else #none\nfunc text: string 'number' -> int? {\n  var n = 0\n  text codes \\ loop @c { n := n * 10 + (c digit \\ require) }\n  text count > 0 ? n else #none\n}\n\"12a\" number", "#none");
             Gives("func c: codepoint 'digit' -> int?\n  => c >= \"0\" & c <= \"9\" ? c ordinal - \"0\" ordinal else #none\nfunc text: string 'number' -> int? {\n  var n = 0\n  text codes \\ loop @c { n := n * 10 + (c digit \\ require) }\n  text count > 0 ? n else #none\n}\n\"\" number", "#none");
-            Gives("func c: codepoint 'shifted' {\n  c < \"a\" or c > \"z\" ? return c\n  (c ordinal - \"a\" ordinal + 3) % 26 + \"a\" ordinal \\ codepoint \\ fill c\n}\n\"hello xyz\" codes \\ map 'shifted' \\ join \"\"", "\"khoor abc\"");
+            Gives("func c: codepoint 'shifted' {\n  c < \"a\" or c > \"z\" ? return c\n  (c ordinal - \"a\" ordinal + 3) mod 26 + \"a\" ordinal \\ codepoint \\ fill c\n}\n\"hello xyz\" codes \\ map 'shifted' \\ join \"\"", "\"khoor abc\"");
             Gives("var counts: [codepoint -> int]\n\"hello\" codes \\ loop @c { counts[c] fill 0 += 1 }\n(counts[\"l\"], counts)", "(#ok 2, [\"h\" -> 1, \"e\" -> 1, \"l\" -> 2, \"o\" -> 1])");
             Gives("\"hello\" has \"l\"", "yes");
             Gives("\"hello\" has \"lo\"", "yes");
@@ -1571,8 +1572,8 @@ namespace Append.Test
             Gives("[\"ab\"] map codes", "[[\"a\", \"b\"]]");
             Gives("\"a;;b\" split \";\" \\ where !isEmpty", "[\"a\", \"b\"]");
             Gives("\"a;;b\" split \";\" \\ where isEmpty", "[\"\"]");
-            Gives("func a: int 'even' => a % 2 = 0\n[1, 2, 3] where !even \\ map string", "[\"1\", \"3\"]");
-            Gives("func a: int 'even' => a % 2 = 0\n[1, 2, 3] where !'even'", "[1, 3]");
+            Gives("func a: int 'even' => a mod 2 = 0\n[1, 2, 3] where !even \\ map string", "[\"1\", \"3\"]");
+            Gives("func a: int 'even' => a mod 2 = 0\n[1, 2, 3] where !'even'", "[1, 3]");
             Gives("func a: int 'before' b: int => a > b\n[1, 3, 2] sort before", "[3, 2, 1]");
             Gives("func a: int 'before' b: int => a > b\n[1, 3, 2] sort !before", "[1, 2, 3]");
             Gives("func a: int 'max' b: int => a > b ? a else b\n[1, 3, 2] reduce 0; max", "3");
@@ -1646,7 +1647,7 @@ namespace Append.Test
             Gives("2.5 * 2", "5.0");
             Gives("1 - 2.5", "-1.5");
             Gives("-1 < 2.5", "yes");
-            Gives("1 / 2", "0");
+            Gives("1 / 2", "0.5");
             Gives("1 / 2.0", "0.5");
             Gives("[1, 2.5, 3]", "[1.0, 2.5, 3.0]");
             Gives("[1, 2]", "[1, 2]");
@@ -1676,7 +1677,7 @@ namespace Append.Test
             Gives("{. x = 1, y = 2.5 }", "{. x = 1, y = 2.5 }");
             Gives("let x: float = 9007199254740992\nx = 9007199254740992.0", "yes");
             Fails("let n = 5\nn + 2.5", "line 2, column 3: There is no function '+' for (int, float). To convert the int, write 'float' after it: 'n float'.");
-            Fails("2.5 * (1 / 2)", "line 1, column 5: There is no function '*' for (float, int). To convert the int, write 'float' after it.");
+            Gives("2.5 * (1 / 2)", "1.25");
             Fails("let n = 5\nlet x: float = n", "line 2, column 16: The variable 'x' is of type float but the value is of type int.");
             Fails("var x: float = 9007199254740993", "line 1, column 16: The number 9007199254740993 cannot be exactly a float. To use the nearest one, write '9007199254740993.0'.");
             Fails("let n: int = 2.0", "line 1, column 14: The variable 'n' is of type int but the value is of type float.");
@@ -1695,7 +1696,7 @@ namespace Append.Test
             Gives("let p: decimal = 23.40\nlet n = 20\np > n", "yes");
             Gives("let p: decimal = 23.40\np / 3", "7.8");
             Gives("let p: decimal = 23.40\n-p", "-23.4");
-            Gives("let p: decimal = 23.40\np % 1", "0.4");
+            Gives("let p: decimal = 23.40\np mod 1", "0.4");
             Gives("0.1 + 0.2 = 0.3", "no");
             Gives("0.1 decimal + 0.2 = 0.3", "yes");
             Gives("1.20 decimal * 1.00", "1.2");
@@ -1714,12 +1715,12 @@ namespace Append.Test
             Gives("1 decimal / 0", "#inf");
             Gives("-1 decimal / 0", "-#inf");
             Gives("0 decimal / 0", "#undef");
-            Gives("5 decimal % 0", "#undef");
+            Gives("5 decimal mod 0", "#undef");
             Gives("5 decimal / #inf", "0");
             Gives("#inf decimal", "#inf");
             Gives("#inf decimal - 1", "#inf");
             Gives("#inf decimal * 0", "#undef");
-            Gives("5 decimal % #inf", "5");
+            Gives("5 decimal mod #inf", "5");
             Gives("9E27 decimal * 1E10", "#inf");
             Gives("-9E27 decimal * 1E10", "-#inf");
             Gives("#undef decimal = #undef", "yes");
@@ -1773,6 +1774,84 @@ namespace Append.Test
             Fails("let p: decimal = 0.12345678901234567890123456789", "line 1, column 18: The number 0.12345678901234567890123456789 cannot be exactly a decimal, which has up to 28 digits.");
             Fails("let p: decimal = 1E-300", "line 1, column 18: The number 1E-300 cannot be exactly a decimal, which has up to 28 digits.");
             Fails("2.5 decimals (-1)", "line 1, column 5: The number of decimals must be between 0 and 1000 but it is -1.");
+        }
+
+        private void TestDivision()
+        {
+            Gives("6 / 2", "3.0");
+            Gives("-7 / 2", "-3.5");
+            Gives("7 div 2", "3");
+            Gives("-7 div 2", "-3");
+            Gives("7 mod 2", "1");
+            Gives("-7 mod 2", "-1");
+            Gives("7.5 mod 2", "1.5");
+            Gives("7.5 decimal mod 2", "1.5");
+            Gives("0 / -5", "0.0");
+            Gives("[1 / 0, -1 / 0, 0 / 0]", "[#inf, -#inf, #undef]");
+            Gives("5 / #inf", "0.0");
+            Gives("5 div #inf", "0");
+            Gives("1 + 7 div 2 * 3", "10");
+            Gives("2 * 7 div 4", "3");
+            Gives("20 div 3 mod 4", "2");
+            Gives("1 + 2 * 3 mod 4", "3");
+            Gives("7 div 2 = 3 & 7 mod 2 = 1", "yes");
+            Gives("7 div\n2", "3");
+            Gives("[7, 9] reduce 100; 'div'", "1");
+            Gives("let f: (int; int => int) = 'mod'\n7 f 4", "3");
+            Gives("type p = {. x: int }\nfunc a: p 'div' n: int => a.x div n\n{. x = 9 } div 2", "4");
+            Gives("any T like int func a: T 'half' b: T => a div b\n9 half 2", "4");
+            Gives("var x = 7.0\nx /= 2\nx", "3.5");
+            Gives("let d = 1 decimal / 2\nd", "0.5");
+            Gives("9007199254740993 div 1", "9007199254740993");
+            Gives("7.5 div 2", "3");
+            Gives("-7.5 div 2", "-3");
+            Gives("7.5 div -2", "-3");
+            Gives("20 decimal div 5.5", "3");
+            Gives("-20 decimal div 5.5", "-3");
+            Gives("-20 decimal mod 5.5", "-3.5");
+            Gives("let p: decimal = 5.5\nlet n = 20\n(n div p, n mod p)", "(3, 3.5)");
+            Gives("let a = [7, -7, 0, 9007199254740993, -1]\nlet b = [2, -2, 3, -3, 7]\nvar wrong = 0\na loop @x { b loop @y { x != (x div y) * y + x mod y ? wrong += 1 } }\nwrong", "0");
+            Gives("let a: [decimal] = [20, -20, 0, 23.40, -23.40, 0.3, 7, -7, 1E15]\nlet b: [decimal] = [5.5, -5.5, 0.1, -0.1, 3, 23.40, 2.333333333333333333333333334, 0.007]\nvar wrong = 0\na loop @x { b loop @y { x != (x div y) * y + x mod y ? wrong += 1 } }\nwrong", "0");
+            Gives("7 decimal div 2.333333333333333333333333334", "2");
+            Gives("1 div 0.1", "9");
+            Gives("1 mod 0.1 > 0", "yes");
+            Gives("1 decimal div 0.1", "10");
+            Gives("1 decimal mod 0.1", "0");
+            Gives("5.0 div 0", "#inf");
+            Gives("-5 decimal div 0", "-#inf");
+            Gives("0 decimal div 0", "#undef");
+            Gives("5 decimal div #inf", "0");
+            Gives("5.0 div #inf", "0");
+            Gives("1E25 decimal div 0.5", "#inf");
+            Fails("let n: int = 7 / 2", "line 1, column 16: The variable 'n' is of type int but the value is of type float. Use 'div' for a division without decimals.");
+            Fails("var n = 7\nn /= 2", "line 2, column 3: The variable 'n' is of type int but the value is of type float. Use 'div' for a division without decimals.");
+            Fails("func a: int 'half' -> int => a / 2", "line 1, column 32: The function 'half' returns int but the value is of type float. Use 'div' for a division without decimals.");
+            Fails("func a: int 'half' -> int? => a = 0 ? #none else a / 2", "line 1, column 31: The value is of type int? or float depending on the condition. Use 'div' for a division without decimals.");
+            Gives("var d: decimal = 1 / 2\nd", "0.5");
+            Gives("var d: decimal = 1 / 2\nd * (3 / 4)", "0.375");
+            Gives("var d: decimal = 1 / 2\nd := d * (3 / 4)\nd", "0.375");
+            Gives("var d: decimal = 1 / 2\nd * 3 / 4", "0.375");
+            Gives("var d: decimal = 1 / 2\nd + -1 / 4", "0.25");
+            Gives("var d: decimal = 1 / 2\n3 / 4 * d", "0.375");
+            Gives("let d: decimal = 1 / 3\nd", "0.3333333333333333333333333333");
+            Gives("let l: [decimal] = [1 / 2, 3]\nl", "[0.5, 3]");
+            Gives("var d: decimal = 1 / 2\n[1 / 4, d]", "[0.25, 0.5]");
+            Gives("var d: decimal = 1 / 2\nyes ? 1 / 4 else d", "0.25");
+            Gives("var d: decimal = 1 / 2\nno ? d else (yes ? 1 / 4 else 1)", "0.25");
+            Gives("var d: decimal = 1 / 2\n5 | 1 -> 1 / 4 | 5 -> 3 / 4 | _ -> d", "0.75");
+            Gives("(1 / 3) decimal", "0.3333333333333333333333333333");
+            Gives("func a: decimal 'half' => a / 2\n(1 / 2) half", "0.25");
+            Gives("func a: decimal 'f' => \"decimal\"\nfunc a: float 'f' => \"float\"\n(1 / 2) f", "\"float\"");
+            Gives("func a: int '/' b: int => 7\nlet x = 1 / 2\nx", "7");
+            Gives("let d: decimal = 1 / 0\nd", "#inf");
+            Gives("[1 / 2, 2.5]", "[0.5, 2.5]");
+            Gives("2 * (3 / 4)", "1.5");
+            Fails("var d: decimal = 1 / 2\nd * (2 * 4 / 3)", "line 2, column 3: There is no function '*' for (decimal, float). A float is not exact: to mix them, convert one of them with 'decimal' or 'float'.");
+            Fails("let n = 1\nlet d: decimal = n / 2", "line 2, column 20: The variable 'd' is of type decimal but the value is of type float. Write 'decimal' after the first number to calculate exactly.");
+            Fails("let d: decimal = 1.5 / 2", "line 1, column 22: The variable 'd' is of type decimal but the value is of type float. Write 'decimal' after the first number to calculate exactly.");
+            Fails("5 % 2", "line 1, column 3: The remainder of a division is written with 'mod', and not '%'.");
+            Fails("var a = 5\na %= 2", "line 2, column 3: The remainder of a division is written with 'mod', and not '%'.");
+            Fails("var div = 5", null);
         }
 
         private void TestMatch()
@@ -1882,12 +1961,12 @@ namespace Append.Test
             Gives("func a: bool 'neg' => !a\nyes & no neg", "yes");
             Gives("func a: bool 'and' b: bool => a & b\nyes and !no", "yes");
             // negated functions
-            const string even = "func n: int 'even' => n % 2 = 0\n";
+            const string even = "func n: int 'even' => n mod 2 = 0\n";
             Gives(even + "5 !even", "yes");
             Gives(even + "4 !even & yes", "no");
             Gives(even + "!(5 !even)", "no");
             Gives(even + "2 + 3 \\ !even", "yes");
-            Gives("func a: int 'divides' b: int => b % a = 0\n3 !divides 10 & 5 divides 10", "yes");
+            Gives("func a: int 'divides' b: int => b mod a = 0\n3 !divides 10 & 5 divides 10", "yes");
             Gives("func a: int 'f' b: bool => a > 1 & b\n2 f !no", "yes");
             Gives("func a: int 'f' b: bool => a > 1 & b\n2 !f !no", "no");
             Gives("func a: bool 'g' b: bool => a & b\n" + even + "yes g 5 !even", "yes");
@@ -1993,7 +2072,7 @@ namespace Append.Test
             IsFormatted("4.0 + 1.0\n\"a\"\"b{{\" print\nno");
             IsFormatted("var n = 1\n\"a {n + 1} {{b}} \"\"{\"c\"}\" ++ \"d\"");
             IsFormatted("var a = yes\na & !a or (a xor no)\nnot a & no\n(not a) & no\n!(a & no)");
-            IsFormatted("func n: int 'even' => n % 2 = 0\n5 !even\n!(1 = 2)\n5 !even = no\n() !done\nfunc () 'done' -> bool => yes");
+            IsFormatted("func n: int 'even' => n mod 2 = 0\n5 !even\n!(1 = 2)\n5 !even = no\n() !done\nfunc () 'done' -> bool => yes");
             IsFormatted("type t = #a | #b (int, t)\nfunc x: t 'f' y: int -> int\n  | #a -> y\n  | #b (0, _) -> 0\n"
                 + "  | #b (< 0, #b (@n, _)) -> n\n  | #b (_, @tail) -> tail f y\n#b (-1, #b (5, #a)) = #a\n(#a) f 3");
             IsFormatted("var r = 1 + 2\n| 1, 2 -> (5\n| 5 -> 1\n| _ -> 2)\n| _ -> 3 > 4 ? 5 else 6");

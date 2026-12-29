@@ -3,7 +3,7 @@ func n: int 'isPrime' {
   n < 2 ? return no
   var divisor = 2
   divisor * divisor <= n loop {
-    n % divisor = 0 ? return no
+    n mod divisor = 0 ? return no
     divisor += 1
   }
   yes

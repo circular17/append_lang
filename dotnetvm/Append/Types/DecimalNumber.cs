@@ -80,6 +80,17 @@ namespace Append.Types
         public static Value Remainder(Value a, Value b)
             => IsFinite(a) && !IsFinite(b) && b.Data.Int != Number.Undefined ? a : Apply(a, b, decimal.Remainder, (a, b) => a % b);
 
+        /// <summary>
+        /// How many times b is entirely in a, so that a = (a div b) * b + a mod b. The remainder is removed before dividing,
+        /// as a / b could be rounded to the next integer.
+        /// </summary>
+        public static Value IntDivide(Value a, Value b)
+        {
+            var remainder = Remainder(a, b);
+            var quotient = IsFinite(a) && IsFinite(b) && IsFinite(remainder) ? Divide(Subtract(a, remainder), b) : Divide(a, b);
+            return ToInt(IsFinite(quotient) ? Value.FromDecimal(decimal.Round(Get(quotient))) : quotient);
+        }
+
         private static Value Apply(Value a, Value b, Func<decimal, decimal, decimal> exact, Func<double, double, double> special)
         {
             if (IsFinite(a) && IsFinite(b))

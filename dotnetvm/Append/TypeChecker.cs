@@ -138,8 +138,13 @@ namespace Append
                 case ASTConst when IsIntLiteral(node) && IsFloatExpected(expected):
                     return ToFloatLiteral((ASTConst)node);
 
-                case ASTConst when IsNumberLiteral(node) && IsDecimalExpected((ASTConst)node, expected):
+                case ASTConst when IsNumberLiteral(node) && IsDecimalExpected(((ASTConst)node).Value.TypeId, expected):
                     return ToDecimalLiteral((ASTConst)node);
+
+                case ASTCall fraction when IsFraction(node) && IsDecimalExpected(TypeId.Float, expected)
+                    && !scope.FindFunctions(Operations.Division).Any(f => f.Intrinsic == null && f.SameParameterTypes([TypeId.Int, TypeId.Int])):
+                    return Check(new ASTCall(Operations.Division, [.. fraction.Parameters.Select(p => ToDecimalLiteral((ASTConst)p))]) 
+                        { Position = node.Position }, scope, context, used, tail, expected);
 
                 case ASTConst constant:
                     node.Type = constant.Value.TypeId;
@@ -361,11 +366,18 @@ namespace Append
         private static bool IsNumberLiteral(ASTNode node) => node is ASTConst { Value.TypeId: TypeId.Int or TypeId.Float };
 
         /// <summary>
+        /// Whether it is a division of two integers written in the program, like 3 / 4. It is a way to write a number,
+        /// so it can also be a decimal.
+        /// </summary>
+        private static bool IsFraction(ASTNode node) 
+            => node is ASTCall { FunctionName: Operations.Division, Parameters: [var a, var b] } && IsIntLiteral(a) && IsIntLiteral(b);
+
+        /// <summary>
         /// Whether a decimal is suitable, and neither a float nor the type that the literal has by itself
         /// </summary>
-        private bool IsDecimalExpected(ASTConst literal, IReadOnlyCollection<TypeId>? expected)
+        private bool IsDecimalExpected(TypeId literalType, IReadOnlyCollection<TypeId>? expected)
             => (expected ?? []).Any(t => Accepts(t, TypeId.Decimal)) 
-                && !expected!.Any(t => Accepts(t, TypeId.Float) || Accepts(t, literal.Value.TypeId));
+                && !expected!.Any(t => Accepts(t, TypeId.Float) || Accepts(t, literalType));
 
         /// <summary>
         /// Whether a float is suitable and an int is not
@@ -411,6 +423,11 @@ namespace Append
                 return node;
             if (IsNumberLiteral(node))
                 return type == TypeId.Decimal ? ToDecimalLiteral((ASTConst)node) : ToFloatLiteral((ASTConst)node);
+            if (node is ASTBinaryIntrinsic { Operation: { Name: Operations.Division, LeftType: TypeId.Int } }
+                && IsIntLiteral(node.GetSubNode(0)) && IsIntLiteral(node.GetSubNode(1)))
+                return new ASTBinaryIntrinsic(ToDecimalLiteral((ASTConst)node.GetSubNode(0)), ToDecimalLiteral((ASTConst)node.GetSubNode(1)),
+                    BinaryIntrinsic.BinaryIntrinsics.First(o => o.Name == Operations.Division && o.LeftType == TypeId.Decimal)) 
+                    { Type = TypeId.Decimal, Position = node.Position };
             int[] results = node switch
             {
                 ASTBlock { SubNodeCount: > 0 } => [node.SubNodeCount - 1],
@@ -436,7 +453,7 @@ namespace Append
                 ASTSpecialNumber => 3,
                 ASTList { SubNodeCount: 0 } => 4,
                 ASTList list => Enumerable.Range(0, list.SubNodeCount).Min(i => Flexibility(list.GetSubNode(i))),
-                _ => IsCodepointLiteral(node, out _) ? 3 : IsIntLiteral(node) ? 2 : IsNumberLiteral(node) ? 1 : 0
+                _ => IsCodepointLiteral(node, out _) ? 3 : IsIntLiteral(node) ? 2 : IsNumberLiteral(node) || IsFraction(node) ? 1 : 0
             };
 
         /// <summary>
@@ -511,6 +528,8 @@ namespace Append
                     $"The {target} is of type {NameOf(expected)} but the value is of type {NameOf(type)}."
                         + (expected == TypeId.Codepoint && parent.GetSubNode(index) is ASTConst { Value.TypeId: TypeId.String } text
                             ? $" It contains {TextFunctions.Count(text.Value)} code points." : "")
+                        + DescribeDivision(expected, parent.GetSubNode(index))
+                        + (expected == TypeId.Decimal && type == TypeId.Float ? " Write 'decimal' after the first number to calculate exactly." : "")
                         + (FindOutcome(expected)?.ValueType == type && type != TypeId.Void 
                             ? $" Write #{OutcomeTypeDef.OkTag} before the value." : DescribeTagDifference(expected, type)),
                     PositionOf(parent.GetSubNode(index), parent));
@@ -915,7 +934,7 @@ namespace Append
                 used: function.ReturnType != TypeId.Void, tail: true, ExpectedReturnType(function, context));
             // when the end of the body is not reached, there are only explicit returns
             if (type != TypeId.None && function.ReturnType != TypeId.Void)
-                AddReturnedType(function, context, type, PositionOf(function.Body!, function));
+                AddReturnedType(function, context, type, PositionOf(function.Body!, function), function.Body);
             if (function.ReturnType == TypeId.None)
                 function.ReturnType = context.InferredType == TypeId.None ? TypeId.Void : context.InferredType;
             if (captures.Length > 0)
@@ -930,7 +949,7 @@ namespace Append
                 ExpectedReturnType(function, context));
             if (type == TypeId.None)
                 throw new CompileException("There is no value to return.", node.Position);
-            AddReturnedType(function, context, type, node.Position);
+            AddReturnedType(function, context, type, node.Position, node.GetSubNode(0));
             node.Type = TypeId.None;
         }
 
@@ -971,14 +990,26 @@ namespace Append
             return type == TypeId.None ? null : [type];
         }
 
-        private void AddReturnedType(ASTFunction function, Context context, TypeId type, int position)
+        /// <summary>
+        /// Tells how to have an int when the value comes from a division of integers
+        /// </summary>
+        private string DescribeDivision(TypeId expected, ASTNode? node)
+        {
+            while (node is ASTBlock { SubNodeCount: > 0 } or ASTIfElse)
+                node = node.GetSubNode(node.SubNodeCount - 1);
+            return (expected == TypeId.Int || FindOutcome(expected)?.ValueType == TypeId.Int) && node is ASTBinaryIntrinsic { Operation: { Name: Operations.Division, LeftType: TypeId.Int } } 
+                ? $" Use '{Operations.IntDivision}' for a division without decimals." : "";
+        }
+
+        private void AddReturnedType(ASTFunction function, Context context, TypeId type, int position, ASTNode? node = null)
         {
             var expected = function.ReturnType != TypeId.None ? function.ReturnType : context.InferredType;
             if (expected == TypeId.None)
                 context.InferredType = type;
             else if (type != expected)
                 throw new CompileException(
-                    (function.Name == "" ? "The lambda" : $"The function '{function.Name}'") + $" returns {NameOf(expected)} but the value is of type {NameOf(type)}.",
+                    (function.Name == "" ? "The lambda" : $"The function '{function.Name}'") + $" returns {NameOf(expected)} but the value is of type {NameOf(type)}."
+                        + DescribeDivision(expected, node),
                     position);
         }
 
@@ -994,7 +1025,8 @@ namespace Append
                 for (int i = 1; i <= 2; i++)
                     node.SetSubNode(i, MakeNumber(node.GetSubNode(i), number));
             var (yesType, noType) = (node.GetSubNode(1).Type, node.GetSubNode(2).Type);
-            node.Type = MergeTypes(yesType, noType, used, node.Position);
+            node.Type = MergeTypes(yesType, noType, used, node.Position, 
+                DescribeDivision(yesType, node.GetSubNode(2)) + DescribeDivision(noType, node.GetSubNode(1)));
             if (used)
                 for (int i = 1; i <= 2; i++)
                     node.SetSubNode(i, Convert(node.GetSubNode(i), node.Type));
@@ -1006,7 +1038,7 @@ namespace Append
         /// <summary>
         /// Type of a value coming from one branch or another
         /// </summary>
-        private TypeId MergeTypes(TypeId first, TypeId second, bool used, int position)
+        private TypeId MergeTypes(TypeId first, TypeId second, bool used, int position, string hint = "")
         {
             if (first == TypeId.None)
                 return second;
@@ -1018,7 +1050,7 @@ namespace Append
                 return second;
             else if (used)
                 throw new CompileException(
-                    $"The value is of type {NameOf(first)} or {NameOf(second)} depending on the condition.", position);
+                    $"The value is of type {NameOf(first)} or {NameOf(second)} depending on the condition.{hint}", position);
             else
                 return TypeId.Void;
         }
@@ -1469,7 +1501,7 @@ namespace Append
                         match.Type = number;
                 }
                 match.Type = cases.Count == 0 ? body.Type 
-                    : MergeTypes(match.Type, body.Type, used, PositionOf(body, match));
+                    : MergeTypes(match.Type, body.Type, used, PositionOf(body, match), DescribeDivision(match.Type, body));
                 instructions.Add(body);
                 cases.Add((always ? null : condition, new ASTBlock([.. instructions]) { Type = body.Type }));
             }
@@ -1910,7 +1942,7 @@ namespace Append
 
                 case ASTListOperation.Reduce:
                     resultType = CheckSubNode(call, 1, scope, context, used: true, tail: false, 
-                        call.Parameters[1] is ASTSpecialNumber || itemType is TypeId.Float or TypeId.Decimal && IsNumberLiteral(call.Parameters[1]) 
+                        call.Parameters[1] is ASTSpecialNumber || itemType is TypeId.Float or TypeId.Decimal && (IsNumberLiteral(call.Parameters[1]) || IsFraction(call.Parameters[1]))
                             && !StartsWithInt(call.Parameters[2], itemType, scope)
                             ? [itemType] : null);
                     if (resultType is TypeId.None or TypeId.Void)
@@ -1981,7 +2013,7 @@ namespace Append
             {
                 ASTConst when type == TypeId.Codepoint => IsCodepointLiteral(node, out _),
                 ASTConst constant => constant.Value.TypeId == type || IsConvertible(constant.Value.TypeId, type)
-                    || IsIntLiteral(node) && IsFloatExpected([type]) || IsNumberLiteral(node) && IsDecimalExpected(constant, [type]),
+                    || IsIntLiteral(node) && IsFloatExpected([type]) || IsNumberLiteral(node) && IsDecimalExpected(constant.Value.TypeId, [type]),
                 ASTList { SubNodeCount: > 0 } => FindList(type) is ListTypeDef list 
                     ? Enumerable.Range(0, node.SubNodeCount).All(i => CanBe(node.GetSubNode(i), list.ElementType))
                     : !isSimple && FindDictionary(type) == null,
@@ -2042,7 +2074,7 @@ namespace Append
                     call.Parameters[i] = ToFunction(call.Parameters[i], count, scope);
 
             // the number is directly a decimal, without being rounded to a float
-            if (call is { FunctionName: "decimal", Parameters: [var literal] } && (IsNumberLiteral(literal) || literal is ASTSpecialNumber)
+            if (call is { FunctionName: "decimal", Parameters: [var literal] } && (IsNumberLiteral(literal) || IsFraction(literal) || literal is ASTSpecialNumber)
                 && scope.FindFunctions("decimal").All(f => f.Intrinsic != null))
                 return new ASTUnaryIntrinsic(Check(literal, scope, context, used: true, tail: false, [TypeId.Decimal]), 
                     UnaryIntrinsic.DecimalLiteral) { Type = TypeId.Decimal, Position = call.Position };
@@ -2080,7 +2112,7 @@ namespace Append
                 if (call.Parameters[i] is ASTSpecialNumber && suitable.Count(IsNumber) > 1)
                     suitable = [.. suitable.Where(t => t != TypeId.Decimal)];
                 // 5 is preferably an int and 2.5 a float, if the other values are then suitable
-                if (generic.Count == 0 && IsNumberLiteral(call.Parameters[i]) && suitable.Where(IsNumber).Any(IsPossibleWith))
+                if (generic.Count == 0 && (IsNumberLiteral(call.Parameters[i]) || IsFraction(call.Parameters[i])) && suitable.Where(IsNumber).Any(IsPossibleWith))
                     suitable = [.. suitable.Where(t => !IsNumber(t) || IsPossibleWith(t))];
                 bool IsPossibleWith(TypeId type)
                     => FindCandidates().Any(f => f.Variables[i].TypeId == type

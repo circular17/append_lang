@@ -8,7 +8,7 @@
         public const string Composition = ">>";
         public const string BitNegationStrong = "!";
         public const string FunctionCall = "( )";
-        public const string Multiplication = "* / %";
+        public const string Multiplication = "* / div mod";
         public const string Addition = "+ -";
         public const string Range = Types.RangeValue.Included + " " + Types.RangeValue.Excluded;
         public const string Concat = "++";
@@ -20,10 +20,13 @@
         public const string Or = "or";
         public const string BitXorOr = Xor + " " + Or;
         public const string BitNegationWeak = "not";
+        public const string Division = "/";
+        public const string IntDivision = "div";
+        public const string Modulo = "mod";
         public const string Ternary = "? else";
         public const string Case = "|";
         public const string Piping = "\\";
-        public const string Assignment = ":= += -= *= /= %= ^= &= ++= \\=";
+        public const string Assignment = ":= += -= *= /= ^= &= ++= \\=";
 
         public static bool IsOperatorChar(char c)
         {
@@ -40,7 +43,7 @@
                 return true;
 
             return name == "xor" || name == "or" || name == BitNegationWeak
-                || name == Mutation || name == "else";
+                || name == Mutation || name == "else" || name == IntDivision || name == Modulo;
         }
 
         public static string[] AllOperations =

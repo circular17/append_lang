@@ -10,8 +10,10 @@ namespace Append.AST
                 new BinaryIntrinsic("+", TypeId.Int, TypeId.Int, (l, r) => Value.FromInt(Number.Add(l.Data.Int, r.Data.Int)), TypeId.Int),
                 new BinaryIntrinsic("-", TypeId.Int, TypeId.Int, (l, r) => Value.FromInt(Number.Subtract(l.Data.Int, r.Data.Int)), TypeId.Int),
                 new BinaryIntrinsic("*", TypeId.Int, TypeId.Int, (l, r) => Value.FromInt(Number.Multiply(l.Data.Int, r.Data.Int)), TypeId.Int),
-                new BinaryIntrinsic("/", TypeId.Int, TypeId.Int, (l, r) => Value.FromInt(Number.Divide(l.Data.Int, r.Data.Int)), TypeId.Int),
-                new BinaryIntrinsic("%", TypeId.Int, TypeId.Int, (l, r) => Value.FromInt(Number.Remainder(l.Data.Int, r.Data.Int)), TypeId.Int),
+                // the result has decimals, so that 1 / 2 is not silently 0. Adding 0 avoids "-0.0", as an int has no negative zero.
+                new BinaryIntrinsic("/", TypeId.Int, TypeId.Int, (l, r) => Value.FromFloat(Number.ToFloat(l.Data.Int) / Number.ToFloat(r.Data.Int) + 0.0), TypeId.Float),
+                new BinaryIntrinsic("div", TypeId.Int, TypeId.Int, (l, r) => Value.FromInt(Number.Divide(l.Data.Int, r.Data.Int)), TypeId.Int),
+                new BinaryIntrinsic("mod", TypeId.Int, TypeId.Int, (l, r) => Value.FromInt(Number.Remainder(l.Data.Int, r.Data.Int)), TypeId.Int),
                 
                 new BinaryIntrinsic("<", TypeId.Int, TypeId.Int, (l, r) => Value.FromBool(Number.IsLess(l.Data.Int, r.Data.Int)), TypeId.Bool),
                 new BinaryIntrinsic("<=", TypeId.Int, TypeId.Int, (l, r) => Value.FromBool(Number.IsLessOrEqual(l.Data.Int, r.Data.Int)), TypeId.Bool),
@@ -24,7 +26,8 @@ namespace Append.AST
                 new BinaryIntrinsic("-", TypeId.Float, TypeId.Float, (l, r) => Value.FromFloat(l.Data.Float - r.Data.Float), TypeId.Float),
                 new BinaryIntrinsic("*", TypeId.Float, TypeId.Float, (l, r) => Value.FromFloat(l.Data.Float * r.Data.Float), TypeId.Float),
                 new BinaryIntrinsic("/", TypeId.Float, TypeId.Float, (l, r) => Value.FromFloat(l.Data.Float / r.Data.Float), TypeId.Float),
-                new BinaryIntrinsic("%", TypeId.Float, TypeId.Float, (l, r) => Value.FromFloat(l.Data.Float % r.Data.Float), TypeId.Float),
+                new BinaryIntrinsic("div", TypeId.Float, TypeId.Float, (l, r) => Value.FromInt(Number.IntDivide(l.Data.Float, r.Data.Float)), TypeId.Int),
+                new BinaryIntrinsic("mod", TypeId.Float, TypeId.Float, (l, r) => Value.FromFloat(l.Data.Float % r.Data.Float), TypeId.Float),
 
                 new BinaryIntrinsic("<", TypeId.Float, TypeId.Float, (l, r) => Value.FromBool(l.Data.Float < r.Data.Float), TypeId.Bool),
                 new BinaryIntrinsic("<=", TypeId.Float, TypeId.Float, (l, r) => Value.FromBool(Number.IsLessOrEqual(l.Data.Float, r.Data.Float)), TypeId.Bool),
@@ -37,7 +40,8 @@ namespace Append.AST
                 new BinaryIntrinsic("-", TypeId.Decimal, TypeId.Decimal, DecimalNumber.Subtract, TypeId.Decimal),
                 new BinaryIntrinsic("*", TypeId.Decimal, TypeId.Decimal, DecimalNumber.Multiply, TypeId.Decimal),
                 new BinaryIntrinsic("/", TypeId.Decimal, TypeId.Decimal, DecimalNumber.Divide, TypeId.Decimal),
-                new BinaryIntrinsic("%", TypeId.Decimal, TypeId.Decimal, DecimalNumber.Remainder, TypeId.Decimal),
+                new BinaryIntrinsic("div", TypeId.Decimal, TypeId.Decimal, DecimalNumber.IntDivide, TypeId.Int),
+                new BinaryIntrinsic("mod", TypeId.Decimal, TypeId.Decimal, DecimalNumber.Remainder, TypeId.Decimal),
 
                 new BinaryIntrinsic("<", TypeId.Decimal, TypeId.Decimal, (l, r) => Value.FromBool(DecimalNumber.IsLess(l, r)), TypeId.Bool),
                 new BinaryIntrinsic("<=", TypeId.Decimal, TypeId.Decimal, (l, r) => Value.FromBool(DecimalNumber.IsLessOrEqual(l, r)), TypeId.Bool),

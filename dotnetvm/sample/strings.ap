@@ -19,7 +19,7 @@ func value: int 'bar' => "[" ++ "#" repeat value ++ "]"
 // Code points are written like a string, and have a number
 func c: codepoint 'shifted' {
   c < "a" or c > "z" ? return c
-  (c ordinal - "a" ordinal + 3) % 26 + "a" ordinal \ codepoint \ fill c
+  (c ordinal - "a" ordinal + 3) mod 26 + "a" ordinal \ codepoint \ fill c
 }
 "hello" codes \ map ordinal \ print
 "hello" codes \ map shifted \ join "" \ print

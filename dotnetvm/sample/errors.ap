@@ -1,6 +1,6 @@
 // int? is an int that can be missing: #ok value or #none
 func a: int 'divide' b: int -> int?
-  => b = 0 ? #none else a / b
+  => b = 0 ? #none else a div b
 
 // int! is an int, or an error with a message: #ok value or #err message
 func age: int 'ticketPrice' -> int! {

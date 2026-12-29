@@ -61,6 +61,13 @@
             return IsFinite(b) ? InfinityLike(a ^ b) : Undefined;
         }
 
+        /// <summary>
+        /// How many times b is entirely in a. The remainder is removed before dividing, as a / b could be rounded 
+        /// to the next integer: 1 / 0.1 is 10.0, but the float 0.1 is a bit more than a tenth so it is only 9 times in 1.
+        /// </summary>
+        public static long IntDivide(double a, double b)
+            => FromFloat(double.IsFinite(a) && double.IsFinite(b) && b != 0 ? Math.Round((a - a % b) / b) : a / b + 0.0);
+
         public static long Remainder(long a, long b)
         {
             if (!IsFinite(a) || b is Undefined or 0)
