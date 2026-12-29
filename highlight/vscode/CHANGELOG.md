@@ -1,5 +1,9 @@
 # Change Log
 
+## 0.1.5
+
+- Highlight `native` at the end of a standard library function declaration.
+
 ## 0.1.4
 
 - Highlight `catch` and `except` as control keywords and `err` as a type.

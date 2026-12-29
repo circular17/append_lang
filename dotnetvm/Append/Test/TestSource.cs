@@ -26,6 +26,7 @@ namespace Append.Test
             TestWarnings();
             TestConstants();
             TestPipeAfterElse();
+            TestStandardLibrary();
             TestLists();
             TestListCopies();
             TestLoopOnValues();
@@ -412,6 +413,39 @@ namespace Append.Test
             Fails("[1] map 'print'", "line 1, column 5: There is no value to put in the list, use 'loop' instead of 'map'.");
             Fails("[\"a\"] sort '+'", "line 1, column 12: There is no function '+' of type (string; string => bool).");
             Gives("[1, 0] map @x => 10 div x", "[10, inf]");
+        }
+
+        private void TestStandardLibrary()
+        {
+            Gives("var xs: [int]\n(xs isEmpty, xs first, xs last)", "(yes, #none, #none)");
+            Gives("func xs: [int] 'count' => 99\n([1, 2] count, [1, 2] last)", "(99, #ok 2)");
+            Gives("func xs: [int] 'at' i: int => 99\n([1] at 0, [1] first)", "(99, #ok 1)");
+            Gives("let f: ([int] => int?) = 'first'\nlet g: ([int] => int) = 'count'\n([5] f, [5] g)", "(#ok 5, 1)");
+            Gives("func n: int 'plus' native: int => n + native\n1 plus 2", "3");
+            Gives("let native = 2\nnative", "2");
+            Fails("func path: string 'readText' -> string | err native",
+                "line 1, column 1: Only the standard library can declare a native function.");
+            Fails("any T func xs: [T] 'count' -> int native",
+                "line 1, column 7: Only the standard library can declare a native function.");
+
+            // Even unused declarations must have a matching implementation.
+            void Reject(string source, string expected)
+            {
+                try
+                {
+                    new TestApplication().CheckLibrary(source);
+                    Compare(source, expected, "accepted");
+                }
+                catch (CompileException e)
+                {
+                    Compare(source, expected, e.Message);
+                }
+            }
+
+            Reject("func x: int 'unknown' -> int native", "No native implementation for func x: int 'unknown' -> int native.");
+            Reject("any T func xs: [T] 'count' -> bool native",
+                "No native implementation for any T func xs: [T] 'count' -> bool native.");
+            Reject("func x: int 'unknown' native", "Declare the return type of the native function 'unknown'.");
         }
 
         private void TestLists()
@@ -1603,7 +1637,7 @@ namespace Append.Test
             Gives("let c = \"abc\" codes\n\"cde\" has c[2]", "yes");
             Gives("let s = \"b\"\n\"abc\" has s", "yes");
             Gives("\"abcde\" codes \\ where @c => \"aeiou\" has c", "[\"a\", \"e\"]");
-            Fails("\"abc\" has 5", "line 1, column 7: There is no function 'has' for (string, int). It exists for (string, string) or (string, codepoint).");
+            Fails("\"abc\" has 5", "line 1, column 7: There is no function 'has' for (string, int). It exists for (string, string) or (string, codepoint) or ([any T], any T).");
             // the version for a codepoint is preferred when both are possible
             Gives("func text: string 'startsWith' c: codepoint => \"{text first = #ok c} codepoint\"\nfunc text: string 'startsWith' start: string => \"{text take (start count) = start} string\"\n\"hello\" startsWith \"h\"", "\"yes codepoint\"");
             Gives("func text: string 'startsWith' c: codepoint => \"{text first = #ok c} codepoint\"\nfunc text: string 'startsWith' start: string => \"{text take (start count) = start} string\"\n\"hello\" startsWith \"he\"", "\"yes string\"");
@@ -2259,6 +2293,10 @@ namespace Append.Test
                 }
             }
 
+            Check(("[1] first", "#ok 1"),
+                ("func x: int 'bad' -> int native", null),
+                ("[\"hi\"] last", "#ok \"hi\""),
+                ("[1] first", "#ok 1"));
             Check(("1 + 2", "3"),
                 ("+ 4", "7"),
                 ("* 2 + 1", "15"),
@@ -2459,8 +2497,8 @@ namespace Append.Test
                 ("0 play (9, 9)", "ERROR line 1, column 3: There is no function 'play' for (int, (int, int)). It exists for (any T, {. size: (int, int), draw: any T => (drawing | [drawing]), step: any T; input => any T })."),
                 ("type T = int\nlet n: T = 0\nn play {. size = (9, 9), draw = @n => (n, 0) circle 1, step = @n; @i => n + 1 } \\ print", "(1, 0) circle 1\n(2, 0) circle 1\n(3, 0) circle 1\nclosed\n3\n"),
                 ("func a: int 'play' b: int => a + b\n1 play 2 \\ print\n0 play {. size = (9, 9), draw = @n => (n, 0) circle 1, step = @n; @i => n + 1 } \\ print", "3\n(1, 0) circle 1\n(2, 0) circle 1\n(3, 0) circle 1\nclosed\n3\n"),
-                ("0 play {. size = (9, 9), draw = @n => (n, 0) circle 1, step = @n; @i => (i.held has #lft ? n + 1 else n) } \\ print", "ERROR line 1, column 81: There is no function 'has' for ([inputKey], #lft). It exists for (string, string) or (string, codepoint) or ([inputKey], inputKey) or ([drawing], drawing)."),
-                ("0 play {. size = (9, 9), draw = @n => (n, 0) circle 1, step = @n; @i => (i.held has #letter \"ab\" ? n + 1 else n) } \\ print", "ERROR line 1, column 81: There is no function 'has' for ([inputKey], #letter string). It exists for (string, string) or (string, codepoint) or ([inputKey], inputKey) or ([drawing], drawing)."),
+                ("0 play {. size = (9, 9), draw = @n => (n, 0) circle 1, step = @n; @i => (i.held has #lft ? n + 1 else n) } \\ print", "ERROR line 1, column 81: There is no function 'has' for ([inputKey], #lft). It exists for (string, string) or (string, codepoint) or ([any T], any T)."),
+                ("0 play {. size = (9, 9), draw = @n => (n, 0) circle 1, step = @n; @i => (i.held has #letter \"ab\" ? n + 1 else n) } \\ print", "ERROR line 1, column 81: There is no function 'has' for ([inputKey], #letter string). It exists for (string, string) or (string, codepoint) or ([any T], any T)."),
                 ("0 play {. size = (9, 9), draw = @n => (n, 0) circle 1, step = @n; @i => { i.pressed loop\n| #letter @c -> c print\n| #digit @d -> d print\n| _ -> \"other\" print\nn } }", "(0, 0) circle 1\nother\n4\n(0, 0) circle 1\n(0, 0) circle 1\nclosed\n"),
             })
             {
@@ -3093,7 +3131,7 @@ namespace Append.Test
             Fails("\"a {1\"", "line 1, column 6: Unterminated string.");
             Fails("\"a {1", "line 1, column 1: Unterminated string.");
             Fails("\"a {1 print}\"", "line 1, column 7: There is no value to write in the string.");
-            Fails("\"a\" ++ 1", "line 1, column 5: There is no function '++' for (string, int). It exists for (string, string) or (string, codepoint) or (codepoint, string).");
+            Fails("\"a\" ++ 1", "line 1, column 5: There is no function '++' for (string, int). It exists for (string, string) or (string, codepoint) or (codepoint, string) or ([any T], [any T]).");
             Fails("\"a\" ++ 1 + 2 string", "line 1, column 10: There is no function '+' for (int, string). "
                 + "It exists for (int, int) or (float, float) or (decimal, decimal) or (percent, percent) or other types.");
             Fails("9223372036854775808", "line 1, column 1: Number out of range: 9223372036854775808");
@@ -3214,6 +3252,9 @@ namespace Append.Test
 
         private class TestApplication : VMApplication
         {
+            public void CheckLibrary(string source)
+                => new TypeChecker(_globalScope, _types).LoadStandardLibrary(new Parsing.Parser(source).Parse());
+
             public string RunToLiteral(string source)
             {
                 var value = RunSource(source);

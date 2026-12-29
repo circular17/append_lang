@@ -6,7 +6,7 @@ Append is a programming language crafted on the core philosophy of appending act
 
 ## Status
 
-Append runs on a virtual machine in .NET, in `dotnetvm/`. The syntax is described in [SPEC.md](SPEC.md), with examples in `dotnetvm/sample/`.
+Append runs on a virtual machine in .NET, in `dotnetvm/`. The [standard library](stdlib/) is written in Append and embedded in the VM at build time. The syntax is described in [SPEC.md](SPEC.md), with examples in `dotnetvm/sample/`.
 
 The first prototype, a transpiler to JavaScript with a different syntax, is archived in [legacy/](legacy/README.md).
 
