@@ -95,11 +95,15 @@ namespace Append
         }
 
         private protected TypeChecker MakeChecker()
-            => new(_globalScope, _types)
+        {
+            var checker = new TypeChecker(_globalScope, _types)
             {
                 AppProperties = [("folder", ProgramFolder ?? Environment.CurrentDirectory), ("culture", CultureInfo.CurrentCulture.Name),
                     ("arguments", Arguments)]
             };
+            checker.LoadStandardLibrary(StandardLibrary.Parse());
+            return checker;
+        }
 
         private Value Run(bool verbose = false)
         {

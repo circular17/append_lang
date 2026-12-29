@@ -172,6 +172,14 @@
             _buffer.Start = _start;
         }
 
+        internal static Value At(Value list, long index, OutcomeTypeDef optional, TypeId result)
+        {
+            var items = Of(list).Items;
+            return Value.FromObject(index >= 0 && index < items.Count
+                ? new TagValue(optional.Ok, items[(int)index].Share())
+                : new TagValue(optional.Missing, Value.Void), result);
+        }
+
         /// <summary>
         /// Whether an element is equal to this value
         /// </summary>

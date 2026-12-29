@@ -8,6 +8,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="../../stdlib/*.ap" LogicalName="stdlib.%(Filename)%(Extension)" />
     <PackageReference Include="Raylib-cs" Version="8.1.0" />
   </ItemGroup>
 

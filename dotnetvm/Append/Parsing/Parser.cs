@@ -710,12 +710,19 @@ namespace Append.Parsing
                 throw IsToken(TokenKind.Keyword) ? NameExpected() : new FunctionNameExpected();
             ExpectToken(TokenKind.SingleQuote);
 
-            if (parameters.Count > 0)
+            // 'native' can also be the name of a parameter.
+            if (parameters.Count > 0 && !(IsToken(TokenKind.Identifier) && Tokens[_index].ToString() == "native"
+                && !IsToken(TokenKind.Colon, _index + 1)))
                 parameters.AddRange(ParseParameters());
 
             var returnTypeName = TryToken(TokenKind.SingleArrow) ? ParseReturnType() : "";
 
             function = At(position, new ASTFunction(funcName, [.. parameters], returnTypeName: returnTypeName));
+            if (TryToken(TokenKind.Identifier, "native"))
+            {
+                function.IsNativeDeclaration = true;
+                return true;
+            }
             SkipEOL();
             if (TryToken(TokenKind.DoubleArrow))
             {

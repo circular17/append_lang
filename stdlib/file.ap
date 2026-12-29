@@ -1,0 +1,5 @@
+func path: string 'readText' -> string | err native
+func path: string 'readLines' -> [string] | err native
+func text: string 'writeText' path: string -> #done | err native
+func lines: [string] 'writeLines' path: string -> #done | err native
+func parts: [string] 'combinePath' -> string native

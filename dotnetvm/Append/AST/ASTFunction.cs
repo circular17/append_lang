@@ -20,7 +20,8 @@ namespace Append.AST
         /// <summary>
         /// Native operation, if the function is provided by the VM
         /// </summary>
-        internal Func<ASTNode[], ASTNode>? Intrinsic { get; init; }
+        internal Func<ASTNode[], ASTNode>? Intrinsic { get; set; }
+        internal bool IsNativeDeclaration { get; set; }
         public bool IsIntrinsic => Intrinsic != null;
 
         /// <summary>
@@ -107,6 +108,8 @@ namespace Append.AST
             if (ReturnTypeName != "")
                 header += $" -> {Types.TypeName.RemoveChoiceBrackets(ReturnTypeName)}";
 
+            if (IsNativeDeclaration)
+                return header + " native";
             var body = Body?.ToString() ?? VoidTypeDef.VoidLitteral;
             var written = Body is ASTImplicitOk ok ? ok.Returned : Body;
             if (written is ASTBlock)

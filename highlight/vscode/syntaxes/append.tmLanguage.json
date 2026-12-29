@@ -81,7 +81,7 @@
 			"patterns": [
 				{
 					"name": "storage.type.append",
-					"match": "(?<!\\.)\\b(type|func|var|let|any|like)\\b"
+					"match": "(?<!\\.)\\b(type|func|var|let|any|like)\\b|(?<=\\s)native(?=\\s*(?://|$))"
 				},
 				{
 					"name": "keyword.control.append",

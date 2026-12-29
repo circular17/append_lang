@@ -80,6 +80,14 @@ namespace Append
         /// </summary>
         public List<CompileWarning> Warnings { get; } = [];
 
+        internal void LoadStandardLibrary(ASTMain library)
+        {
+            foreach (var instruction in library.Instructions)
+                if (instruction is not ASTFunction)
+                    throw new CompileException("Only function declarations are supported in the standard library.", instruction.Position);
+            Check(library, library, GlobalScope);
+        }
+
         public void Check(ASTMain main)
         {
             main.Depth = 0;
@@ -684,16 +692,10 @@ namespace Append
                 FindOutcomeType(TypeId.Float, canFail: false);
             else if (functionName == "parseDecimal")
                 FindOutcomeType(TypeId.Decimal, canFail: false);
-            else if (functionName is "chars" or "join" or "split" or "combinePath")
+            else if (functionName is "chars" or "join" or "split")
                 FindListType(TypeId.String);
-            else if (functionName is "writeText" or "writeLines")
-                FindOutcomeType(TypeId.Void, canFail: true);
             else if (functionName == "ask")
                 FindOutcomeType(TypeId.String, canFail: false);
-            else if (functionName == "readText")
-                FindOutcomeType(TypeId.String, canFail: true);
-            else if (functionName == "readLines")
-                FindOutcomeType(FindListType(TypeId.String), canFail: true);
         }
 
         private TypeId CheckSubNode(ASTNode parent, int index, Scope scope, Context context, bool used, bool tail,
@@ -1182,6 +1184,8 @@ namespace Append
 
         private void DeclareFunction(ASTFunction function, Scope scope, Context context)
         {
+            if (function.IsNativeDeclaration && scope != GlobalScope)
+                throw new CompileException("Only the standard library can declare a native function.", function.Position);
             function.Depth = context.Container.Depth + 1;
             function.Parent = context.Container;
             if (function.Generic != null)
@@ -1219,12 +1223,16 @@ namespace Append
             }
             if (function.ReturnTypeName != "")
                 function.ReturnType = FindType(TypeName.Replace(function.ReturnTypeName, free), function);
+            if (function.IsNativeDeclaration)
+                function.Intrinsic = NativeBindings.Bind(function, Types);
             if (function.IsCalculation && function.ReturnType == TypeId.Void)
                 throw new CompileException($"There is no value to put in the field '{function.Name}'.", function.Position);
         }
 
         private void CheckFunction(ASTFunction function, Scope parentScope)
         {
+            if (function.IsNativeDeclaration)
+                return;
             if (function.IsCalculation)
             {
                 parentScope = MakeFieldScope(function, parentScope);
@@ -3078,8 +3086,7 @@ namespace Append
                 return found.RefTypeId;
             var id = Types.AddRefType(list);
             GlobalScope.AddType(id, list);
-            var optional = FindOutcomeType(elementType, canFail: false);
-            NativeTypes.AddListFunctions(Types, GlobalScope, id, elementType, optional, (OutcomeTypeDef)Types.GetTypeDef(optional));
+            NativeTypes.AddListFunctions(Types, GlobalScope, id, elementType);
             return id;
         }
 

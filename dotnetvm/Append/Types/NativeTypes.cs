@@ -97,32 +97,9 @@ namespace Append.Types
         /// <summary>
         /// Adds the functions of a type of list
         /// </summary>
-        /// <param name="optional">Type of an element that can be missing</param>
-        public static void AddListFunctions(TypeManager typeManager, Scope scope, TypeId type, 
-            TypeId element, TypeId optional, OutcomeTypeDef optionalDefinition)
+        public static void AddListFunctions(TypeManager typeManager, Scope scope, TypeId type, TypeId element)
         {
-            Value GetItem(Value list, long index)
-            {
-                var items = ListValue.Of(list).Items;
-                return Value.FromObject(index >= 0 && index < items.Count
-                    ? new TagValue(optionalDefinition.Ok, items[(int)index].Share())
-                    : new TagValue(optionalDefinition.Missing, Value.Void), optional);
-            }
-
             AddCommonFunctions(typeManager, scope, type);
-            AddUnary(typeManager, scope, new("count", type, l => Value.FromInt(ListValue.Of(l).Items.Count), TypeId.Int));
-            AddUnary(typeManager, scope, new("isEmpty", type, l => Value.FromBool(ListValue.Of(l).Items.Count == 0), TypeId.Bool));
-            AddUnary(typeManager, scope, new("first", type, l => GetItem(l, 0), optional));
-            AddUnary(typeManager, scope, new("last", type, l => GetItem(l, ListValue.Of(l).Items.Count - 1), optional));
-            AddBinary(typeManager, scope, new("at", type, TypeId.Int, (l, i) => GetItem(l, i.Data.Int), optional));
-            AddBinary(typeManager, scope, new("has", type, element, ListValue.Has, TypeId.Bool));
-            AddBinary(typeManager, scope, new("without", type, element, ListValue.Without, type));
-            AddBinary(typeManager, scope, new("dropAt", type, TypeId.Int, ListValue.DropAt, type));
-            AddBinary(typeManager, scope, new("++", type, type, ListValue.Concat, type));
-            AddBinary(typeManager, scope, new("take", type, TypeId.Int, ListValue.Take, type));
-            AddBinary(typeManager, scope, new("skip", type, TypeId.Int, ListValue.Skip, type));
-            AddBinary(typeManager, scope, new("takeLast", type, TypeId.Int, ListValue.TakeLast, type));
-            AddBinary(typeManager, scope, new("skipLast", type, TypeId.Int, ListValue.SkipLast, type));
             if (element == TypeId.Int)
                 AddUnary(typeManager, scope, new("list", TypeId.Range, r => RangeValue.ToList(r, type), type));
             else if (element == TypeId.Codepoint)
@@ -133,8 +110,6 @@ namespace Append.Types
                 AddBinary(typeManager, scope, new("split", TypeId.String, TypeId.String, (s, by) => TextFunctions.Split(s, by, type), type));
                 AddBinary(typeManager, scope, new("split", TypeId.String, TypeId.Codepoint, (s, by) => TextFunctions.Split(s, by, type), type));
             }
-            if (element == TypeId.String)
-                AddUnary(typeManager, scope, new("combinePath", type, TextFile.CombinePath, TypeId.String));
             if (element is TypeId.Codepoint or TypeId.String)
                 AddBinary(typeManager, scope, new("join", type, TypeId.String, TextFunctions.Join, TypeId.String));
         }
@@ -205,8 +180,6 @@ namespace Append.Types
 
         public static void AddOutcomeFunctions(TypeManager typeManager, Scope scope, TypeId type, OutcomeTypeDef definition)
         {
-            if (definition.CanFail)
-                AddFileFunctions(typeManager, scope, type, definition);
             if (definition.ValueType == TypeId.Void)
                 return;
             AddFallbacks(typeManager, scope, type, definition, definition.ValueType, definition.ValueType);
@@ -247,23 +220,6 @@ namespace Append.Types
                     TypeId.Decimal or TypeId.Percent or TypeId.Angle => DecimalNumber.IsFinite(n),
                     _ => Number.IsFinite(n.Data.Int)
                 } ? new TagValue(definition.Ok, n) : new TagValue(definition.Missing, Value.Void), type), type));
-        }
-
-        /// <summary>
-        /// Adds the functions on files giving this type: "string | err", "[string] | err" or "#done | err"
-        /// </summary>
-        private static void AddFileFunctions(TypeManager typeManager, Scope scope, TypeId type, OutcomeTypeDef definition)
-        {
-            if (definition.ValueType == TypeId.String)
-                AddUnary(typeManager, scope, new("readText", TypeId.String, p => TextFile.ReadText(p, definition, type), type));
-            else if (definition.ValueType == TypeId.Void)
-            {
-                AddBinary(typeManager, scope, new("writeText", TypeId.String, TypeId.String, (t, p) => TextFile.WriteText(t, p, definition, type), type));
-                if (scope.TryFindType(ListTypeDef.NameFor("string"), out var lines))
-                    AddBinary(typeManager, scope, new("writeLines", lines.RefTypeId, TypeId.String, (l, p) => TextFile.WriteLines(l, p, definition, type), type));
-            }
-            else if (typeManager.GetTypeDef(definition.ValueType) is ListTypeDef { ElementType: TypeId.String })
-                AddUnary(typeManager, scope, new("readLines", TypeId.String, p => TextFile.ReadLines(p, definition, type), type));
         }
 
         internal const string Finite = "finite";

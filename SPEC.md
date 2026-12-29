@@ -288,6 +288,21 @@ func () 'answer' => 42
 - A nested function has access to the variables of the enclosing functions.
 - A function calling itself as its last action does not use more memory.
 
+### Standard library
+
+Programs and interactive sessions automatically see the functions in [stdlib](stdlib/). The .NET VM embeds the Append sources at build time. The library is checked in its own scope before the program, so a program's overloads do not change calls inside the library.
+
+For example, [list.ap](stdlib/list.ap) declares a primitive and uses it in an ordinary generic function.
+
+```
+any T func xs: [T] 'at' index: int -> T? native
+any T func xs: [T] 'first' -> T? => xs at 0
+```
+
+Only a top-level function in the standard library can use `native` in place of its body. It must declare its return type. The backend must supply an implementation matching the signature, even if the program never calls it. Elsewhere `native` remains available as a name.
+
+The library currently defines list functions and declares primitives for lists and [files](stdlib/file.ap). Other built-in functions are still registered by the VM.
+
 ### Arguments
 
 Put brackets around a call used as an argument. To apply a function to the whole result instead, use the pipe `\`. It can start a line.

@@ -24,7 +24,8 @@ func values: [int] 'sum' {
 
 let found = 30 primes
 found print
-"{found count} primes, sum {found sum}, last {found last}" print
+// first and last come from stdlib/list.ap
+"{found count} primes, sum {found sum}, first {found first}, last {found last}" print
 
 // A copy is independent
 var copy = found
