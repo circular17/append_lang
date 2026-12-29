@@ -57,6 +57,7 @@ namespace Append.Test
             TestDecimal();
             TestDivision();
             TestPower();
+            TestPercent();
             TestAmbiguousCalls();
             TestMatch();
             TestTagErrors();
@@ -913,7 +914,7 @@ namespace Append.Test
             IsFormatted("type a = int | [string] | #x\nvar v: int | string = 5\nv\n| @n: int -> n\n| _: string -> 0");
 
             const string v5 = "var v: (int | string) = 5\n";
-            Fails(v5 + "v + 1", "line 2, column 3: There is no function '+' for ((int | string), int). It exists for (int, int) or (float, float) or (decimal, decimal).");
+            Fails(v5 + "v + 1", "line 2, column 3: There is no function '+' for ((int | string), int). It exists for (int, int) or (float, float) or (decimal, decimal) or (percent, percent).");
             Fails(v5 + "var n: int = v", "line 2, column 14: The variable 'n' is of type int but the value is of type (int | string).");
             Fails(v5 + "v := 2.5", "line 2, column 6: The variable 'v' is of type (int | string) but the value is of type float.");
             Fails(v5 + "v | @n: int -> n", "line 2, column 1: The value _: string is not handled.");
@@ -1077,7 +1078,7 @@ namespace Append.Test
             Gives("type T-t = #a T-opt | #b T\ntype T-opt = T-t | #no\nlet x: int-t = #a (#a #no)\nx", "#a (#a #no)");
             Gives("var like = 5\nlike + 1", "6");
             IsFormatted("type K-V-table = [(K, V)]\nany T func list: [T] 'second' -> T? => list at 1\nany T like int, U\nfunc {. x = @ax: T, y = @ay: U } 'plus' {. x = @bx: T, y = @by: U }\n  => {. x = ax + bx, y = ay }\nany T func t: T-int-table 'f' {\n  1\n}");
-            Fails("any T like int func a: T 'add' b: T => a + b\nyes add no", "line 2, column 5: 'add' cannot be used with T = bool: There is no function '+' for (bool, bool). It exists for (int, int) or (float, float) or (decimal, decimal).");
+            Fails("any T like int func a: T 'add' b: T => a + b\nyes add no", "line 2, column 5: 'add' cannot be used with T = bool: There is no function '+' for (bool, bool). It exists for (int, int) or (float, float) or (decimal, decimal) or (percent, percent).");
             Fails("any T func a: T 'add' b: T => a + b", "line 1, column 33: There is no function '+' for (any T, any T). As T can be anything, write for example 'any T like int' to use what an int can do.");
             Fails("any T like int func a: T 'add' b: T => a ++ b", null);
             Fails("any T func a: T 'same' b: T => a = b\n1 same \"a\"", "line 2, column 3: There is no function 'same' for (int, string). It exists for (any T, any T).");
@@ -1851,8 +1852,8 @@ namespace Append.Test
             Fails("var d: decimal = 1 / 2\nd * (2 * 4 / 3)", "line 2, column 3: There is no function '*' for (decimal, float). A float is not exact: to mix them, convert one of them with 'decimal' or 'float'.");
             Fails("let n = 1\nlet d: decimal = n / 2", "line 2, column 20: The variable 'd' is of type decimal but the value is of type float. Write 'decimal' after the first number to calculate exactly.");
             Fails("let d: decimal = 1.5 / 2", "line 1, column 22: The variable 'd' is of type decimal but the value is of type float. Write 'decimal' after the first number to calculate exactly.");
-            Fails("5 % 2", "line 1, column 3: The remainder of a division is written with 'mod', and not '%'.");
-            Fails("var a = 5\na %= 2", "line 2, column 3: The remainder of a division is written with 'mod', and not '%'.");
+            Fails("5 % 2", "line 1, column 3: '%' only follows a number, like in '20%'. The remainder of a division is written with 'mod'.");
+            Fails("var a = 5\na %= 2", "line 2, column 3: '%' only follows a number, like in '20%'. The remainder of a division is written with 'mod'.");
             Fails("var div = 5", null);
         }
 
@@ -1930,6 +1931,81 @@ namespace Append.Test
             Fails("1.5 decimal ^ 3", "line 1, column 13: To apply '^' to the result of 'decimal', put brackets around the call.");
             Fails("func () 'two' => 2\n() two ^ 3", "line 2, column 8: To apply '^' to the result of 'two', put brackets around the call.");
             Fails("(1.5 decimal) ^ 0.5", "line 1, column 15: There is no function '^' for (decimal, float). It exists for (int, int) or (float, float) or (float, int) or (decimal, int).");
+        }
+
+        private void TestPercent()
+        {
+            const string variables = "let price: decimal = 50\nlet f = 2.5\nlet n = 200\nvar rate = 10%\n";
+            Gives("20%", "20%");
+            Gives("12.5%", "12.5%");
+            Gives("12.50%", "12.5%");
+            Gives("-5%", "-5%");
+            Gives("20 %", "20%");
+            Gives("0.1% + 0.2%", "0.3%");
+            Gives("100% - 20%", "80%");
+            Gives("1e2%", "100%");
+            Gives("50% * 20%", "10%");
+            Gives("20% / 40%", "0.5");
+            Gives("3 * 10%", "0.3");
+            Gives("200 * 20%", "40");
+            Gives("20% * 200", "40");
+            Gives("2.5 * 20%", "0.5");
+            Gives("3.0 * 10%", "0.3");
+            Gives("60 / 120%", "50");
+            Gives("60.0 / 120%", "50.0");
+            Gives("30% / 4", "7.5%");
+            Gives("30% / 2.5", "12%");
+            Gives("5 / 0%", "#inf");
+            Gives("0 / 0%", "#undef");
+            Gives("20% float", "0.2");
+            Gives("20% decimal", "0.2");
+            Gives("20% string", "\"20%\"");
+            Gives("0.25 percent", "25%");
+            Gives("(1 / 4) percent", "25%");
+            Gives("(1 / 3) percent \\ round 1", "33.3%");
+            Gives("(1 / 3) percent \\ decimals 2", "\"33.33%\"");
+            Gives("(1 / 0) percent", "#inf");
+            Gives("(1 / 0) percent \\ decimals 2", "\"#inf\"");
+            Gives("(0 / 0) percent \\ finite", "#none");
+            Gives("20% finite", "#ok 20%");
+            Gives("12.5% string \"fr-FR\"", "\"12,5%\"");
+            Gives("\"rate: {20%}\"", "\"rate: 20%\"");
+            Gives("20% = 20.0%", "yes");
+            Gives("5% < 20%", "yes");
+            Gives("[20%, 5%] sort '<'", "[5%, 20%]");
+            Gives("[10%, 20%] reduce 0%; '+'", "30%");
+            Gives("20% | 20% -> \"a\" | _ -> \"b\"", "\"a\"");
+            Gives("#ok (-5%)", "#ok (-5%)");
+            Gives("type t = int | percent\nlet a: t = 20%\na | @n: int -> \"int\" | @p: percent -> \"{p}\"", "\"20%\"");
+            Gives("func p: percent 'half' => p / 2\n30% half", "15%");
+            Gives("let p: percent = 5%\n-p", "-5%");
+            Gives(variables + "price * 20%", "10");
+            Gives(variables + "price * 120%", "60");
+            Gives(variables + "price * (100% - 20%)", "40");
+            Gives(variables + "f * 20%", "0.5");
+            Gives(variables + "n * 12.5%", "25");
+            Gives(variables + "rate += 20%\nrate", "30%");
+            Gives(variables + "rate * n", "20");
+            Gives(variables + "(f / 200.0) percent", "1.25%");
+            Gives(variables + "(n / 100) percent", "200%");
+            Gives(variables + "var p = price\np *= 120%\np", "60");
+            Gives(variables + "price * rate + 1", "6");
+            Fails(variables + "price + 20%", "line 5, column 7: There is no function '+' for (decimal, percent). To increase by 20%, write '* 120%'.");
+            Fails(variables + "n - 20%", "line 5, column 3: There is no function '-' for (int, percent). To decrease by 20%, write '* 80%'.");
+            Fails(variables + "f + rate", "line 5, column 3: There is no function '+' for (float, percent). A percentage applies to a number with '*'.");
+            Fails(variables + "20% + f", "line 5, column 5: There is no function '+' for (percent, float). A percentage applies to a number with '*'.");
+            Fails(variables + "n percent", "line 5, column 3: There is no function 'percent' for (int). If it is the number before the sign, divide it by 100: '(n / 100) percent'.");
+            Fails(variables + "n%", "line 5, column 2: '%' only follows a number, like in '20%'. The remainder of a division is written with 'mod'.");
+            Fails(variables + "n % 2", "line 5, column 3: '%' only follows a number, like in '20%'. The remainder of a division is written with 'mod'.");
+            Fails(variables + "rate %= 2", "line 5, column 6: '%' only follows a number, like in '20%'. The remainder of a division is written with 'mod'.");
+            Fails("20 percent", "line 1, column 4: Write '20%' for a percentage.");
+            Fails("5 % 2", "line 1, column 3: '%' only follows a number, like in '20%'. The remainder of a division is written with 'mod'.");
+            Fails("5 % (1 + 1)", "line 1, column 3: '%' only follows a number, like in '20%'. The remainder of a division is written with 'mod'.");
+            Fails("20%%", "line 1, column 4: '%' only follows a number, like in '20%'. The remainder of a division is written with 'mod'.");
+            Fails("(1 + 2)%", "line 1, column 8: '%' only follows a number, like in '20%'. The remainder of a division is written with 'mod'.");
+            Fails("let x: float = 10 * 20%", null);
+            Gives("let x: decimal = 10 * 20%\nx", "2");
+            Fails("0.12345678901234567890123456789%", "line 1, column 1: The number 0.12345678901234567890123456789 cannot be exactly a percentage, which has up to 28 digits.");
         }
 
         private void TestMatch()
@@ -2175,7 +2251,7 @@ namespace Append.Test
             Fails("\"a {1 print}\"", "line 1, column 7: There is no value to write in the string.");
             Fails("\"a\" ++ 1", "line 1, column 5: There is no function '++' for (string, int). It exists for (string, string) or (string, codepoint) or (codepoint, string).");
             Fails("\"a\" ++ 1 + 2 string", "line 1, column 10: There is no function '+' for (int, string). "
-                + "It exists for (int, int) or (float, float) or (decimal, decimal).");
+                + "It exists for (int, int) or (float, float) or (decimal, decimal) or (percent, percent).");
             Fails("9223372036854775808", "line 1, column 1: Number out of range: 9223372036854775808");
             Fails("func a 'f' => a", "line 1, column 8: Missing type.");
             Fails("func a: int '&' b: int => a", null);

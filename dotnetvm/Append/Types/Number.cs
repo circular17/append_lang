@@ -20,7 +20,7 @@
         /// Whether the value is an int or a float that is #undef
         /// </summary>
         public static bool IsUndefined(Value value)
-            => value.TypeId is TypeId.Int or TypeId.Decimal && value.Data.Int == Undefined
+            => value.TypeId is TypeId.Int or TypeId.Decimal or TypeId.Percent && value.Data.Int == Undefined
                 || value.TypeId == TypeId.Float && double.IsNaN(value.Data.Float);
 
         public static long Add(long a, long b)

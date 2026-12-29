@@ -23,6 +23,7 @@
         public const string Division = "/";
         public const string IntDivision = "div";
         public const string Modulo = "mod";
+        public const string Percent = "%";
         public const string Ternary = "? else";
         public const string Case = "|";
         public const string Piping = "\\";
