@@ -342,10 +342,7 @@
             else if (c == '<')
             {
                 if (c2 == '>')
-                {
-                    pos++;
-                    return TokenKind.EmptyLinkedList;
-                }
+                    throw new ParsingException("To tell that two values are different, write '!='.", pos - 1);
                 else if (c2 == '<' || c2 == '=')
                 {
                     // reverse composition "<<"

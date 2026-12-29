@@ -1853,6 +1853,7 @@ namespace Append.Test
             Fails("var d: decimal = 1 / 2\nd * (2 * 4 / 3)", "line 2, column 3: There is no function '*' for (decimal, float). A float is not exact: to mix them, convert one of them with 'decimal' or 'float'.");
             Fails("let n = 1\nlet d: decimal = n / 2", "line 2, column 20: The variable 'd' is of type decimal but the value is of type float. Write 'decimal' after the first number to calculate exactly.");
             Fails("let d: decimal = 1.5 / 2", "line 1, column 22: The variable 'd' is of type decimal but the value is of type float. Write 'decimal' after the first number to calculate exactly.");
+            Fails("1 <> 2", "line 1, column 3: To tell that two values are different, write '!='.");
             Fails("5 % 2", "line 1, column 3: '%' only follows a number, like in '20%'. The remainder of a division is written with 'mod'.");
             Fails("var a = 5\na %= 2", "line 2, column 3: '%' only follows a number, like in '20%'. The remainder of a division is written with 'mod'.");
             Fails("var div = 5", null);

@@ -38,7 +38,6 @@
                 TokenKind.Semicolon => ";",
                 TokenKind.SingleArrow => "->",
                 TokenKind.ThreeDots => "...",
-                TokenKind.EmptyLinkedList => "<>",
                 _ => $"<{(int)kind}>"
             };
         }
