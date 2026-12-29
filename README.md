@@ -14,7 +14,8 @@ The first prototype, a transpiler to JavaScript with a different syntax, is arch
 cd dotnetvm/Append
 dotnet run -- ../sample/factorial.ap     # runs a program
 dotnet run -- ../sample/expense_book.ap my_expenses.txt     # with an argument
-dotnet run                               # runs the tests
+dotnet run                               # opens the console, to try instructions one by one
+dotnet run -- --test                     # runs the tests
 ```
 
 ## Characteristics and goals of Append

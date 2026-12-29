@@ -85,11 +85,7 @@ namespace Append
                     Console.WriteLine("No main.");
                 return Value.Void;
             }
-            var checker = new TypeChecker(_globalScope, _types)
-            {
-                AppProperties = [("folder", ProgramFolder ?? Environment.CurrentDirectory), ("culture", CultureInfo.CurrentCulture.Name),
-                    ("arguments", Arguments)]
-            };
+            var checker = MakeChecker();
             checker.Check(_main);
             foreach (var warning in checker.Warnings)
                 OnWarning?.Invoke(warning);
@@ -97,6 +93,13 @@ namespace Append
                 Console.WriteLine(ProgramToString());
             return Run(verbose);
         }
+
+        private protected TypeChecker MakeChecker()
+            => new(_globalScope, _types)
+            {
+                AppProperties = [("folder", ProgramFolder ?? Environment.CurrentDirectory), ("culture", CultureInfo.CurrentCulture.Name),
+                    ("arguments", Arguments)]
+            };
 
         private Value Run(bool verbose = false)
         {

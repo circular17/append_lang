@@ -127,6 +127,34 @@ namespace Append
                 return true;
         }
 
+        /// <summary>
+        /// Copies the types and functions, to be able to go back to them
+        /// </summary>
+        /// <returns>Action that cancels what has been added since then</returns>
+        internal Action TakeSnapshot()
+        {
+            var types = _types.ToDictionary(t => t.Key, t => t.Value.ToTuple());
+            var functions = _functions.ToDictionary(f => f.Key, f => f.Value.Count);
+            var genericFunctions = _genericFunctions.ToDictionary(f => f.Key, f => f.Value.Count);
+            return () =>
+            {
+                _types.Clear();
+                foreach (var (name, (valueType, refType)) in types)
+                    _types.Add(name, new DualType { ValueTypeId = valueType, RefTypeId = refType });
+                Restore(_functions, functions);
+                Restore(_genericFunctions, genericFunctions);
+            };
+
+            static void Restore(Dictionary<string, List<AST.ASTFunction>> all, Dictionary<string, int> counts)
+            {
+                foreach (var name in all.Keys.ToArray())
+                    if (counts.TryGetValue(name, out var count))
+                        all[name].RemoveRange(count, all[name].Count - count);
+                    else
+                        all.Remove(name);
+            }
+        }
+
         internal void Clear()
         {
             _functions.Clear();

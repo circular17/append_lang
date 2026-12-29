@@ -70,17 +70,70 @@ namespace Append
         public void Check(ASTMain main)
         {
             main.Depth = 0;
-            ASTTypeDef[] definitions = [.. main.Instructions.OfType<ASTTypeDef>()];
+            Check(main, main, new Scope("main", GlobalScope));
+        }
+
+        /// <summary>
+        /// Checks what is added to a program that is already running. In case of an error, the types are as before.
+        /// </summary>
+        /// <param name="main">Program having the variables</param>
+        /// <param name="scope">New scope for the names that are defined</param>
+        internal void CheckNext(ASTMain main, ASTMain next, Scope scope)
+        {
+            Warnings.Clear();
+            var restore = TakeSnapshot();
+            try
+            {
+                Check(main, next, scope);
+            }
+            catch
+            {
+                restore();
+                throw;
+            }
+        }
+
+        private Action TakeSnapshot()
+        {
+            var restoreScope = GlobalScope.TakeSnapshot();
+            var restoreAll = new[] { Copy(_definitions), Copy(_genericDefinitions), Copy(_singleTagTypes), 
+                Copy(_fieldOrders), Copy(_choices), Copy(_definedTags) };
+            return () =>
+            {
+                restoreScope();
+                foreach (var restore in restoreAll)
+                    restore();
+                _followed.Clear();
+                _incomplete.Clear();
+                _isCompleting = false;
+            };
+
+            static Action Copy<T>(ICollection<T> items)
+            {
+                T[] copy = [.. items];
+                return () =>
+                {
+                    items.Clear();
+                    foreach (var item in copy)
+                        items.Add(item);
+                };
+            }
+        }
+
+        private void Check(ASTMain main, ASTMain instructions, Scope scope)
+        {
+            _functionValues.Clear();
+            ASTTypeDef[] definitions = [.. instructions.Instructions.OfType<ASTTypeDef>()];
             DefineTypes(definitions);
             try
             {
-                CheckInstructions(main, new Scope("main", GlobalScope), new Context(main), used: true, tail: false);
+                CheckInstructions(instructions, scope, new Context(main), used: true, tail: false);
                 foreach (var function in _functionValues)
                     FindCapturedVariables(function);
             }
             catch (CompileException e)
             {
-                throw new CompileException(UseNamesOfRecords(e.Message, definitions), e.Position);
+                throw new CompileException(UseNamesOfRecords(e.Message, [.. _definitions.Values]), e.Position);
             }
         }
 
