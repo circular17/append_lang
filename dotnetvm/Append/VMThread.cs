@@ -37,7 +37,8 @@
         /// <summary>
         /// Go to next element in the loop (control)
         /// </summary>
-        Next
+        Next,
+        Exception
     }
 
     /// <summary>
@@ -51,6 +52,9 @@
         public int ReturnStep;
         public int BreakStep;
         public int NextStep;
+        public int ExceptionStep;
+        public int FrameDepth;
+        public int ResourceDepth;
 
         public readonly int GetStep(ASTSignal signal)
         {
@@ -59,6 +63,7 @@
                 ASTSignal.Return => ReturnStep,
                 ASTSignal.Break => BreakStep,
                 ASTSignal.Next => NextStep,
+                ASTSignal.Exception => ExceptionStep,
                 _ => throw new NotSupportedException()
             };
         }
@@ -103,7 +108,7 @@
         private void AddFrame(AST.ASTVarContainer container, int parent)
         {
             if (_frames.Count == MaxFrameCount)
-                throw new RunException("Too many nested calls.");
+                throw new RunException("Too many nested calls.") { Catchable = false };
 
             _frames.Add((_variableStack.Count, parent, false));
             for (int i = 0; i < container.Variables.Count; i++)
@@ -182,7 +187,7 @@
 
         private readonly List<UnwindHandler> _unwindStack = [];
 
-        internal void PushUnwind(AST.ASTNode creator, int returnStep = -1, int breakStep = -1, int nextStep = -1)
+        internal void PushUnwind(AST.ASTNode creator, int returnStep = -1, int breakStep = -1, int nextStep = -1, int exceptionStep = -1)
         {
             _unwindStack.Add(new UnwindHandler
             {
@@ -191,7 +196,10 @@
                 NodeDepth = _nodeStack.Count,
                 ReturnStep = returnStep,
                 BreakStep = breakStep,
-                NextStep = nextStep
+                NextStep = nextStep,
+                ExceptionStep = exceptionStep,
+                FrameDepth = _frames.Count,
+                ResourceDepth = _owned.Count
             });
         }
         
@@ -233,6 +241,13 @@
                 {
                     while (_nodeStack.Count > handler.NodeDepth + 1)
                         _nodeStack.Pop();
+                    if (kind == ASTSignal.Exception)
+                    {
+                        while (_frames.Count > handler.FrameDepth)
+                            ExitFrame();
+                        while (_owned.Count > handler.ResourceDepth)
+                            DisposeOwned(_owned[^1]);
+                    }
                     _evaluationStack.Truncate(handler.EvalDepth);
                     _unwindStack.RemoveRange(i + 1, _unwindStack.Count - (i + 1));
                     return restoreStep;
@@ -298,7 +313,18 @@
         {
             if (_currentNode != null)
             {
-                var (signal, nextNode) = _currentNode.Step(this, ref _nodeStep);
+                ASTSignal signal;
+                AST.ASTNode? nextNode;
+                try
+                {
+                    (signal, nextNode) = _currentNode.Step(this, ref _nodeStep);
+                }
+                catch (RunException error) when (error.Catchable && _unwindStack.Exists(h => h.ExceptionStep >= 0))
+                {
+                    UnwindTo(ASTSignal.Exception);
+                    Value = Value.FromString(error.Message);
+                    return true;
+                }
                 switch (signal)
                 {
                     case ASTSignal.Continue:

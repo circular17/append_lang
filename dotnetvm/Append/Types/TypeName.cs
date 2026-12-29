@@ -11,7 +11,7 @@ namespace Append.Types
         /// Name of the type followed by a suffix. "#tag int?" would be a tag containing "int?".
         /// </summary>
         public static string WithSuffix(string name, string suffix)
-            => (name.StartsWith('#') ? $"({name})" : name) + suffix;
+            => (name.StartsWith('#') || name.EndsWith('?') ? $"({name})" : name) + suffix;
 
         /// <summary>
         /// Splits the content of brackets: "type, type", "type | type" or "type; type => type".

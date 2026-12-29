@@ -1,5 +1,9 @@
 # Change Log
 
+## 0.1.3
+
+- Highlight `catch` and `except` as control keywords and `err` as a type.
+
 ## 0.1.2
 
 - `inf` and `undef` are written without `#`

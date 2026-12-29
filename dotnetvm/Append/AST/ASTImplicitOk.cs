@@ -3,7 +3,7 @@
 namespace Append.AST
 {
     /// <summary>
-    /// Adds the tag #ok to a value returned without it, by a function returning "type?" or "type!"
+    /// Adds the tag #ok to a value returned without it, by a function returning "type?" or "type? | err"
     /// </summary>
     internal class ASTImplicitOk : ASTNode
     {

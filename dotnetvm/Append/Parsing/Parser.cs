@@ -932,7 +932,7 @@ namespace Append.Parsing
         /// <summary>
         /// Name of a type, "type-name" for a generic type, "[type]" for a list, "[type -> type]" for a dictionary, "(type, type)" for a tuple, "(type => type)" for a function 
         /// "(type | type)" for a choice, "{. name: type }" for a record or "#tag type". It can be followed by "^2" to have it twice in a tuple, 
-        /// by "?" if the value is optional or "!" if it can be an error.
+        /// by "?" if the value is optional.
         /// </summary>
         private bool TryTypeName([NotNullWhen(true)] out string? typeName)
         {
@@ -947,11 +947,11 @@ namespace Append.Parsing
                         throw new ParsingException("Expecting the number of values after '^', from 2 to 100.", position);
                     typeName = Types.TupleTypeDef.NameFor(Enumerable.Repeat(typeName, count));
                 }
-                else if (TryOperator(out var suffix, _typeSuffixes))
+                else if (TryToken(TokenKind.Operator, Types.OutcomeTypeDef.OptionalSuffix))
                 {
-                    typeName = Types.TypeName.WithSuffix(typeName, suffix);
-                    if (IsToken(TokenKind.Operator) && _typeSuffixes.Contains(Tokens[_index].ToString()))
-                        throw new ParsingException("A type can only have one '?' or '!'.");
+                    typeName = Types.TypeName.WithSuffix(typeName, Types.OutcomeTypeDef.OptionalSuffix);
+                    if (IsToken(TokenKind.Operator) && Tokens[_index].ToString() == Types.OutcomeTypeDef.OptionalSuffix)
+                        throw new ParsingException("A type can only have one '?'.");
                 }
                 else if (TryToken(TokenKind.Operator, "-"))
                 {
@@ -1086,9 +1086,6 @@ namespace Append.Parsing
         private string ParseSingleType()
             => TryTypeName(out var name) ? name : throw new MissingTypeException();
 
-        private static readonly string[] _typeSuffixes = 
-            [Types.OutcomeTypeDef.OptionalSuffix, Types.OutcomeTypeDef.FailableSuffix];
-
         private bool TryIdentifier([NotNullWhen(true)] out string? identifier)
         {
             if (_index < Tokens.Count && Tokens[_index].Kind == TokenKind.Identifier)
@@ -1179,7 +1176,7 @@ namespace Append.Parsing
         private bool TryAssignment([NotNullWhen(true)] out ASTNode? expr)
         {
             var position = CurrentPosition;
-            if (!TryTernary(out expr))
+            if (!TryExcept(out expr))
                 return false;
             if (!IsToken(TokenKind.Assignment))
                 return true;
@@ -1228,6 +1225,38 @@ namespace Append.Parsing
             else if (operation != ":")
                 assignedValue = At(operatorPosition, new ASTCall(operation, [read, assignedValue]));
             expr = At(position, new ASTWriteVar(read.VarName, assignedValue));
+            return true;
+        }
+
+        // Like else, the alternative ends before a pipe. The pipe uses either result.
+        private bool TryExcept([NotNullWhen(true)] out ASTNode? expr)
+        {
+            if (!TryTernary(out expr))
+                return false;
+            while (_pipeAllowed && !_isElse)
+            {
+                var before = _index;
+                SkipEOL();
+                var position = CurrentPosition;
+                if (!TryKeyword("except"))
+                {
+                    _index = before;
+                    break;
+                }
+                SkipEOL();
+                string? name = null;
+                if (TryToken(TokenKind.Capture, out var capture))
+                {
+                    name = capture[1..];
+                    SkipEOL();
+                    if (!IsToken(TokenKind.OpenBrace))
+                        throw new ParsingException("After 'except @message', write a block between braces.", CurrentPosition);
+                }
+                var handler = ParseBranch(isElse: true);
+                expr = ParsePipes(At(position, new ASTProtect(expr, handler, name)));
+                if (_casesAllowed && ParseCases() is { Length: > 0 } cases)
+                    expr = At(position, new ASTMatch(expr, cases));
+            }
             return true;
         }
 
@@ -1310,7 +1339,7 @@ namespace Append.Parsing
             var allowed = (_casesAllowed, _isElse);
             (_casesAllowed, _isElse) = (false, isElse);
             SkipEOL();
-            if (!TryBlockOrInstruction(out var branch))
+            if (!TryInstruction(out var branch))
                 throw new InstructionExpectedException();
             (_casesAllowed, _isElse) = allowed;
             return branch;
@@ -1321,7 +1350,9 @@ namespace Append.Parsing
         /// </summary>
         private bool TryPipe([NotNullWhen(true)] out ASTNode? expr)
         {
-            if (!TryNot(out expr))
+            if (TryBlock(out var block))
+                expr = block;
+            else if (!TryNot(out expr))
                 return false;
             expr = ParsePipes(expr);
             return true;
@@ -1339,6 +1370,14 @@ namespace Append.Parsing
                     return expr;
                 }
                 SkipEOL();
+                var position = CurrentPosition;
+                if (TryKeyword("catch"))
+                {
+                    expr = At(position, new ASTProtect(expr));
+                    continue;
+                }
+                if (IsKeyword("except"))
+                    throw new ParsingException("Write 'except' without a pipe.", position);
                 if (IsKeyword("loop"))
                 {
                     _index = beforePipe; // see TryLoopKeyword

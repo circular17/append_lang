@@ -190,17 +190,26 @@ namespace Append.Types
         }
 
         /// <summary>
-        /// Adds the function giving another value when there is none, and the one giving a number if it is finite
+        /// Each fallback removes one alternative. For T? | err, default leaves T | err and recover leaves T?.
         /// </summary>
+        public static void AddFallbacks(TypeManager types, Scope scope, TypeId type, OutcomeTypeDef outcome,
+            TypeId afterDefault, TypeId afterRecover)
+        {
+            void Add(string name, TypeId result) => AddIntrinsic(types, scope, name, [type, outcome.ValueType], result,
+                p => new ASTFallback(name, p, outcome));
+            if (outcome.Optional)
+                Add(ASTFallback.Default, afterDefault);
+            if (outcome.CanFail)
+                Add(ASTFallback.Recover, afterRecover);
+        }
+
         public static void AddOutcomeFunctions(TypeManager typeManager, Scope scope, TypeId type, OutcomeTypeDef definition)
         {
             if (definition.CanFail)
                 AddFileFunctions(typeManager, scope, type, definition);
             if (definition.ValueType == TypeId.Void)
                 return;
-            var name = definition.CanFail ? ASTFallback.Recover : ASTFallback.Default;
-            AddIntrinsic(typeManager, scope, name, [type, definition.ValueType], definition.ValueType,
-                p => new ASTFallback(name, p));
+            AddFallbacks(typeManager, scope, type, definition, definition.ValueType, definition.ValueType);
 
             if (!definition.CanFail && definition.ValueType == TypeId.String)
                 AddUnary(typeManager, scope, new("ask", TypeId.String, q => Value.FromObject(TextFunctions.Ask(q) is Value answer
@@ -241,7 +250,7 @@ namespace Append.Types
         }
 
         /// <summary>
-        /// Adds the functions on files giving this type: "string!", "[string]!" or "void!"
+        /// Adds the functions on files giving this type: "string | err", "[string] | err" or "#done | err"
         /// </summary>
         private static void AddFileFunctions(TypeManager typeManager, Scope scope, TypeId type, OutcomeTypeDef definition)
         {

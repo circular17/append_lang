@@ -6,7 +6,7 @@ namespace Append.AST
     /// <summary>
     /// Native default and recover evaluate the fallback only for #none and #err.
     /// </summary>
-    internal class ASTFallback(string name, ASTNode[] parameters) : ASTNode
+    internal class ASTFallback(string name, ASTNode[] parameters, OutcomeTypeDef outcome) : ASTNode
     {
         public const string Default = "default";
         public const string Recover = "recover";
@@ -22,9 +22,21 @@ namespace Append.AST
                 case 0:
                     return (ASTSignal.Enter, parameters[0]);
                 case 1:
-                    if (OutcomeTypeDef.GetValue((TagValue)context.Value.Object!) is not Value value)
+                    var tag = (context.Value.Object as TagValue)?.Tag;
+                    if (name == Recover ? tag == outcome.Missing : tag?.Name == OutcomeTypeDef.NoneTag)
                         return (ASTSignal.Enter, parameters[1]);
-                    context.Value = value;
+                    if (outcome.Optional && outcome.CanFail)
+                        context.Value = name == Recover || tag == outcome.Missing
+                            ? OutcomeTypeDef.AsChoice(context.Value, Type)
+                            : OutcomeTypeDef.AsChoice(outcome.Unwrap(context.Value), Type);
+                    else
+                        context.Value = outcome.Unwrap(context.Value);
+                    break;
+                case 2:
+                    if (outcome.Optional && outcome.CanFail)
+                        context.Value = name == Recover
+                            ? Value.FromObject(new TagValue(outcome.Ok, context.Value), Type)
+                            : OutcomeTypeDef.AsChoice(context.Value, Type);
                     break;
             }
             return (ASTSignal.Done, null);

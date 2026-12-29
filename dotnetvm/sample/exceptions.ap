@@ -1,0 +1,36 @@
+// The last instruction gives the value. The handler protects the whole block.
+let names = ["Ada", "Grace"]
+{
+  let index = 1
+  names[index]
+} \ print
+
+// An invalid index is a runtime exception. A missing element from "at" is #none.
+names[7] except "unknown" \ print
+names[0] except names[7] \ print
+
+func names: [string] 'readAt' index: int -> string | err {
+  let name = names[index] except @message {
+    return #err "Cannot read: {message}"
+  }
+  name
+}
+
+names readAt 7
+| #err @message -> message print
+| @name -> "Hello {name}" print
+
+// An action with no result gives #done on success.
+{
+  let index = 7
+  names[index] print
+} \ catch
+| #done -> "printed" print
+| #err @message -> message print
+
+// Both kinds of failure can occur in the same calculation.
+let rows = [[1], []]
+[0, 1, 2] loop @i {
+  let result = { rows[i] first } \ catch
+  result default 5 \ recover 7 \ print
+}

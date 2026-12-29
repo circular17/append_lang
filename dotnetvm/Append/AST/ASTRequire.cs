@@ -12,10 +12,11 @@ namespace Append.AST
         public const string Name = "require";
 
         /// <summary>
-        /// Type and tag returned by the function when there is no value. There is none in the main program.
+        /// Return type of the enclosing function, or None in the main program.
         /// </summary>
-        internal (TypeId Type, Tag Tag)? Exit { get; set; }
-
+        internal TypeId Exit { get; set; }
+        internal Tag MessageTag { get; set; } = null!;
+        internal OutcomeTypeDef Definition { get; set; } = null!;
         internal override string? CalledFunctionName => Name;
 
         internal override int SubNodeCount => Message == null ? 1 : 2;
@@ -46,29 +47,29 @@ namespace Append.AST
                 return (ASTSignal.Enter, Outcome);
             }
 
-            Value missing;
+            TagValue missing;
             if (step == 1)
             {
-                var outcome = (TagValue)context.Value.Object!;
-                if (OutcomeTypeDef.GetValue(outcome) is Value value)
+                if (context.Value.Object is not TagValue tag ||
+                    !Definition.IsMissing(tag.Tag))
                 {
-                    context.Value = value;
+                    context.Value = Definition.Unwrap(context.Value);
                     return (ASTSignal.Done, null);
                 }
-                if (Message != null)
+                if (Message != null && tag.Tag.Name == OutcomeTypeDef.NoneTag)
                 {
                     step++;
                     return (ASTSignal.Enter, Message);
                 }
-                missing = outcome.Content;
+                missing = tag;
             }
             else
-                missing = context.Value;
+                missing = new TagValue(MessageTag, context.Value);
 
-            if (Exit is not (TypeId type, Tag tag))
-                throw new RunException(missing.TypeId == TypeId.String ? missing.ToString()
-                    : "The required value is missing.") { Position = Position };
-            context.Value = Value.FromObject(new TagValue(tag, missing), type);
+            if (Exit == TypeId.None)
+                throw new RunException(missing.Content.TypeId == TypeId.String ? missing.Content.ToString()
+                    : "The required value is missing.") { Position = Position, Catchable = false };
+            context.Value = Value.FromObject(missing, Exit);
             return (ASTSignal.Return, null);
         }
 

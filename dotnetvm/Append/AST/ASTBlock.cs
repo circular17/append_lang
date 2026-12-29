@@ -52,9 +52,10 @@
         {
             if (Instructions.Length == 0)
                 return "{ }";
-            return "{" + Environment.NewLine
+            var text = "{" + Environment.NewLine
                 + Parsing.Formatting.Indent(string.Join<ASTNode>(Environment.NewLine, Instructions))
                 + Environment.NewLine + "}";
+            return surroundingPriority <= Parsing.Operations.Priorty(Parsing.Operations.Piping) ? text : $"({text})";
         }
     }
 }

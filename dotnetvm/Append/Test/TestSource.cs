@@ -31,6 +31,7 @@ namespace Append.Test
             TestLoopOnValues();
             TestListErrors();
             TestOutcomes();
+            TestProtection();
             TestOutcomeErrors();
             TestTags();
             TestTuples();
@@ -163,7 +164,7 @@ namespace Append.Test
             Gives("func n: int 'adder' -> (int => int) => @x => x + n\nvar f = 10 adder\nvar g = 20 adder\n1 f + 1 g", "32");
             Gives("var f = @x: int => @y: int => x * y\nvar g = 3 f\n4 g", "12");
             Gives("func n: int 'f' g: (int => int?) => n g \\ default 0\n5 f @x => x > 3 ? #none else x", "0");
-            Gives("func n: int 'f' -> int! => n < 0 ? #err \"no\" else n\nvar g: (int => int!) = @x => (x f \\ require) + 1\n\"{1 g} {(-1) g}\"", "\"#ok 2 #err \"\"no\"\"\"");
+            Gives("func n: int 'f' -> int | err => n < 0 ? #err \"no\" else n\nvar g: (int => (int | err)) = @x => (x f \\ require) + 1\n\"{1 g} {(-1) g}\"", "\"2 #err \"\"no\"\"\"");
             Gives("type t = #a (int => int)\n#a (@x => x + 1) | #a @f -> 2 f", "3");
             Gives("var l: [(int => int)] = [@x => x + 1, 'double']\nfunc x: int 'double' -> int => x * 2\nvar s = 0\nl loop @f { s += 5 f }\ns", "16");
             // a lambda stops before a pipe or a case
@@ -260,8 +261,8 @@ namespace Append.Test
             Fails("var s = 0\n[1] loop @x => { s += x }", "line 2, column 18: A lambda cannot modify 's', which is defined outside of it.");
             Fails("[1] loop @a; @b => a", "line 1, column 10: 'loop' needs a function of type (int => ...).");
             Fails("[1] loop 5", "line 1, column 10: 'loop' needs a function of type (int => ...) but the value is of type int. Instructions are written between braces.");
-            Fails("func x: int 'f' -> int! => x\n[1] loop 'f'", null);
-            Fails("func x: int 'f' -> int! => x\n[1] loop @x => x f", null);
+            Fails("func x: int 'f' -> int | err => x\n[1] loop 'f'", null);
+            Fails("func x: int 'f' -> int | err => x\n[1] loop @x => x f", null);
             Fails("var i = 0\ni < 3 loop 'print'", "line 2, column 1: There is no value to use, as the loop repeats while a condition is true. Instructions are written between braces.");
             Fails("var i = 0\ni < 3 loop i += 1", null);
             Fails("loop 'print'", null);
@@ -303,7 +304,7 @@ namespace Append.Test
             Gives(f + "var a = 0\nyes ? a := 1 else a := 5 \\ inc\na", "1");
             Gives(f + "var a = 0\nno ? a := 1 \\ inc else a := 5 \\ inc\na", "6");
             Gives(f + "func n: int 'g' -> int {\n n > 3 ? return n else return n \\ inc\n}\n[1, 5] map 'g'", "[2, 5]");
-            Gives("func n: int 'g' -> int! => n > 3 ? n else #err \"small\"\nfunc n: int 'h' -> int! {\n var a = n > 5 ? 9 g else n g \\ require\n a\n}\n\"{1 h \\ recover 7} {8 h \\ recover 7}\"", "\"7 9\"");
+            Gives("func n: int 'g' -> int | err => n > 3 ? n else #err \"small\"\nfunc n: int 'h' -> int | err {\n var a = n > 5 ? 9 g else n g \\ require\n a\n}\n\"{1 h \\ recover 7} {8 h \\ recover 7}\"", "\"7 9\"");
 
             const string message = "A pipe before 'else' needs brackets or braces around the branch.";
             Fails("yes ? \"a\" \\ print else \"b\" \\ print", "line 1, column 11: " + message);
@@ -372,7 +373,7 @@ namespace Append.Test
             // the rest is not known to be useless
             Gives("var n = 0\nfunc x: int 'add' -> int {\n n += x\n n\n}\n5 add\n5 add + 1\n[5 add]\n[5] map @x => x\nn", "15");
             Gives("var f = @x: int => { x print\n x }\n5 f\n6", "6");
-            Gives("func n: int 'f' -> int! => n < 0 ? #err \"negative\" else n\nfunc n: int 'g' -> int! {\n n f \\ require\n 1\n}\n5 g \\ recover 0", "1");
+            Gives("func n: int 'f' -> int | err => n < 0 ? #err \"negative\" else n\nfunc n: int 'g' -> int | err {\n n f \\ require\n 1\n}\n5 g \\ recover 0", "1");
             Gives("[1] loop | 1 -> () | _ -> ()", "()");
             Gives("func 'f' { }\n() f\n5", "5");
         }
@@ -503,7 +504,7 @@ namespace Append.Test
             Prints("var n = 2\n-1..<n + 1 loop @i { i print }", "-1\n0\n1\n2\n");
             Prints("1..=9 loop @i {\n i = 2 ? next\n i = 5 ? break\n i print\n}", "1\n3\n4\n");
             Prints("1..=2 loop @i { 1..=2 loop @j { j = 2 ? next\n \"{i}{j}\" print } }", "11\n21\n");
-            Prints("var a: [int!] = [#ok 1, #err \"e\"]\na loop\n| #ok @x -> x print\n| #err @m -> m print", "1\ne\n");
+            Prints("var a: [int | err] = [1, #err \"e\"]\na loop\n| @x: int -> x print\n| #err @m -> m print", "1\ne\n");
             Prints("[1, 5] loop | 1 -> \"one\" print | _ -> \"other\" print", "one\nother\n");
             Prints("var i = 7\n[1] loop @i { i print }\ni print", "1\n7\n");
             Gives("func l: [int] 'find' x: int -> int? {\n 0..<l count loop @i { l[i] = x ? return i }\n #none\n}\n\"{[5, 6] find 6} {[5, 6] find 7}\"", "\"#ok 1 #none\"");
@@ -556,20 +557,95 @@ namespace Append.Test
         }
 
         private const string _divide = "func a: int 'divide' b: int -> int? => b = 0 ? #none else a div b\n";
-        private const string _price = "func age: int 'price' -> int! {\n age < 0 ? return #err \"age {age}\"\n age < 12 ? 5 else 10\n}\n";
+        private const string _price = "func age: int 'price' -> int | err {\n age < 0 ? return #err \"age {age}\"\n age < 12 ? 5 else 10\n}\n";
+
+        private void TestProtection()
+        {
+            // A successful value keeps its representation, even through repeated catches.
+            Gives("let x: int | err | err = 3\nx recover 0", "3");
+            Gives("let x: int | err = #err \"bad\"\nx except 2", "#err \"bad\"");
+            Gives("let x: int | err = #err \"bad\"\nx \\ catch \\ recover 2", "2");
+            Gives("let x: int | err = 4\nx \\ catch | #err _ -> 0 | @n -> n + 1", "5");
+            Gives("let v: int | string | bool = \"abc\"\nv | @n: int -> n | @b: bool -> 0 | @s -> s count", "3");
+            Gives("let v: int | string = 7\nv | 0 -> 0 | @s: string -> s count | @n -> n + 1", "8");
+            Gives("let v: int | err = #err \"b\"\nv | #err \"a\" -> 0 | @rest -> rest recover 1", "1");
+            Gives("let v: int | err = 7\nv | @n: int -> n | #err _ -> 0", "7");
+            Gives("func n: int 'save' -> #done | err => #done\n1 save \\ require\n5", "5");
+            Fails("let x: #done | err = #done\nx recover #done", null);
+            Fails("1 \\ catch\n2", "line 1, column 5: This can be an error, which is ignored: use 'require' or cases.");
+            Fails("1 \\ except 2", "line 1, column 5: Write 'except' without a pipe.");
+            Fails("1 except \"x\"", null);
+            Fails("1 except @m 3", null);
+            Fails("1 except @m { 2 }\nm", null);
+
+            // Protect the complete expression, including a block, a call or an earlier stage.
+            const string xs = "let xs = [4, 5]\n";
+            Gives(xs + "xs[0] except xs[8]", "4");
+            Gives(xs + "1 + xs[8] except 9", "9");
+            Gives(xs + "xs[8] \\ catch \\ recover 12", "12");
+            Gives(xs + "xs[0] \\ catch \\ recover xs[8]", "4");
+            Gives(xs + "xs[9] \\ catch | #err @m -> m | @n -> n string", "\"There is no element 9: the list goes from 0 to 1.\"");
+            Gives(xs + "xs[8] except @m { m count }", "There is no element 9: the list goes from 0 to 1.".Length.ToString());
+            Gives(xs + "xs[8] except 5 \\ string", "\"5\"");
+            Gives(xs + "xs[0] except 5 \\ string", "\"4\"");
+            Gives(xs + "{ let n = 2\n n + 3 } \\ string", "\"5\"");
+            Gives(xs + "{ let n = xs[8]\n 7 } \\ catch \\ recover 6", "6");
+            Gives(xs + "{ let n = xs[0]\n n + 3 } \\ catch \\ recover 6", "7");
+            Gives(xs + "var n = 0\n{ n += 1\n n += xs[8] } except { n += 2 }\nn", "3");
+            Gives(xs + "(xs[8] except xs[9]) except 10", "10");
+            Gives(xs + "func n: int 'read' => 3 + xs[n]\n10 + (8 read except 7) + (0 read)", "24");
+            Gives(xs + "let f = @n: int => xs[n]\n10 + (8 f except 7) + (0 f)", "21");
+            Gives(xs + "func n: int 'read' -> int | err { xs[n] except @m { return #err m } }\n9 read \\ recover 3", "3");
+            Gives(xs + "func n: int 'read' -> int { { return xs[n] } except 4 }\n9 read", "4");
+            Gives(xs + "func n: int 'read' -> int { { return xs[n] } except 8 }\n0 read", "4");
+            Gives(xs + "var n = 0\n[8, 0, 7] loop @i { n += xs[i] except { next } }\nn", "4");
+            Gives(xs + "var n = 0\n[0, 8, 1] loop @i { n += xs[i] except { break } }\nn", "4");
+            Prints("3 print \\ catch \\ print", "3\n#done\n");
+            Gives(xs + "xs[9] print \\ catch | #done -> 0 | #err _ -> 1", "1");
+            Fails(xs + "xs[9] \\ catch \\ require except 0", null);
+
+            Gives(xs + "yes ? xs[8] else 5 except 10", "10");
+            Gives(xs + "[0, 9] map @i => xs[i] \\ catch \\ recover [3]", "[3]");
+            Gives(xs + "[0, 9] map @i => (xs[i] except 3)", "[4, 3]");
+            Gives(xs + "func n: int 'read' -> int => n = 0 ? xs[8] else 1 + ((n - 1) read)\n1 + (10 read except 5)", "6");
+            Gives("type state = #waiting | #running | #done\nlet s: state | err = #err \"bad\"\ns recover #waiting", "#waiting");
+            Gives("let x: (int?)? = #ok #none\nx require", "#none");
+            Gives("let x: int? | err = #ok 3\nx | #err _ -> 0 | @v -> v default 5", "3");
+            Gives("let x: int? | err = #none\nx recover [1][2] \\ default 7", "7");
+            Gives("let x: int? | err = #err \"bad\"\nx default [1][2] \\ recover 7", "7");
+            Gives("let x: int | err = 3\nx \\ catch \\ catch \\ require", "3");
+            Fails("let x: int | err = #err \"bad\"\nx require except 5", "line 2, column 3: bad");
+            Fails("1 \\ catch | @x -> 0 | #err _ -> 1", null);
+            Fails("let x: int | err = #ok 3", null);
+            Fails("1 except @m { m := \"bad\"\n 2 }", null);
+
+            // Each fallback removes only its own alternative, in either order.
+            const string list = "let values: [int? | err] = [#ok 3, #none, #err \"bad\"]\n";
+            Gives(list + "values map @v => (v default 5 \\ recover 7)", "[3, 5, 7]");
+            Gives(list + "values map @v => (v recover 7 \\ default 5)", "[3, 5, 7]");
+            Gives(list + "values map @v => (v recover 7)", "[#ok 3, #none, #ok 7]");
+            Gives(list + "values map @v => (v default 5)", "[3, 5, #err \"bad\"]");
+            Gives(list + "func v: int? | err 'inc' -> int? | err => (v require) + 1\nvalues map inc", "[#ok 4, #none, #err \"bad\"]");
+            Gives(list + "func v: int? | err 'get' -> int | err => v require \"missing\"\nvalues map get", "[3, #err \"missing\", #err \"bad\"]");
+            Fails(list + "func v: int? | err 'get' -> int | err => v require", null);
+            Fails(list + "func v: int? | err 'get' -> int? => v require", null);
+            Gives(xs + "xs at 9 \\ catch \\ default 6 \\ recover xs[8]", "6");
+            Gives(xs + "{ let n = xs[8]\n xs at n } \\ catch \\ default xs[8] \\ recover 7", "7");
+            Gives(xs + "func n: int 'read' -> int? { { let v = xs at n \\ require\n v } except 0 }\n8 read", "#none");
+        }
 
         private void TestOutcomes()
         {
             Gives(_divide + "10 divide 2", "#ok 5");
             Gives(_divide + "10 divide 0", "#none");
-            Gives(_price + "5 price", "#ok 5");
+            Gives(_price + "5 price", "5");
             Gives(_price + "-5 price", "#err \"age -5\"");
             Gives(_divide + "10 divide 2 \\ default 7", "5");
             Gives(_divide + "10 divide 0 \\ default 7", "7");
             Gives(_price + "-1 price \\ recover 7", "7");
             Gives(_price + "5 price \\ recover 7", "5");
-            Gives(_price + "20 price | #ok @p -> \"{p}\" | #err @m -> m", "\"10\"");
-            Gives(_price + "-2 price | #ok @p -> \"{p}\" | #err @m -> m", "\"age -2\"");
+            Gives(_price + "20 price | @p: int -> \"{p}\" | #err @m -> m", "\"10\"");
+            Gives(_price + "-2 price | @p: int -> \"{p}\" | #err @m -> m", "\"age -2\"");
             Gives(_divide + "10 divide 2 = #ok 5 & 10 divide 0 = #none", "yes");
             Gives("var s: string? = #ok \"a\"\ns := #none\ns \\ default \"b\"", "\"b\"");
             Gives("var c: int? = #none\nc = #none ? c := #ok 3\nc = #none ? c := #ok 4\nc", "#ok 3");
@@ -577,26 +653,26 @@ namespace Append.Test
             Gives("func n: int 'f' -> int?\n | 0 -> #none\n | 1 -> 10\n | 2 -> return 20\n | 3 -> #ok 30\n | _ -> { n * 10 }\n"
                 + "\"{0 f} {1 f} {2 f} {3 f} {4 f}\"", "\"#none #ok 10 #ok 20 #ok 30 #ok 40\"");
             Gives("func n: int 'f' -> int? => n = 0 ? #none else n = 1 ? 5 else (n - 1) f\n9 f", "#ok 5");
-            // void! is an action that can fail
-            const string save = "func n: int 'save' -> void! {\n n < 0 ? return #err \"no\"\n n = 0 ? return\n n print\n}\n";
-            Prints(save + "3 save \\ print\n0 save \\ print\n-1 save \\ print", "3\n#ok\n#ok\n#err \"no\"\n");
-            Gives(save + "func () 'g' -> void! { }\n() g", "#ok");
-            Gives(save + "func () 'g' -> int! {\n 0 save \\ require\n 0 - 1 \\ save \\ require\n 5\n}\n() g", "#err \"no\"");
+            // #done | err is an action that can fail
+            const string save = "func n: int 'save' -> #done | err {\n n < 0 ? return #err \"no\"\n n = 0 ? return #done\n n print\n #done\n}\n";
+            Prints(save + "3 save \\ print\n0 save \\ print\n-1 save \\ print", "3\n#done\n#done\n#err \"no\"\n");
+            Gives(save + "func () 'g' -> #done | err { #done }\n() g", "#done");
+            Gives(save + "func () 'g' -> int | err {\n 0 save \\ require\n 0 - 1 \\ save \\ require\n 5\n}\n() g", "#err \"no\"");
             // require
-            const string family = _price + "func a: int 'family' b: int -> int! => (a price \\ require) + (b price \\ require)\n";
-            Gives(family + "3 family 30", "#ok 15");
+            const string family = _price + "func a: int 'family' b: int -> int | err => (a price \\ require) + (b price \\ require)\n";
+            Gives(family + "3 family 30", "15");
             Gives(family + "3 family (-1)", "#err \"age -1\"");
             Gives(family + "(-2) family (-1)", "#err \"age -2\"");
             Gives(_divide + "func n: int 'f' -> string? => \"{100 divide n \\ require}\"\n(5 f) = #ok \"20\" & 0 f = #none", "yes");
-            Gives(_divide + "func n: int 'f' -> string! => \"{100 divide n \\ require (\"zero \" ++ \"n\")}\"\n0 f", "#err \"zero n\"");
-            Gives(_divide + "func n: int 'f' -> float! => 100 divide n \\ require (\"bad \" ++ (n string)) \\ float\n0 f", "#err \"bad 0\"");
+            Gives(_divide + "func n: int 'f' -> string | err => \"{100 divide n \\ require (\"zero \" ++ \"n\")}\"\n0 f", "#err \"zero n\"");
+            Gives(_divide + "func n: int 'f' -> float | err => 100 divide n \\ require (\"bad \" ++ (n string)) \\ float\n0 f", "#err \"bad 0\"");
             Gives(_divide + "func n: int 'f' -> int? {\n var i = 0\n i < 5 loop {\n  i += 1\n  1 + (2 * (10 divide (n - i) \\ require))\n }\n i\n}\n\"{9 f} {3 f}\"", "\"#ok 5 #none\"");
             Gives("func o: int? 'f' -> int? => o require + 1\n#ok 4 \\ f", "#ok 5");
             // the message is evaluated only if it is needed
-            Prints(_divide + "func () 'm' {\n \"called\" print\n \"m\"\n}\nfunc n: int 'f' -> int! => 10 divide n \\ require (() m)\n5 f \\ print\n0 f \\ print", 
-                "#ok 2\ncalled\n#err \"m\"\n");
+            Prints(_divide + "func () 'm' {\n \"called\" print\n \"m\"\n}\nfunc n: int 'f' -> int | err => 10 divide n \\ require (() m)\n5 f \\ print\n0 f \\ print",
+                "2\ncalled\n#err \"m\"\n");
             // only the closest function is left
-            Gives(_divide + "func () 'f' -> int! {\n func n: int 'g' -> int? => 1 divide n \\ require\n 0 g \\ default 8\n}\n() f", "#ok 8");
+            Gives(_divide + "func () 'f' -> int | err {\n func n: int 'g' -> int? => 1 divide n \\ require\n 0 g \\ default 8\n}\n() f", "8");
             // in the main program
             Gives(_divide + "10 divide 5 \\ require \\ string", "\"2\"");
             Fails(_price + "-1 price \\ require \\ print", "line 5, column 12: age -1");
@@ -605,8 +681,8 @@ namespace Append.Test
             // with types and tags of the program
             Gives("type t = #a t? | #none\n#a (#ok (#a #none))", "#a (#ok (#a #none))");
             Gives("type t = #a int | #none\nfunc () 'f' -> int? => #none\nfunc () 'g' -> t => #none\n(() f) = #none & (() g) = #none", "yes");
-            IsFormatted("func n: int? 'f' b: string! -> int! {\n  var x: int? = #none\n  n require \"a\"\n}");
-            IsFormatted("func () 'g' -> void! { }");
+            IsFormatted("func n: int? 'f' b: string | err -> int | err {\n  var x: int? = #none\n  n require \"a\"\n}");
+            IsFormatted("func () 'g' -> #done | err {\n  #done\n}");
         }
 
         private void TestOutcomeErrors()
@@ -614,13 +690,14 @@ namespace Append.Test
             Fails("func n: int 'f' => n = 0 ? #none else #ok n", null);
             Fails("var x: int? = 5", "line 1, column 15: The variable 'x' is of type int? but the value is of type int. Write #ok before the value.");
             Fails("var x: int?", "line 1, column 1: The variable 'x' needs an initial value, as there is no default value for int?.");
-            Fails("var x: int?! = 5", "line 1, column 12: A type can only have one '?' or '!'.");
+            Fails("var x: int?! = 5", null);
+            Fails("var x: int! = 5", null);
             Fails("var x: foo? = #none", "line 1, column 1: Unknown type 'foo'.");
             Fails("func () 'f' -> void? => #none", "line 1, column 1: The type 'void?' does not exist, as there is no value.");
             Fails(_divide + "(1 divide 2) + 1", null);
             Fails(_divide + "1 divide 2 \\ recover 1", "line 2, column 14: There is no function 'recover' for (int?, int). Use 'default' to replace a missing value.");
-            Fails(_price + "1 price \\ default 1", "line 5, column 11: There is no function 'default' for (int!, int). Use 'recover' to replace an error.");
-            Fails(_price + "1 price | #ok @p -> p", "line 5, column 3: The value #err _ is not handled.");
+            Fails(_price + "1 price \\ default 1", "line 5, column 11: There is no function 'default' for ((int | err), int). Use 'recover' to replace an error.");
+            Fails(_price + "1 price | @p: int -> p", "line 5, column 3: The value #err _ is not handled.");
             // ignored errors
             const string ignored = "This can be an error, which is ignored: use 'require' or cases.";
             Fails(_price + "1 price\n2", "line 5, column 3: " + ignored);
@@ -629,13 +706,13 @@ namespace Append.Test
             Fails(_price + "no loop {\n 1 price\n}", "line 6, column 4: " + ignored);
             Fails(_price + "1 | 1 -> 1 price | _ -> 2 price\n2", "line 5, column 12: " + ignored);
             // require
-            Fails("5 require", "line 1, column 3: 'require' applies to a type with '?' or '!' but the value is of type int.");
+            Fails("5 require", "line 1, column 3: 'require' applies to a type with '?' or 'err' but the value is of type int.");
             Fails(_price + "func n: int 'f' -> int => n price \\ require", 
-                "line 5, column 37: 'require' can leave the function 'f' with an error, so its return type must be declared with '!'.");
+                "line 5, column 37: 'require' can leave the function 'f' with an error, so its return type must be declared with 'err'.");
             Fails(_price + "func n: int 'f' -> int? => n price \\ require", null);
             Fails(_price + "func n: int 'f' => n price \\ require", null);
-            Fails(_divide + "func n: int 'f' -> int! => n divide 0 \\ require", 
-                "line 2, column 41: 'require' can leave the function 'f' without value, so its return type must be declared with '?'.");
+            Fails(_divide + "func n: int 'f' -> int | err => n divide 0 \\ require",
+                "line 2, column 46: 'require' can leave the function 'f' without value, so its return type must be declared with '?'.");
             Fails(_price + "1 price \\ require \"a\"", "line 5, column 19: The message would replace the one of the error, write 'require' alone.");
             Fails(_divide + "1 divide 0 \\ require 5", "line 2, column 22: The message of 'require' is of type string but the value is of type int.");
             Fails(_divide + "1 divide 0 \\ require \"a\"; \"b\"", null);
@@ -758,7 +835,7 @@ namespace Append.Test
             Gives(shape + "func n: int 'f' -> shape? {\n var e = #empty\n e\n}\n0 f", "#ok #empty");
             Gives(shape + "var c = #circle 1.0\nvar l: [shape] = [c, #empty]\nl", "[#circle 1.0, #empty]");
             Gives(shape + "var c = #circle 1.0\nvar t: (shape, int) = (c, 1)\nt", "(#circle 1.0, 1)");
-            Gives("var x = #ok 5\nvar y: int? = x\nvar z: int! = x\ny default 0 + (z recover 0)", "10");
+            Gives("var x = #ok 5\nvar y: int? = x\nvar z: int | err = 5\ny default 0 + (z recover 0)", "10");
             IsFormatted("type point = #point (int, int)\ntype pair = (int, int)\ntype o = #a | #b [int]\nfunc p: point 'f' q: #a int -> #none => #none\n#point (1, 2) = #point (3, 4)\nvar v: (#a int)? = #none");
 
             Fails("var p = #point (2, 3)\np := #empty", "line 2, column 6: The variable 'p' is of type #point (int, int) but the value is of type #empty.");
@@ -1150,21 +1227,21 @@ namespace Append.Test
         private void TestFallback()
         {
             Gives("let xs = [7]\nxs at 0 \\ default xs[9]", "7");
-            Gives("let n: int! = #ok 4\nn recover [1][9]", "4");
+            Gives("let n: int | err = 4\nn recover [1][9]", "4");
             Gives("var d = [1 -> 2]\nd[1] default [1][9] += 3\nd[1]", "#ok 5");
             const string notValue = "' cannot be used as a value, because it evaluates its second parameter only if it is needed.";
             const string eager = " Both arguments are evaluated before the lambda runs.";
             const string binary = "line 1, column 29: 'default" + notValue + " Write '@x; @y => x default y'." + eager;
             const string negated = "column 33: 'default" + notValue + " Write '@x; @y => !(x default y)'." + eager;
             Fails("let f: (int?; int => int) = 'default'", binary);
-            Fails("let f: (int!; int => int) = 'recover'", "line 1, column 29: 'recover" + notValue + " Write '@x; @y => x recover y'." + eager);
+            Fails("let f: ((int | err); int => int) = 'recover'", "line 1, column 36: 'recover" + notValue + " Write '@x; @y => x recover y'." + eager);
             Fails("let f: (int?; int => int) = default", binary);
             Fails("let f: (int?; int => bool) = 'default'", "line 1, column 30: 'default" + notValue);
             Fails("let f = 'default'", "line 1, column 9: 'default" + notValue);
             Fails("let f: (bool?; bool => bool) = !default", "line 1, " + negated);
             Fails("let l: [string?] = [#none]\nl map default",
                 "line 2, column 7: 'default" + notValue + " Write a lambda, for example: @x => x default \"\"");
-            Fails("let l: [bool!] = [#ok yes]\nl map recover",
+            Fails("let l: [bool | err] = [yes]\nl map recover",
                 "line 2, column 7: 'recover" + notValue + " Write a lambda, for example: @x => x recover no");
 
             // An unrelated overload must not make a native fallback available through negation.
@@ -1173,8 +1250,8 @@ namespace Append.Test
             Fails(otherDefault + "let f: (bool?; bool => bool) = !'default'", "line 2, " + negated);
             Fails("let default = 5\nlet f: (bool?; bool => bool) = !'default'", "line 2, " + negated);
             const string otherRecover = "func a: int 'recover' b: int -> bool => a > b\n";
-            Fails(otherRecover + "let f: (bool!; bool => bool) = !recover",
-                "line 2, column 33: 'recover" + notValue + " Write '@x; @y => !(x recover y)'." + eager);
+            Fails(otherRecover + "let f: ((bool | err); bool => bool) = !recover",
+                "line 2, column 40: 'recover" + notValue + " Write '@x; @y => !(x recover y)'." + eager);
             Gives(otherRecover + "let f: (int; int => bool) = !recover\n1 f 2", "yes");
             Gives(otherDefault + "let f: (bool?; bool => bool) = @x; @y => !(x default y)\nlet x: bool? = #ok yes\nx f no", "no");
             Gives("let x: int? = #none\nlet f: (int?; int => int) = @a; @b => a default b\nx f 8", "8");
@@ -1187,8 +1264,8 @@ namespace Append.Test
             Gives("func x: int? 'add' y: int => (x default 0) + y\nlet f = 'add'\nlet x: int? = #ok 3\nx f 8", "11");
             const string fallback = "func () 'other' {\n \"called\" print\n 9\n}\n";
             Prints(fallback + "let x: int? = #none\nx default () other \\ print", "called\n9\n");
-            Prints(fallback + "let x: int! = #err \"bad\"\nx recover () other \\ print", "called\n9\n");
-            Gives("func x: int? 'get' -> int! {\n let y: int! = #err \"bad\"\n x default (y require)\n}\n#ok 2 \\ get", "#ok 2");
+            Prints(fallback + "let x: int | err = #err \"bad\"\nx recover () other \\ print", "called\n9\n");
+            Gives("func x: int? 'get' -> int | err {\n let y: int | err = #err \"bad\"\n x default (y require)\n}\n#ok 2 \\ get", "2");
         }
 
         private void TestSpecialNumbers()
@@ -1248,8 +1325,8 @@ namespace Append.Test
 
         private void TestDictionaries()
         {
-            Gives("var stock = [\"pen\" -> 5]\nfunc item: string 'sell' n: int -> void! {\n stock[item] require \"unknown item\" -= n\n #ok\n}\n[\"pen\" sell 2, \"ink\" sell 1, \"pen\" sell 1]", "[#ok, #err \"unknown item\", #ok]");
-            Gives("var stock = [\"pen\" -> 5]\nfunc item: string 'sell' n: int -> void! {\n stock[item] require \"unknown item\" -= n\n #ok\n}\nlet r = [\"pen\" sell 2, \"ink\" sell 1]\nstock", "[\"pen\" -> 3]");
+            Gives("var stock = [\"pen\" -> 5]\nfunc item: string 'sell' n: int -> #done | err {\n stock[item] require \"unknown item\" -= n\n #done\n}\n[\"pen\" sell 2, \"ink\" sell 1, \"pen\" sell 1]", "[#done, #err \"unknown item\", #done]");
+            Gives("var stock = [\"pen\" -> 5]\nfunc item: string 'sell' n: int -> #done | err {\n stock[item] require \"unknown item\" -= n\n #done\n}\nlet r = [\"pen\" sell 2, \"ink\" sell 1]\nstock", "[\"pen\" -> 3]");
             Gives("func () 'f' -> [int -> [int]]? {\n var d = [1 -> [1]]\n d[1] require ++= [2]\n d[1] \\ require ++= [3]\n d\n}\n() f", "#ok [1 -> [1, 2, 3]]");
             Gives("var d = [1 -> 5]\nd[1] require *= 2\nd", "[1 -> 10]");
             Fails("var d = [1 -> 5]\nd[2] require \"missing\" += 2", "line 2, column 6: missing");
@@ -1595,7 +1672,7 @@ namespace Append.Test
             Gives("\"NaN\" parseFloat", "#none");
             Gives("\"1.2.3\" parseFloat", "#none");
             Gives("[\"1\", \"b\", \"3\"] map 'parseInt'", "[#ok 1, #none, #ok 3]");
-            Gives("func t: string 'read' -> int! => t parseInt \\ require \"{t} is not a number\"\n\"x\" read", "#err \"x is not a number\"");
+            Gives("func t: string 'read' -> int | err => t parseInt \\ require \"{t} is not a number\"\n\"x\" read", "#err \"x is not a number\"");
             Gives("\"a;b;c\" split \";\"", "[\"a\", \"b\", \"c\"]");
             Gives("\"a;;b;\" split \";\"", "[\"a\", \"\", \"b\", \"\"]");
             Gives("\"\" split \";\"", "[\"\"]");
@@ -1699,14 +1776,14 @@ namespace Append.Test
             try
             {
                 var file = $"\"{folder}/a.txt\"";
-                Gives($"[\"one\", \"\", \"\u00E9t\u00E9\"] writeLines {file} \\ require\n{file} readLines", "#ok [\"one\", \"\", \"\u00E9t\u00E9\"]");
-                Gives($"{file} readText", "#ok \"one\n\n\u00E9t\u00E9\n\"");
-                Gives($"\"a\" writeText {file}", "#ok");
+                Gives($"[\"one\", \"\", \"\u00E9t\u00E9\"] writeLines {file} \\ require\n{file} readLines", "[\"one\", \"\", \"\u00E9t\u00E9\"]");
+                Gives($"{file} readText", "\"one\n\n\u00E9t\u00E9\n\"");
+                Gives($"\"a\" writeText {file}", "#done");
                 Gives($"{file} readText \\ require", "\"a\"");
                 Gives($"var none: [string]\nnone writeLines {file} \\ require\n{file} readLines \\ require", "[]");
                 File.WriteAllText($"{folder}/a.txt", "x\r\ny", System.Text.Encoding.UTF8);
                 Gives($"{file} readLines \\ require \\ map count", "[1, 1]");
-                Gives($"func p: string 'load' -> [string]! => p readLines \\ require \\ map trim\n{file} load", "#ok [\"x\", \"y\"]");
+                Gives($"func p: string 'load' -> [string] | err => p readLines \\ require \\ map trim\n{file} load", "[\"x\", \"y\"]");
                 File.WriteAllBytes($"{folder}/a.txt", [0xE9, 0x74]);
                 Gives($"{file} readText", $"#err \"The file '{folder}/a.txt' is not a text in UTF-8.\"");
                 Gives($"\"{folder}/b.txt\" readLines", $"#err \"There is no file '{folder}/b.txt'.\"");
@@ -2530,7 +2607,7 @@ namespace Append.Test
             Gives("type t = {. a: int, b -> int | string => a > 1 ? a else \"no\" }\nlet r: t = {. a = 2 }\nr.b", "2");
             Gives("type t = {. a: int, b -> (int => int) => @x => x + a }\nlet r: t = {. a = 2 }\n3 r.b", "5");
             Gives("type t = {. a: int, b -> int? => [a] first }\nlet r: t = {. a = 2 }\nr.b", "#ok 2");
-            Gives("type t = {. a: int, b -> int! => a \\ f \\ require }\nfunc a: int 'f' -> int! => a\nlet r: t = {. a = 2 }\nr.b", "#ok 2");
+            Gives("type t = {. a: int, b -> int | err => a \\ f \\ require }\nfunc a: int 'f' -> int | err => a\nlet r: t = {. a = 2 }\nr.b", "2");
             // functions of the program, even when they are defined after
             Gives("let k = 10\ntype t = {. a: int, b -> int => a scaled }\nfunc a: int 'scaled' -> int => a * k\nlet r: t = {. a = 2 }\nr.b", "20");
             Gives("let k = 10\ntype t = {. a: int, b -> int => a scaled }\nfunc a: int 'scaled' -> int => a * k\nfunc r: t 'g' => [r] map @x => x.b + r.b\nlet r: t = {. a = 2 }\nr g", "[40]");

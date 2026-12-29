@@ -52,8 +52,8 @@ namespace Append
         /// </summary>
         public string? FindError(Value value)
         {
-            return value.Object is Types.TagValue outcome && Types.OutcomeTypeDef.GetValue(outcome) == null
-                && _main != null && _main.Type != Types.TypeId.None && _types.GetTypeDef(_main.Type) is Types.OutcomeTypeDef { CanFail: true }
+            return value.Object is Types.TagValue { Tag.Name: Types.OutcomeTypeDef.ErrorTag } outcome
+                && _main != null && _main.Type != Types.TypeId.None && _types.GetTypeDef(_main.Type) is Types.TagTypeDef definition && definition.FindTag("err")?.ContentType == Types.TypeId.String
                 ? outcome.Content.ToString() : null;
         }
 

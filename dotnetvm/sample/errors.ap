@@ -2,24 +2,24 @@
 func a: int 'divide' b: int -> int?
   => b = 0 ? #none else a div b
 
-// int! is an int, or an error with a message: #ok value or #err message
-func age: int 'ticketPrice' -> int! {
+// int | err is an int or an error with a message
+func age: int 'ticketPrice' -> int | err {
   age < 0 ? return #err "negative age: {age}"
   age < 12 ? 5 else 10
 }
 
 // "require" takes the value, or leaves the function with the error
-func a: int 'familyPrice' b: int -> int! {
+func a: int 'familyPrice' b: int -> int | err {
   var x = a ticketPrice \ require
   var y = b ticketPrice \ require
   x + y
 }
 
-func a: int 'average' count: int -> int!
+func a: int 'average' count: int -> int | err
   => a divide count \ require "nothing to count"
 
-func result: int! 'show' -> void
-  | #ok @price -> "price: {price}" print
+func result: int | err 'show' -> void
+  | @price: int -> "price: {price}" print
   | #err @message -> "error: {message}" print
 
 40 familyPrice 8 \ show
