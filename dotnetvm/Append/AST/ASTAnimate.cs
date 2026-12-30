@@ -36,7 +36,7 @@ namespace Append.AST
                 case 2:
                     var function = FunctionValue.Of(context.Value);
                     context.PopValue();
-                    var window = DrawingFunctions.OpenWindow(context.Value, title, isAnimated: true);
+                    var window = DrawingFunctions.Open(new(title, DrawingFunctions.FitTo(context.Value), IsAnimated: true));
                     context.Own(window);
                     return NextImage(context, new Progress(window, function), ref step);
 

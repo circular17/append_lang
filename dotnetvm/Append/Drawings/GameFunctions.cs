@@ -19,7 +19,10 @@ namespace Append.Drawings
         public const string OptionsTypeName = "playOptions";
 
         public const string Title = "title";
-        public const string Size = "size";
+        public const string Canvas = "canvas";
+        public const string WindowSize = "windowSize";
+        public const string FullScreen = "fullscreen";
+        public const string Fit = "fit";
         public const string Draw = "draw";
         public const string Step = "step";
 
@@ -27,6 +30,27 @@ namespace Append.Drawings
 
         public const string Letter = "letter";
         public const string Digit = "digit";
+
+        /// <param name="find">Gives the value of a field of "T-playOptions"</param>
+        public static WindowOptions ReadOptions(Func<string, Value> find)
+        {
+            var canvas = (TagValue)find(Canvas).Object!;
+            var size = find(WindowSize);
+            var part = size.TypeId == TypeId.Percent ? PercentNumber.ToFloat(size) : (double?)null;
+            if (part != null && part is not (>= 0.01 and <= 1))
+                throw new RunException($"The size of a window goes from 1% to 100% of the screen, but it is {size}.");
+            return new(StringTypeDef.GetValue(find(Title)), 
+                canvas.Tag.Name == Fit ? DrawingFunctions.FitTo(canvas.Content) : new DpiCanvas(ToDpi(canvas.Content.Data.Float)), IsAnimated: true)
+            {
+                WorkspacePart = part ?? 1,
+                WindowSize = part == null ? DrawingFunctions.ToSize(size) : null,
+                IsFullScreen = find(FullScreen).Data.Bool
+            };
+        }
+
+        private static double ToDpi(double value)
+            => value is >= 1 and <= 10000 ? value 
+                : throw new RunException($"The number of units per inch goes from 1 to 10000, but it is {Value.FromFloat(value)}.");
 
         /// <summary>
         /// Function that makes the value given to the program
@@ -43,12 +67,16 @@ namespace Append.Drawings
                 "seconds" => Value.FromFloat(seconds),
                 "held" => ToList(input.Held),
                 "pressed" => ToList(input.Pressed),
-                "mouse" => Value.FromObject(new TupleValue([Value.FromFloat(input.Mouse.X), Value.FromFloat(input.Mouse.Y)]), TypeOf(name)),
+                "mouse" => ToPair(input.Mouse, TypeOf(name)),
                 "clicked" => Value.FromBool(input.IsClicked),
+                Canvas => ToPair(input.CanvasSize, TypeOf(name)),
                 _ => throw new NotSupportedException(name)
             })]), inputType);
 
             TypeId TypeOf(string field) => record.FieldTypes[Array.IndexOf(record.FieldNames, field)];
+
+            static Value ToPair(Point point, TypeId type)
+                => Value.FromObject(new TupleValue([Value.FromFloat(point.X), Value.FromFloat(point.Y)]), type);
 
             Value ToList(IReadOnlyList<WindowKey> keys) => Value.FromObject(new ListValue([.. keys.Select(ToValue)]), keyList);
 

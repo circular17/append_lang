@@ -25,22 +25,37 @@ namespace Append.Drawings
         /// </summary>
         private const double LineHeight = TextDrawing.Size * 1.33;
 
+        /// <summary>
+        /// Height of the title of a window, which is not part of its size
+        /// </summary>
+        private const double TitleHeight = 32;
+
         private static bool _isOpen; // Raylib only has one window
 
         private readonly Stopwatch _clock = new();
+        private readonly Canvas _canvas;
 
         private readonly HashSet<int> _characters = [.. Enumerable.Range(' ', '~' - ' ' + 1)];
         private Font? _font;
+        private int _fontHeight;
 
-        public DrawingWindow(Point size, string title, bool isAnimated)
+        /// <summary>
+        /// Place of the window before it was in full screen, otherwise null
+        /// </summary>
+        private (Vector2 Position, int Width, int Height)? _windowed;
+        private bool _hasPressedEscape;
+
+        public DrawingWindow(WindowOptions options)
         {
             if (_isOpen)
                 throw new RunException("There is already a window. Close it before opening another one.");
+            _canvas = options.Canvas;
             try
             {
                 Raylib.SetTraceLogLevel(TraceLogLevel.None);
-                Raylib.SetConfigFlags(ConfigFlags.Msaa4xHint | ConfigFlags.VSyncHint | ConfigFlags.HighDpiWindow);
-                Raylib.InitWindow((int)size.X, (int)size.Y, title);
+                Raylib.SetConfigFlags(ConfigFlags.Msaa4xHint | ConfigFlags.VSyncHint | ConfigFlags.HighDpiWindow 
+                    | ConfigFlags.ResizableWindow | ConfigFlags.HiddenWindow);
+                Raylib.InitWindow(800, 600, options.Title);
             }
             catch (Exception e) when (e is DllNotFoundException or BadImageFormatException)
             {
@@ -49,7 +64,12 @@ namespace Append.Drawings
             if (!Raylib.IsWindowReady())
                 throw new RunException("The window cannot be opened. To write a file instead, use 'svg'.");
             _isOpen = true;
-            if (isAnimated)
+            Raylib.SetExitKey(KeyboardKey.Null); // the Escape key also leaves the full screen
+            PlaceWindow(options);
+            Raylib.ClearWindowState(ConfigFlags.HiddenWindow);
+            if (options.IsFullScreen)
+                ToggleFullScreen();
+            if (options.IsAnimated)
             {
                 // the screen does not always make the program wait, for example when the window is hidden
                 var rate = Raylib.GetMonitorRefreshRate(Raylib.GetCurrentMonitor());
@@ -59,7 +79,116 @@ namespace Append.Drawings
                 Raylib.EnableEventWaiting(); // nothing changes, so it is only drawn again when it is needed
         }
 
-        public bool IsClosed => Raylib.WindowShouldClose();
+        public bool IsClosed => _hasPressedEscape || Raylib.WindowShouldClose();
+
+        /// <summary>
+        /// Gives its size to the window, in the middle of the workspace
+        /// </summary>
+        private static void PlaceWindow(WindowOptions options)
+        {
+            // the system counts in pixels, except macOS that already enlarges what is shown
+            var unit = OperatingSystem.IsMacOS() ? 1 : FindScale();
+            var workspace = FindWorkspace();
+            var title = TitleHeight * unit;
+            var height = workspace.Height - title;
+            var size = options.FindWindowSize(new(workspace.Width / unit, height / unit));
+            var (windowWidth, windowHeight) = (Math.Max(1, size.X * unit), Math.Max(1, size.Y * unit));
+            Raylib.SetWindowSize((int)Math.Round(windowWidth), (int)Math.Round(windowHeight));
+            Raylib.SetWindowPosition((int)(workspace.X + Math.Max(0, (workspace.Width - windowWidth) / 2)),
+                (int)(workspace.Y + title + Math.Max(0, (height - windowHeight) / 2)));
+        }
+
+        /// <summary>
+        /// Number of pixels for a unit of 1/96 inch
+        /// </summary>
+        private static double FindScale() => Raylib.GetWindowScaleDPI().Y is > 0 and var scale ? scale : 1;
+
+        /// <summary>
+        /// Part of the screen that is not used by the system, or the whole screen if it is not known
+        /// </summary>
+        private static (double X, double Y, double Width, double Height) FindWorkspace()
+        {
+            if (OperatingSystem.IsWindows())
+            {
+                var information = new MonitorInformation { Size = Marshal.SizeOf<MonitorInformation>() };
+                if (GetMonitorInfoW(MonitorFromWindow(GetWindowHandle(), NearestMonitor), ref information))
+                {
+                    var area = information.Workspace;
+                    return (area.Left, area.Top, area.Right - area.Left, area.Bottom - area.Top);
+                }
+            }
+            var monitor = Raylib.GetCurrentMonitor();
+            var position = Raylib.GetMonitorPosition(monitor);
+            return (position.X, position.Y, Raylib.GetMonitorWidth(monitor), Raylib.GetMonitorHeight(monitor));
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct Area
+        {
+            public int Left, Top, Right, Bottom;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct MonitorInformation
+        {
+            public int Size;
+            public Area Monitor;
+            public Area Workspace;
+            public int Flags;
+        }
+
+        private const int NearestMonitor = 2;
+
+        [DllImport("user32.dll")]
+        private static extern nint MonitorFromWindow(nint window, int choice);
+
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool GetMonitorInfoW(nint monitor, ref MonitorInformation information);
+
+        [DllImport(Raylib.NativeLibName, CallingConvention = CallingConvention.Cdecl)]
+        private static extern nint GetWindowHandle();
+
+        private void ToggleFullScreen()
+        {
+            if (_windowed is var (position, width, height))
+            {
+                Raylib.ToggleBorderlessWindowed();
+                // Raylib does not give back the same size when the system enlarges what is shown
+                Raylib.SetWindowSize(width, height);
+                Raylib.SetWindowPosition((int)position.X, (int)position.Y);
+                _windowed = null;
+            }
+            else
+            {
+                var unit = OperatingSystem.IsMacOS() ? FindScale() : 1;
+                _windowed = (Raylib.GetWindowPosition(), (int)(Raylib.GetRenderWidth() / unit), (int)(Raylib.GetRenderHeight() / unit));
+                Raylib.ToggleBorderlessWindowed();
+            }
+        }
+
+        private static bool IsAltDown => Raylib.IsKeyDown(KeyboardKey.LeftAlt) || Raylib.IsKeyDown(KeyboardKey.RightAlt);
+
+        /// <summary>
+        /// F11 and Alt+Enter change to full screen or back. Escape goes back to the window, then closes it.
+        /// </summary>
+        private void HandleKeys()
+        {
+            if (Raylib.IsKeyPressed(KeyboardKey.F11) || IsAltDown && Raylib.IsKeyPressed(KeyboardKey.Enter)
+                || _windowed != null && Raylib.IsKeyPressed(KeyboardKey.Escape))
+                ToggleFullScreen();
+            else if (Raylib.IsKeyPressed(KeyboardKey.Escape))
+                _hasPressedEscape = true;
+        }
+
+        /// <summary>
+        /// Size of the inside of the window. The one given by Raylib is not always up to date.
+        /// </summary>
+        private static Point FindArea()
+        {
+            var scale = Raylib.GetWindowScaleDPI();
+            return new(Math.Max(1, Raylib.GetRenderWidth() / scale.X), Math.Max(1, Raylib.GetRenderHeight() / scale.Y));
+        }
 
         public double Time
         {
@@ -97,8 +226,17 @@ namespace Append.Drawings
             List<KeyboardKey> pressed = [];
             for (var key = (KeyboardKey)Raylib.GetKeyPressed(); key != KeyboardKey.Null; key = (KeyboardKey)Raylib.GetKeyPressed())
                 pressed.Add(key);
-            return new(ToKeys(_allKeys.Where(k => Raylib.IsKeyDown(k))), ToKeys(pressed),
-                new(Raylib.GetMouseX(), Raylib.GetMouseY()), Raylib.IsMouseButtonPressed(MouseButton.Left));
+            var held = _allKeys.Where(k => Raylib.IsKeyDown(k));
+            if (IsAltDown)
+            {
+                // Alt+Enter is not for the program
+                pressed.Remove(KeyboardKey.Enter);
+                held = held.Where(k => k != KeyboardKey.Enter);
+            }
+            var placement = _canvas.PlaceIn(FindArea());
+            var mouse = Raylib.GetMousePosition();
+            return new(ToKeys(held), ToKeys(pressed), placement.FromWindow(new(mouse.X, mouse.Y)),
+                Raylib.IsMouseButtonPressed(MouseButton.Left), placement.Size);
         }
 
         private static WindowKey[] ToKeys(IEnumerable<KeyboardKey> keys) => [.. keys.Select(FindKey).OfType<WindowKey>().Distinct()];
@@ -125,12 +263,29 @@ namespace Append.Drawings
 
         public void Draw(IReadOnlyList<Drawing> drawings)
         {
-            var font = FindFont(drawings);
+            var area = FindArea();
+            var placement = _canvas.PlaceIn(area);
+            var font = FindFont(drawings, placement.Scale);
             Raylib.BeginDrawing();
             Raylib.ClearBackground(Color.White);
             foreach (var drawing in drawings)
-                Draw(drawing, font);
+                Draw(drawing, font, placement);
+            DrawBands(area, placement.Offset);
             Raylib.EndDrawing();
+            HandleKeys();
+        }
+
+        /// <summary>
+        /// Hides what is outside of the canvas, on the sides or above and below
+        /// </summary>
+        private static void DrawBands(Point area, Point offset)
+        {
+            if (offset.X > 0)
+                foreach (var x in new[] { 0, area.X - offset.X })
+                    Raylib.DrawRectangleV(new((float)x, 0), new((float)offset.X, (float)area.Y), Color.Black);
+            if (offset.Y > 0)
+                foreach (var y in new[] { 0, area.Y - offset.Y })
+                    Raylib.DrawRectangleV(new(0, (float)y), new((float)area.X, (float)offset.Y), Color.Black);
         }
 
         public void Dispose()
@@ -144,35 +299,39 @@ namespace Append.Drawings
         }
 
         /// <summary>
-        /// Loads the characters that are used, as the font of Raylib only has the ones of English
+        /// Loads the characters that are used, as the font of Raylib only has the ones of English.
+        /// They are loaded again when their size changes, to stay sharp.
         /// </summary>
-        private Font FindFont(IReadOnlyList<Drawing> drawings)
+        private Font FindFont(IReadOnlyList<Drawing> drawings, double scale)
         {
+            var height = (int)Math.Clamp(Math.Round(LineHeight * scale * FindScale()), 4, 200);
             var count = _characters.Count;
             foreach (var text in drawings.OfType<TextDrawing>())
                 foreach (var rune in text.Text.EnumerateRunes())
                     _characters.Add(rune.Value);
-            if (_font is Font font && _characters.Count == count)
+            if (_font is Font font && _characters.Count == count && _fontHeight == height)
                 return font;
             if (_fonts.FirstOrDefault(File.Exists) is not string file)
                 return Raylib.GetFontDefault();
             if (_font is Font previous)
                 Raylib.UnloadFont(previous);
             int[] characters = [.. _characters];
-            var loaded = Raylib.LoadFontEx(file, (int)Math.Round(LineHeight * Raylib.GetWindowScaleDPI().Y), characters, characters.Length);
+            var loaded = Raylib.LoadFontEx(file, height, characters, characters.Length);
             Raylib.SetTextureFilter(loaded.Texture, TextureFilter.Bilinear);
             _font = loaded;
+            _fontHeight = height;
             return loaded;
         }
 
-        private static void Draw(Drawing drawing, Font font)
+        private static void Draw(Drawing drawing, Font font, CanvasPlacement placement)
         {
             var color = new Color(drawing.Color.Red, drawing.Color.Green, drawing.Color.Blue, (byte)255);
+            var scale = placement.Scale;
             var position = ToVector(drawing.Position);
             switch (drawing)
             {
                 case Circle circle:
-                    var radius = (float)Math.Abs(circle.Radius);
+                    var radius = (float)(Math.Abs(circle.Radius) * scale);
                     Raylib.DrawCircleSector(position, radius, 0, 360, (int)Math.Clamp(radius, 36, 360), color);
                     break;
                 case Rectangle rectangle:
@@ -180,16 +339,20 @@ namespace Append.Drawings
                     Raylib.DrawRectangleV(Vector2.Min(position, end), Vector2.Abs(end - position), color);
                     break;
                 case Line line:
-                    Raylib.DrawLineEx(position, ToVector(line.End), (float)Line.Thickness, color);
+                    Raylib.DrawLineEx(position, ToVector(line.End), (float)(Line.Thickness * scale), color);
                     break;
                 case TextDrawing text:
-                    Raylib.DrawTextEx(font, text.Text, position, (float)LineHeight, 0, color);
+                    Raylib.DrawTextEx(font, text.Text, position, (float)(LineHeight * scale), 0, color);
                     break;
                 default:
                     throw new NotSupportedException(drawing.GetType().Name);
             }
-        }
 
-        private static Vector2 ToVector(Point point) => new((float)point.X, (float)point.Y);
+            Vector2 ToVector(Point point)
+            {
+                var (x, y) = placement.ToWindow(point);
+                return new((float)x, (float)y);
+            }
+        }
     }
 }

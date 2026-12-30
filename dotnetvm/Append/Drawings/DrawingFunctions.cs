@@ -37,10 +37,9 @@ namespace Append.Drawings
         private static readonly Point _defaultSize = new(800, 600);
 
         /// <summary>
-        /// Opens a window of the given size and title, telling whether what it shows changes with time
+        /// Opens a window
         /// </summary>
-        internal static Func<Point, string, bool, IDrawingWindow> Open { get; set; } 
-            = (size, title, isAnimated) => new DrawingWindow(size, title, isAnimated);
+        internal static Func<WindowOptions, IDrawingWindow> Open { get; set; } = options => new DrawingWindow(options);
 
         /// <param name="pairs">Types of two numbers: an int and a float can be mixed</param>
         /// <param name="title">Title of the windows</param>
@@ -116,17 +115,19 @@ namespace Append.Drawings
         private static Value ShowAll(Drawing[] drawings, Point size, string title)
         {
             CheckSize(size);
-            using var window = Open(size, title, false);
+            using var window = Open(new(title, new FitCanvas(size), IsAnimated: false));
             while (!window.IsClosed)
                 window.Draw(drawings);
             return Value.Void;
         }
 
-        internal static IDrawingWindow OpenWindow(Value size, string title, bool isAnimated)
+        internal static FitCanvas FitTo(Value size) => new(ToSize(size));
+
+        internal static Point ToSize(Value size)
         {
             var point = ToPoint(size);
             CheckSize(point);
-            return Open(point, title, isAnimated);
+            return point;
         }
 
         /// <param name="value">A drawing or a list of them</param>
