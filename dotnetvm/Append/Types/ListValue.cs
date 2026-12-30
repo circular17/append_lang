@@ -198,6 +198,43 @@
             return Part(list, (int)index, (int)length);
         }
 
+        internal static Value Has(Value list, Value item)
+        {
+            foreach (var x in Of(list).Items)
+                if (NestedValue.AreEqual(x, item))
+                    return Value.FromBool(true);
+            return Value.FromBool(false);
+        }
+
+        internal static Value Without(Value list, Value item)
+        {
+            var kept = new List<Value>();
+            foreach (var x in Of(list).Items)
+                if (!NestedValue.AreEqual(x, item))
+                    kept.Add(x.Share());
+            return Value.FromObject(new ListValue(kept.ToArray()), list.TypeId);
+        }
+
+        internal static Value DropAt(Value list, Value index)
+        {
+            var xs = Of(list);
+            int i = xs.CheckIndex(index.Data.Int, -1);
+            var items = xs.Items.AsSpan();
+            var kept = new Value[items.Length - 1];
+            items[..i].CopyTo(kept);
+            items[(i + 1)..].CopyTo(kept.AsSpan(i));
+            ShareItems(kept);
+            return Value.FromObject(new ListValue(kept), list.TypeId);
+        }
+
+        internal static Value TakeOrSkip(Value list, Value count, bool take, bool last)
+        {
+            int length = Of(list).Items.Count;
+            int n = LimitCount(count, length);
+            int size = take ? n : length - n;
+            return Part(list, take == last ? length - size : 0, size);
+        }
+
         internal static Value Part(Value list, int index, int count)
             => Value.FromObject(Of(list).Slice(index, count), list.TypeId);
 

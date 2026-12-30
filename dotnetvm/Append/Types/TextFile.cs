@@ -10,6 +10,17 @@ namespace Append.Types
         // an invalid character is an error, rather than being silently replaced
         private static readonly UTF8Encoding _encoding = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
 
+        public static Value ReadLines(Value path, OutcomeTypeDef result, TypeId type)
+            => Try(path, "read", result, type, p => Value.FromObject(
+                new ListValue(Array.ConvertAll(File.ReadAllLines(p, _encoding), Value.FromString)), result.ValueType));
+
+        public static Value WriteLines(Value lines, Value path, OutcomeTypeDef result, TypeId type)
+            => Try(path, "written", result, type, p =>
+            {
+                File.WriteAllLines(p, ListValue.Of(lines).Items.Select(StringTypeDef.GetValue), _encoding);
+                return Value.Void;
+            });
+
         public static Value ReadText(Value path, OutcomeTypeDef result, TypeId type)
             => Try(path, "read", result, type, p => Value.FromString(File.ReadAllText(p, _encoding)));
 

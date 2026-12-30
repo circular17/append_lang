@@ -25,8 +25,13 @@ namespace Append
         /// </summary>
         public string[] Arguments { get; set; } = [];
 
-        public VMApplication()
-        { 
+        public bool UseNativeOptimizations { get; }
+
+        public VMApplication() : this(true) { }
+
+        public VMApplication(bool useNativeOptimizations)
+        {
+            UseNativeOptimizations = useNativeOptimizations;
             Reset();
         }
 
@@ -98,6 +103,7 @@ namespace Append
         {
             var checker = new TypeChecker(_globalScope, _types)
             {
+                UseNativeOptimizations = UseNativeOptimizations,
                 AppProperties = [("folder", ProgramFolder ?? Environment.CurrentDirectory), ("culture", CultureInfo.CurrentCulture.Name),
                     ("arguments", Arguments), ("lineEnding", Environment.NewLine)]
             };

@@ -19,6 +19,9 @@
             return result;
         }
 
+        internal ReadOnlySpan<Value> Slice(int start, int count)
+            => System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_stack).Slice(start, count);
+
         public Value Peek(int index) => _stack[index];
 
         public void Poke(int index, Value value) => _stack[index] = value;

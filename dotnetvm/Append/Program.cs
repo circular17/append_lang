@@ -1,10 +1,16 @@
 ﻿// Append.exe program.ap a b    runs a program with arguments
 // Append.exe                   opens the console, to write instructions one by one
 // Append.exe --test            runs the tests
+// Put --reference first to run the Append bodies of the standard library.
+bool optimize = args is not ["--reference", ..];
+if (!optimize)
+    args = args[1..];
+
 if (args is ["--test"])
 {
-    new Append.Test.TestAST().DoTest();
-    new Append.Test.TestSource().DoTest();
+    Console.WriteLine(optimize ? "Optimized standard library" : "Reference standard library");
+    new Append.Test.TestAST(optimize).DoTest();
+    new Append.Test.TestSource(optimize).DoTest();
     return 0;
 }
 
@@ -17,7 +23,7 @@ else if (OperatingSystem.IsWindows())
 
 if (args.Length == 0)
 {
-    new Append.InteractiveConsole().Run();
+    new Append.InteractiveConsole(optimize).Run();
     return 0;
 }
 
@@ -34,7 +40,7 @@ catch (Exception e) when (e is IOException or UnauthorizedAccessException)
 
 try
 {
-    var application = new Append.VMApplication
+    var application = new Append.VMApplication(optimize)
     {
         ProgramFolder = Path.GetDirectoryName(Path.GetFullPath(args[0])),
         Arguments = args[1..],

@@ -5,7 +5,7 @@ namespace Append
     /// <summary>
     /// Reads instructions, runs them at once and writes their value
     /// </summary>
-    internal class InteractiveConsole
+    internal class InteractiveConsole(bool optimize)
     {
         private const string Prompt = "> ";
         private const string NextPrompt = ". ";
@@ -26,7 +26,7 @@ namespace Append
               Ctrl+C      stops what is running
             """;
 
-        private Session _session = new();
+        private Session _session = new(optimize);
         private volatile bool _isRunning;
         private string _source = "";
 
@@ -49,7 +49,7 @@ namespace Append
                         Console.WriteLine(Help);
                         break;
                     case ":reset":
-                        _session = new Session { OnWarning = Warn };
+                        _session = new Session(optimize) { OnWarning = Warn };
                         break;
                     case "quit" or "exit" or "help" when !_session.HasVariable(source.Trim()):
                         Console.WriteLine($"Write :{(source.Trim() == "help" ? "help" : "quit")} with a colon.");

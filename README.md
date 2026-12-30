@@ -19,8 +19,11 @@ dotnet run -- ../sample/window/village.ap     # draws in a window
 dotnet run -- ../sample/window/ball.ap        # the same with an animation
 dotnet run -- ../sample/window/clock.ap       # a clock, with angles
 dotnet run -- ../sample/window/apple.ap       # a game, with the keyboard and the mouse
-dotnet run -- --test                     # runs the tests
+dotnet run -- --test                     # runs the tests with .NET optimizations
+dotnet run -- --reference --test         # runs the same tests with the Append implementations
 ```
+
+Put `--reference` before a program name or use it alone for the interactive console. Required `native` primitives remain available in both modes.
 
 ## Characteristics and goals of Append
 
