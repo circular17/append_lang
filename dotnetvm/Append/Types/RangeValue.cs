@@ -21,6 +21,19 @@
 
         internal static RangeValue Of(Value value) => (RangeValue)value.Object!;
 
+        /// <summary>
+        /// Any of the values, with the same probability
+        /// </summary>
+        internal static Value Random(Value range)
+        {
+            var values = Of(range);
+            if (values.Count == 0)
+                throw new RunException($"There is no number to choose, as the range {values} is empty.");
+            if (values.End == Number.Infinity)
+                throw new RunException($"A random number cannot be chosen in the range {values}, as it has no end.");
+            return Value.FromInt(System.Random.Shared.NextInt64(values.Start, values.IsEndIncluded ? values.End + 1 : values.End));
+        }
+
         internal static Value ToList(Value range, TypeId listType)
         {
             var values = Of(range);

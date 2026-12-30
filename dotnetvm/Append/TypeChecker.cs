@@ -2868,6 +2868,8 @@ namespace Append
                 else if (types is [TypeId.Decimal, TypeId.Float] or [TypeId.Float, TypeId.Decimal]
                     && functions.Any(f => f.SameParameterTypes([TypeId.Decimal, TypeId.Decimal])))
                     message += " A float is not exact: to mix them, convert one of them with 'decimal' or 'float'.";
+                else if (types is [TypeId.Int] && functions.Any(f => f.SameParameterTypes([TypeId.Range])))
+                    message += $" To apply it to a range, write for example '1..=6 \\ {call.FunctionName}'.";
                 else if (functions.Length > 0)
                     message += $" It exists for {string.Join(" or ", functions.Take(MaxSignatures).Select(Signature))}"
                         + (functions.Length > MaxSignatures ? " or other types." : ".");
