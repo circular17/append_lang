@@ -17,6 +17,11 @@ namespace Append.Types
             if (result == TypeId.None)
                 throw new CompileException($"Declare the return type of the native function '{name}'.", function.Position);
 
+            if (name == "random" && args is [] && result == TypeId.Float)
+                return _ => new ASTNullaryIntrinsic(name, () => Value.FromFloat(Random.Shared.NextDouble()));
+            if (name == "random" && args is [TypeId.Range] && result == TypeId.Int)
+                return Unary(RangeValue.Random);
+
             if (name == "slice" && args is [var source, TypeId.Range] && source == result
                 && (source == TypeId.String || types.GetTypeDef(source) is ListTypeDef))
                 return Binary(Indexing.Slice);

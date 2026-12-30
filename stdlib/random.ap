@@ -1,0 +1,18 @@
+// From 0.0 to 1.0, which is excluded.
+func () 'random' -> float native
+func r: range 'random' -> int native
+
+// Indexing also checks that the list is not empty.
+any T func xs: [T] 'random' -> T => xs isEmpty ? xs[0] else xs[0..<(xs count) \ random]
+
+any T func xs: [T] 'shuffle' -> [T] {
+  var ys = xs
+  let size = ys count
+  0..<size loop @i {
+    let j = i..<size \ random
+    let y = ys[i]
+    ys[i] := ys[j]
+    ys[j] := y
+  }
+  ys
+}

@@ -71,6 +71,7 @@ namespace Append.Test
             TestSession();
             TestDrawings();
             TestPlay();
+            TestRandom();
             TestTagContent();
             TestAngle();
             TestMixedNumbers();
@@ -2659,6 +2660,37 @@ namespace Append.Test
                 }
                 return shown;
             }
+        }
+
+        /// <summary>
+        /// Only what is true for any number is tested. The counts are far enough from the average to never fail in practice.
+        /// </summary>
+        private void TestRandom()
+        {
+            Gives("5..=5 \\ random", "5");
+            Gives("(5..<6) random", "5");
+            Gives("-3..=-3 \\ random", "-3");
+            Gives("[\"a\"] random", "\"a\"");
+            Gives("[[7]] random \\ random", "7");
+            Gives("[[1], [2]] map random", "[1, 2]");
+            Gives("0..<1000 \\ map @_ => (() random) \\ where @x => x < 0.0 or x >= 1.0", "[]");
+            Gives("let xs = 0..<6000 \\ map @_ => (1..=6 \\ random)\nlet n = 1..=6 \\ map @n => (xs where @x => x = n \\ count)\n(n reduce 0; '+', n where @c => c < 700 or c > 1300)", "(6000, [])");
+            Gives("let xs = 0..<200 \\ map @_ => (0..<2 \\ random)\n(xs has 0, xs has 1, xs has 2)", "(yes, yes, no)");
+            Gives("let xs = 0..<200 \\ map @_ => ([\"a\", \"b\"] random)\n(xs has \"a\", xs has \"b\")", "(yes, yes)");
+
+            Gives("let a = [3, 1, 2, 2]\nlet b = a shuffle\n(a, b sort '<')", "([3, 1, 2, 2], [1, 2, 2, 3])");
+            Gives("let e: [int] = []\ne shuffle", "[]");
+            Gives("var first = [0, 0, 0]\n0..<3000 loop {\n  let i = [0, 1, 2] shuffle \\ first \\ default 0\n  first[i] += 1\n}\nfirst where @c => c < 700 or c > 1300", "[]");
+            Gives("0..<100 \\ list \\ shuffle \\ sort '<' \\ last", "#ok 99");
+
+            Fails("1..=6 random", "line 1, column 7: There is no function 'random' for (int). To apply it to a range, write for example '1..=6 \\ random'.");
+            Fails("1..=6 count", null);
+            Fails("\"abc\" random", null);
+            Fails("3..<3 \\ random", "line 1, column 9: There is no number to choose, as the range 3..<3 is empty.");
+            Fails("1..=inf \\ random", "line 1, column 11: A random number cannot be chosen in the range 1..=inf, as it has no end.");
+            Fails("let e: [int] = []\ne random", "line 2, column 3: There is no element 0: the list is empty.");
+            Gives("let e: [int] = []\ne random except 5", "5");
+            Gives("func n: int 'random' => n + 1\n5 random", "6");
         }
 
         /// <summary>
