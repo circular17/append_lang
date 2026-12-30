@@ -14,6 +14,9 @@ jobs:
     strategy:
       matrix:
         configuration: [Debug, Release]
+        mode: [optimized, reference]
+    env:
+      OPTIONS: ${{ matrix.mode == 'reference' && '--reference' || '' }}
     defaults:
       run:
         working-directory: dotnetvm/Append
@@ -24,10 +27,10 @@ jobs:
           dotnet-version: 8.0.x
       - run: dotnet build -c ${{ matrix.configuration }}
       - name: Tests
-        run: dotnet run --no-build -c ${{ matrix.configuration }} -- --test
+        run: dotnet run --no-build -c ${{ matrix.configuration }} -- $OPTIONS --test
       - name: Samples
         run: |
           for sample in ../sample/*.ap; do
             echo "== $sample"
-            dotnet run --no-build -c ${{ matrix.configuration }} -- "$sample"
+            dotnet run --no-build -c ${{ matrix.configuration }} -- $OPTIONS "$sample"
           done

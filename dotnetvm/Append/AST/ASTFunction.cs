@@ -21,6 +21,7 @@ namespace Append.AST
         /// Native operation, if the function is provided by the VM
         /// </summary>
         internal Func<ASTNode[], ASTNode>? Intrinsic { get; set; }
+        internal NativeImplementation? Optimization { get; set; }
         internal bool IsNativeDeclaration { get; set; }
         public bool IsIntrinsic => Intrinsic != null;
 
@@ -75,6 +76,11 @@ namespace Append.AST
 
         internal override (ASTSignal, ASTNode?) Step(VMThread context, ref int step)
         {
+            if (Optimization != null)
+            {
+                context.Value = Optimization(context.Arguments(ParameterCount));
+                return (ASTSignal.Done, null);
+            }
             if (Body == null)
                 throw new Exceptions.AbstractFunctionException();
             return (ASTSignal.Jump, Entry ?? Body);

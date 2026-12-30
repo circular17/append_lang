@@ -24,7 +24,9 @@ namespace Append
         private string _text = "";
         private readonly List<(int Start, string Source)> _parts = [];
 
-        public Session()
+        public Session() : this(true) { }
+
+        public Session(bool useNativeOptimizations) : base(useNativeOptimizations)
         {
             _main = new ASTMain([]);
             _checker = MakeChecker();

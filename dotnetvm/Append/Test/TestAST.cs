@@ -3,7 +3,7 @@ using Append.Parsing;
 
 namespace Append.Test
 {
-    internal class TestAST : VMApplication
+    internal class TestAST(bool optimize) : VMApplication(optimize)
     {
         public void DoTest()
         {
@@ -67,7 +67,7 @@ namespace Append.Test
             var result = CompileAndRun();
             Assert(ProgramToString() == source);
 
-            var other = new VMApplication();
+            var other = new VMApplication(UseNativeOptimizations);
             var otherResult = other.RunSource(source);
             Assert(other.ProgramToString() == source);
             Assert(otherResult.TypeId == result.TypeId && otherResult.Data.Int == result.Data.Int);

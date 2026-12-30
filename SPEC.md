@@ -302,6 +302,10 @@ any T func xs: [T] 'first' -> T? => xs at 0
 
 Only a top-level function in the standard library can use `native` in place of its body. It must declare its return type. The backend must supply an implementation matching the signature, even if the program never calls it. Elsewhere `native` remains available as a name.
 
+A backend may optimize a standard library function that has an Append body. The body defines its behavior and is always type-checked. The optimization applies only to that library definition, including when passed as a function value. A program's own function with the same signature keeps its own body.
+
+The .NET VM enables these optimizations by default. Put `--reference` first on the command line to run the Append bodies instead, including in the console and with `--test`. Required `native` primitives are available in either mode.
+
 The library includes [list](stdlib/list.ap), [string](stdlib/string.ap), [range](stdlib/range.ap), [dictionary](stdlib/dictionary.ap), [number](stdlib/number.ap) and [file](stdlib/file.ap) functions. For example, `readLines` uses `readText`, and `writeLines` uses `writeText`. The VM still registers other built-ins directly.
 
 ### Arguments

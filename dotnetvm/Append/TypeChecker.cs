@@ -80,6 +80,7 @@ namespace Append
         /// </summary>
         public List<CompileWarning> Warnings { get; } = [];
 
+        internal bool UseNativeOptimizations { get; init; }
         private ASTMain? _library;
 
         private bool IsBuiltIn(ASTFunction function)
@@ -1280,6 +1281,10 @@ namespace Append
                 function.ReturnType = context.InferredType == TypeId.None ? TypeId.Void : context.InferredType;
             if (captures.Length > 0)
                 function.Entry = new ASTBlock([.. captures, function.Body!]) { Type = function.Body!.Type };
+
+            // Keep overload selection, type checking and function identity independent of the backend.
+            if (UseNativeOptimizations && _library != null && function.Parent == _library && captures.Length == 0)
+                function.Optimization = NativeOptimizations.Find(function, Types);
         }
 
         /// <summary>

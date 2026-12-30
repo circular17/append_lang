@@ -160,6 +160,9 @@
             while (_frames.Count > 0 && _frames[^1].IsCopy);
         }
 
+        internal ReadOnlySpan<Value> Arguments(int count)
+            => _variableStack.Slice(_frames[^1].Start, count);
+
         /// <summary>
         /// Reads a variable that may not be defined yet
         /// </summary>

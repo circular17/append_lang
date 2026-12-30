@@ -5,7 +5,7 @@ namespace Append.Test
     /// <summary>
     /// Runs programs from their source code
     /// </summary>
-    internal class TestSource
+    internal class TestSource(bool optimize)
     {
         private readonly List<string> _failures = [];
         /// <summary>
@@ -454,6 +454,27 @@ namespace Append.Test
 
         private void TestStandardLibrary()
         {
+            // Check dispatch as well as results, so two runs of the same path cannot pass unnoticed.
+            string[] calls = [
+                "[1] isEmpty", "[1] first", "[1] last", "[1] has 1", "[1] without 1", "[1] dropAt 0",
+                "[1] take 1", "[1] skip 1", "[1] takeLast 1", "[1] skipLast 1",
+                "\"a\" isEmpty", "\"a\" first", "\"a\" last", "\"a\" takeLast 1", "\"a\" skipLast 1",
+                "(1..=2) isEmpty", "var d: [int -> int]\nd isEmpty",
+                "1 abs", "1.0 abs", "1 min 2", "1 max 2", "1 clamp 0; 2",
+                "\"file\" readLines", "[\"line\"] writeLines \"file\""
+            ];
+            foreach (var call in calls)
+                Compare(call, optimize.ToString(), new TestApplication(optimize).IsOptimized(call).ToString());
+
+            Gives("var a = [[1], [2]]\nvar b = a without [2]\nb[0][0] := 9\n(a, b)", "([[1], [2]], [[9]])");
+            Gives("var a = [[1], [2]]\nvar b = a dropAt 0\nb[0][0] := 9\n(a, b)", "([[1], [2]], [[9]])");
+            Gives("\"a\U0001F600\U0001F600\" skipLast 2", "\"a\"");
+
+            const string custom = "func xs: [int] 'first' -> int? => #ok 99\n[1] first";
+            Compare(custom, "False", new TestApplication(optimize).IsOptimized(custom).ToString());
+            Gives(custom, "#ok 99");
+            Gives("let f: ([int] => int?) = 'first'\nlet g: ([int] => int?) = 'first'\n(f = g, [5] f)", "(yes, #ok 5)");
+
             Gives("([1, 2] takeLast inf, [1] skipLast (-inf), [1] takeLast (-1))", "([1, 2], [1], [])");
             Gives("(\"abc\" takeLast inf, \"abc\" skipLast (-1))", "(\"abc\", \"abc\")");
             Fails("[1] skipLast undef", "line 1, column 5: The number of elements cannot be undef.");
@@ -474,7 +495,7 @@ namespace Append.Test
             {
                 try
                 {
-                    new TestApplication().CheckLibrary(source);
+                    new TestApplication(optimize).CheckLibrary(source);
                     Compare(source, expected, "accepted");
                 }
                 catch (CompileException e)
@@ -1938,10 +1959,10 @@ namespace Append.Test
                 Gives($"\"{folder}\" readText", $"#err \"'{folder}' is a folder.\"");
                 Gives("app.folder != \"\"", "yes");
                 Gives("\"{app.folder}/unknown/a.txt\" readText \\ recover \"?\"", "\"?\"");
-                var application = new VMApplication { ProgramFolder = folder };
+                var application = new VMApplication(optimize) { ProgramFolder = folder };
                 Compare("app.folder", folder, StringTypeDef.GetValue(application.RunSource("app.folder")));
                 Gives("let app = 5\napp + 1", "6");
-                application = new VMApplication { ProgramFolder = folder };
+                application = new VMApplication(optimize) { ProgramFolder = folder };
                 Compare("combinePath", Path.Combine(folder, "b", "a.txt"), 
                     StringTypeDef.GetValue(application.RunSource("[app.folder, \"b\", \"a.txt\"] combinePath")));
                 Gives($"[\"b\", \"{folder}\"] combinePath", $"\"{folder}\"");
@@ -2363,7 +2384,7 @@ namespace Append.Test
                 {
                     Console.SetIn(new StringReader(input));
                     Console.SetOut(output);
-                    new VMApplication { Arguments = arguments }.RunSource(source);
+                    new VMApplication(optimize) { Arguments = arguments }.RunSource(source);
                 }
                 finally
                 {
@@ -2387,7 +2408,7 @@ namespace Append.Test
         {
             void Check(params (string Source, string? Expected)[] parts)
             {
-                var session = new Session();
+                var session = new Session(optimize);
                 foreach (var (source, expected) in parts)
                 {
                     string actual;
@@ -2463,7 +2484,7 @@ namespace Append.Test
                 ("0 deep", "ERR Too many nested calls. It happened in: func n: int 'deep' -> int => 1 + (n + 1 \\ deep)"),
                 ("5", "5"));
 
-            var stopped = new Session();
+            var stopped = new Session(optimize);
             using var timer = new Timer(_ => stopped.Interrupt(), null, 50, 50);
             var message = "";
             try
@@ -2484,7 +2505,7 @@ namespace Append.Test
                 {
                     Console.SetIn(new StringReader(input));
                     Console.SetOut(output);
-                    new InteractiveConsole().Run();
+                    new InteractiveConsole(optimize).Run();
                 }
                 finally
                 {
@@ -2535,7 +2556,7 @@ namespace Append.Test
                 var text = "";
                 try
                 {
-                    new VMApplication().RunSource(source);
+                    new VMApplication(optimize).RunSource(source);
                 }
                 catch (RunException e)
                 {
@@ -3347,7 +3368,7 @@ namespace Append.Test
         {
             var console = Console.Out;
             var writer = new StringWriter { NewLine = "\n" };
-            var app = new TestApplication { OnWarning = warning => _warnings.Add(warning.Describe(source)) };
+            var app = new TestApplication(optimize) { OnWarning = warning => _warnings.Add(warning.Describe(source)) };
             _warnings.Clear();
             Console.SetOut(writer);
             try
@@ -3370,8 +3391,15 @@ namespace Append.Test
             }
         }
 
-        private class TestApplication : VMApplication
+        private class TestApplication(bool enabled) : VMApplication(enabled)
         {
+            public bool IsOptimized(string source)
+            {
+                var main = new Parsing.Parser(source).Parse();
+                MakeChecker().Check(main);
+                return ((AST.ASTResolvedCall)main.Instructions[^1]).Function.Optimization != null;
+            }
+
             public void CheckLibrary(string source)
                 => new TypeChecker(_globalScope, _types).LoadStandardLibrary(new Parsing.Parser(source).Parse());
 

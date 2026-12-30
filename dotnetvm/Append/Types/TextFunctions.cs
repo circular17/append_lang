@@ -51,6 +51,29 @@ namespace Append.Types
             return (Value.FromString(value[..position]), Value.FromString(value[position..]));
         }
 
+        // Walk backwards only as far as needed. A surrogate pair is one code point.
+        private static int FromEnd(string text, int count)
+        {
+            int position = text.Length;
+            while (count-- > 0 && position > 0)
+                position -= position >= 2 && char.IsSurrogatePair(text, position - 2) ? 2 : 1;
+            return position;
+        }
+
+        public static Value TakeOrSkipLast(Value text, Value count, bool take)
+        {
+            var s = StringTypeDef.GetValue(text);
+            int start = FromEnd(s, ListValue.LimitCount(count, s.Length));
+            return Value.FromString(take ? s[start..] : s[..start]);
+        }
+
+        public static Value FirstOrLast(Value text, bool last, OutcomeTypeDef optional, TypeId result)
+        {
+            var s = StringTypeDef.GetValue(text);
+            return Value.FromObject(s.Length == 0 ? new TagValue(optional.Missing, Value.Void)
+                : new TagValue(optional.Ok, ReadCode(s, last ? FromEnd(s, 1) : 0)), result);
+        }
+
         public static Value Take(Value text, Value count) => Split(text, count).Start;
         public static Value Skip(Value text, Value count) => Split(text, count).End;
 

@@ -8,6 +8,10 @@
     {
         public static bool AreEqual(Value left, Value right)
         {
+            // List searches can compare many scalar values without needing a traversal stack.
+            if (left.TypeId is >= TypeId.Bool and <= TypeId.Angle or TypeId.String or TypeId.Range or TypeId.Drawing)
+                return AreSimpleValuesEqual(left, right);
+
             var remaining = new Stack<(Value Left, Value Right)>();
             remaining.Push((left, right));
             while (remaining.TryPop(out var pair))
