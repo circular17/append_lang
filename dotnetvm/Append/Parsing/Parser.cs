@@ -657,6 +657,20 @@ namespace Append.Parsing
 
         private ASTRecord ParseRecord()
         {
+            var fields = ParseFieldValues(() =>
+            {
+                ExpectOperator("=");
+                return "";
+            });
+            return new ASTRecord([.. fields.Select(f => f.Name)], [.. fields.Select(f => f.Field.Value)]);
+        }
+
+        /// <summary>
+        /// Fields with their value, which can be calculated from the current one when copying a record
+        /// </summary>
+        /// <param name="parseOperator">Parses what is between the name and the value, giving the operation to do or an empty string</param>
+        private List<(string Name, (string Operator, ASTNode Value) Field)> ParseFieldValues(Func<string> parseOperator)
+        {
             var allowed = (_casesAllowed, _pipeAllowed, _isElse);
             (_casesAllowed, _pipeAllowed, _isElse) = (true, true, false);
             var fields = ParseFields(_ =>
@@ -666,12 +680,12 @@ namespace Append.Parsing
                     throw new ParsingException(CalculatedFieldInType, position);
                 if (IsToken(TokenKind.Colon))
                     throw new ParsingException("The value of a field is written after '=', for example '{. age = 36 }'.");
-                ExpectOperator("=");
+                var operation = parseOperator();
                 SkipEOL();
-                return TryExpression(out var value) ? value : throw new ExpressionExpectedException();
+                return TryExpression(out var value) ? (operation, value) : throw new ExpressionExpectedException();
             }, canBeEmpty: true);
             (_casesAllowed, _pipeAllowed, _isElse) = allowed;
-            return new ASTRecord([.. fields.Select(f => f.Name)], [.. fields.Select(f => f.Field)]);
+            return fields;
         }
 
         private void ExpectOperator(string name)
@@ -1474,7 +1488,7 @@ namespace Append.Parsing
         private const string WithExample = "write for example 'a with .age = 37' or 'a with {. name = \"Ada\", age = 37 }'.";
 
         /// <summary>
-        /// Changes to a copy of a record: "with .name = value" or "with {. name = value, name = value }". 
+        /// Changes to a copy of a record: "with .name = value" or "with {. name = value, name += value }". 
         /// Without braces, the value stops before a pipe, as the body of a lambda.
         /// </summary>
         private ASTWith ParseWith(ASTNode record)
@@ -1483,13 +1497,13 @@ namespace Append.Parsing
             TryKeyword(ASTWith.Name);
             if (IsToken(TokenKind.OpenRecord))
             {
-                var changes = ParseRecord();
-                if (changes.FieldNames.Length == 0)
+                var changes = ParseFieldValues(ParseChange);
+                if (changes.Count == 0)
                     throw new ParsingException($"There is no field to change: {WithExample}", position);
                 if (TryIdentifier(out var next))
                     throw MissingPipe(ASTWith.Name, next, Tokens[_index - 1].Start);
-                return At(position, new ASTWith(record, [.. changes.FieldNames.Select(name => new[] { name })], 
-                    [.. Enumerable.Range(0, changes.SubNodeCount).Select(changes.GetSubNode)], IsBetweenBraces: true));
+                return At(position, new ASTWith(record, [.. changes.Select(c => new[] { c.Name })], 
+                    [.. changes.Select(c => c.Field.Operator)], [.. changes.Select(c => c.Field.Value)], IsBetweenBraces: true));
             }
 
             List<string> path = [];
@@ -1497,8 +1511,7 @@ namespace Append.Parsing
                 path.Add(ParseFieldAfterDot());
             if (path.Count == 0)
                 throw new ParsingException($"The fields to change are expected after 'with': {WithExample}");
-            if (!TryToken(TokenKind.Operator, "="))
-                throw new ParsingException("The new value is written after '=', for example 'a with .age = 37'.");
+            var operation = ParseChange();
             SkipEOL();
             var allowed = (_casesAllowed, _pipeAllowed, _isElse);
             (_casesAllowed, _pipeAllowed) = (false, false);
@@ -1507,7 +1520,24 @@ namespace Append.Parsing
             (_casesAllowed, _pipeAllowed, _isElse) = allowed;
             if ((IsToken(TokenKind.Comma) || IsToken(TokenKind.Semicolon)) && IsToken(TokenKind.Dot, _index + 1))
                 throw new ParsingException("To change several fields, use braces, for example 'a with {. name = \"Ada\", age = 37 }'.");
-            return At(position, new ASTWith(record, [[.. path]], [value], IsBetweenBraces: false));
+            return At(position, new ASTWith(record, [[.. path]], [operation], [value], IsBetweenBraces: false));
+        }
+
+        /// <summary>
+        /// What is before the new value of a field when copying a record: "=", or "+=" to calculate from the current value
+        /// </summary>
+        /// <returns>Operation, or an empty string</returns>
+        private string ParseChange()
+        {
+            if (TryToken(TokenKind.Operator, "="))
+                return "";
+            if (IsToken(TokenKind.Assignment) && Tokens[_index].ToString()[..^1] is var operation
+                && (operation == Operations.BitAnd || _definableOperators.Contains(operation)))
+            {
+                _index++;
+                return operation;
+            }
+            throw new ParsingException("The new value is written after '=', for example 'a with .age = 37', or after an operation such as '+='.");
         }
 
         /// <summary>

@@ -3002,6 +3002,23 @@ namespace Append.Test
             Gives(Line + "var a = [1]\nvar m = l with .l = a\na ++= [2]\nm.l ++= [3]\n(a, m.l, l.l)", "([1, 2], [1, 3], [])");
             Gives("let c = #circle {. r = 1, p = (1, 2) }\n(c with .r = 2, c)", "(#circle {. r = 2, p = (1, 2) }, #circle {. r = 1, p = (1, 2) })");
             Gives("type T-box = {. v: T, n: int = 0 }\nany T func b: T-box 'put' v: T => b with .v = v\nlet b: int-box = {. v = 1 }\nb put 5", "{. v = 5, n = 0 }");
+            // calculating from the current value
+            const string Game = "type game = {. x: float, n: int, l: [int] = [], ok: bool = yes, p: {. a: int } = {. a = 1 }, right -> float => x + 1 }\nlet g: game = {. x = 1, n = 5 }\n";
+            Gives(Game + "let h = g with .x += 5\n(h.x, h.right, g.x)", "(6.0, 7.0, 1.0)");
+            Gives(Game + "g with {. x += 5.0, n *= 2 + 1, l ++= [3], ok &= no }", "{. x = 6.0, n = 15, l = [3], ok = no, p = {. a = 1 } }");
+            Gives(Game + "(g with .p.a -= 3).p", "{. a = -2 }");
+            Gives(Game + "(g with .n ^= 2 \\ with .n -= 1).n", "24");
+            Gives(Game + "[1, 2] map @k => g with .n += k \\ map @.n", "[6, 7]");
+            Gives(Game + "(g with .n += (g with .n += 1).n).n", "11");
+            Gives(Game + "var h = g\nh \\= with .n += 1\nh \\= with .n += 1\n(h.n, g.n)", "(7, 5)");
+            Gives("func n: int 'f' g: {. n: int, k: int } -> int => n = 0 ? g.k else (n - 1) f (g with .k += n)\n10 f {. n = 1, k = 0 }", "55");
+            Gives("let c = #circle {. r = 1 }\nc with .r += 2", "#circle {. r = 3 }");
+            Fails(Game + "g with .n /= 2", "line 3, column 3: The field 'n' is of type int but the value is of type float.");
+            Fails(Game + "g with .n += \"a\"", null);
+            Fails(Game + "g with .right += 1.0", "line 3, column 3: The field 'right' cannot be modified, as it is calculated from the other ones.");
+            Fails(Game + "g with {. x := 1.0 }", "line 3, column 13: The new value is written after '=', for example 'a with .age = 37', or after an operation such as '+='.");
+            Fails(Game + "g with .x \\= sqrt", "line 3, column 11: The new value is written after '=', for example 'a with .age = 37', or after an operation such as '+='.");
+            Fails("let a = {. x += 1 }", "line 1, column 14: Expecting '='.");
             Fails(Ada + "ada with .agee = 3", "line 3, column 5: There is no field 'agee' in person.");
             Fails(Ada + "ada with {. age = 3, size = 2 }", "line 3, column 5: There is no field 'size' in person.");
             Fails(Ada + "ada with .age = \"x\"", "line 3, column 17: The field 'age' is of type int but the value is of type string.");
@@ -3010,7 +3027,7 @@ namespace Append.Test
             Fails("5 with .age = 3", "line 1, column 3: There is no field 'age' as the value is of type int.");
             Fails(Ada + "ada with age = 3", "line 3, column 10: The fields to change are expected after 'with': write for example 'a with .age = 37' or 'a with {. name = \"Ada\", age = 37 }'.");
             Fails(Ada + "ada with {. }", "line 3, column 5: There is no field to change: write for example 'a with .age = 37' or 'a with {. name = \"Ada\", age = 37 }'.");
-            Fails(Ada + "ada with .age := 3", "line 3, column 15: The new value is written after '=', for example 'a with .age = 37'.");
+            Fails(Ada + "ada with .age := 3", "line 3, column 15: The new value is written after '=', for example 'a with .age = 37', or after an operation such as '+='.");
             Fails(Ada + "ada with .age = 3, .name = \"x\"", "line 3, column 18: To change several fields, use braces, for example 'a with {. name = \"Ada\", age = 37 }'.");
             Fails(Ada + "ada with {. age = 3 } print", "line 3, column 23: To apply 'print' to the result of 'with', write '\\' between them: 'with \\ print'.");
             Fails(Ada + "func p: person 'f' => p\nada f with .age = 1", "line 4, column 7: To apply 'with' to the result of 'f', write '\\' between them: 'f \\ with'.");

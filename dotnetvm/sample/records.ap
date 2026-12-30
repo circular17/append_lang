@@ -8,7 +8,7 @@ ada.age += 1
 
 // A copy with some changes
 before with .name = "Ada L." \ print
-before with {. name = "Alan", age = 41 } \ print
+before with {. name = "Alan", age += 5 } \ print
 
 // Only the useful fields are written in a case
 func p: person 'describe' -> string

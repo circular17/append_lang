@@ -1171,14 +1171,25 @@ namespace Append
             var operation = write.Assignment[..^1];
             if (write.PipeStart != null)
                 write.PipeStart.Current = current;
-            ASTNode combined = write.PipeStart != null ? newValue
+            write.Combined = CheckOperation(operation, write.PipeStart != null ? null : current, newValue, type, target, scope, context, write.Position);
+        }
+
+        /// <summary>
+        /// Checks an operation between what is in a field or a list and another value, which must give the same type
+        /// </summary>
+        /// <param name="current">What is there, or null if the new value already uses it</param>
+        private ASTNode CheckOperation(string operation, ASTNode? current, ASTNode newValue, TypeId type, string target, 
+            Scope scope, Context context, int position)
+        {
+            var combined = current == null ? newValue
                 : operation == Operations.BitAnd ? new ASTLogical(current, newValue, IsAnd: true) 
                 : new ASTCall(operation, [current, newValue]);
-            combined.Position = write.Position;
-            write.Combined = Check(combined, scope, context, used: true, tail: false);
-            if (write.Combined.Type != type)
+            combined.Position = position;
+            combined = Check(combined, scope, context, used: true, tail: false);
+            if (combined.Type != type)
                 throw new CompileException($"The {target} is of type {NameOf(type)} "
-                    + $"but the value is of type {NameOf(write.Combined.Type)}.", write.Position);
+                    + $"but the value is of type {NameOf(combined.Type)}.", position);
+            return combined;
         }
 
         /// <summary>
@@ -2036,7 +2047,17 @@ namespace Append
                     record = new ASTField(record, name);
                 }
                 node.Indexes[i] = [.. indexes];
-                CheckValue(node, i + 1, scope, context, type, $"field '{node.Paths[i][^1]}'");
+                var target = $"field '{node.Paths[i][^1]}'";
+                if (node.Operators[i] == "")
+                {
+                    CheckValue(node, i + 1, scope, context, type, target);
+                    continue;
+                }
+                node.Original ??= context.Container.AddLocalVariable("", "", node.Type);
+                ASTNode current = new ASTMatchedValue(node.Original, [], node.Type);
+                foreach (var name in node.Paths[i])
+                    current = new ASTField(current, name) { Position = node.Position };
+                node.Combined[i] = CheckOperation(node.Operators[i], current, node.GetSubNode(i + 1), type, target, scope, context, node.Position);
             }
         }
 

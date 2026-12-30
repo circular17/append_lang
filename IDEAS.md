@@ -44,7 +44,6 @@ Decide how programs could call external libraries, including .NET APIs, and how 
 ## Records
 
 - Add options to `play`, such as the title of the window. They would have default values, so that existing programs do not change.
-- Calculate from the current value when copying: `g with .x += 5.0` instead of `g with .x = g.x + 5.0`.
 
 ## Web server
 

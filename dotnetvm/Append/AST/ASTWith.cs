@@ -4,15 +4,27 @@ using Append.Types;
 namespace Append.AST
 {
     /// <summary>
-    /// Copy of a record with other values in some fields: "a with .name = b" or "a with {. name = b, name = c }"
+    /// Copy of a record with other values in some fields: "a with .name = b" or "a with {. name = b, name += c }"
     /// </summary>
     /// <param name="Paths">Names of the fields to go through for each change. There is only one name, except in "a with .name.name = b".</param>
+    /// <param name="Operators">For each change, what to apply to the current value and the given one, or an empty string to replace it</param>
     /// <param name="IsBetweenBraces">Whether the changes are written like a record</param>
-    internal class ASTWith(ASTNode Record, string[][] Paths, ASTNode[] NewValues, bool IsBetweenBraces) : ASTNode
+    internal class ASTWith(ASTNode Record, string[][] Paths, string[] Operators, ASTNode[] NewValues, bool IsBetweenBraces) : ASTNode
     {
         public const string Name = "with";
 
         public string[][] Paths { get; } = Paths;
+        public string[] Operators { get; } = Operators;
+
+        /// <summary>
+        /// Results of the operations with the current values, or null if the value is only replaced
+        /// </summary>
+        internal ASTNode?[] Combined { get; } = new ASTNode?[NewValues.Length];
+
+        /// <summary>
+        /// Contains the record while calculating from its fields, otherwise null
+        /// </summary>
+        internal Variable? Original { get; set; }
 
         /// <summary>
         /// Positions of the fields in the records, for each path
@@ -37,11 +49,19 @@ namespace Append.AST
             if (step > 0)
             {
                 if (step == 1)
+                {
                     context.Value = context.Value.Share(); // the original must not change
+                    if (Original != null)
+                        context.WriteVariable(Original, 0, context.Value);
+                }
                 context.PushValue();
             }
             if (step < SubNodeCount)
-                return (ASTSignal.Enter, GetSubNode(step++));
+            {
+                var node = step > 0 && Combined[step - 1] is ASTNode combined ? combined : GetSubNode(step);
+                step++;
+                return (ASTSignal.Enter, node);
+            }
 
             var values = new Value[NewValues.Length];
             for (int i = values.Length - 1; i >= 0; i--)
@@ -76,10 +96,10 @@ namespace Append.AST
         {
             var start = $"{Record.ToString(Operations.Priorty(Operations.FunctionCall))} {Name} ";
             if (IsBetweenBraces)
-                return Operations.Brackets(start + $"{{. {string.Join(", ", Paths.Zip(NewValues, (path, value) => 
-                    $"{Tokenizer.ToName(path[0])} = {value.ToString(Operations.Priorty(Operations.Case))}"))} }}", Operations.FunctionCall, surroundingPriority);
+                return Operations.Brackets(start + $"{{. {string.Join(", ", Paths.Select((path, i) => 
+                    $"{Tokenizer.ToName(path[0])} {Operators[i]}= {NewValues[i].ToString(Operations.Priorty(Operations.Case))}"))} }}", Operations.FunctionCall, surroundingPriority);
             // as in a lambda, the value stops before a pipe
-            return Operations.Brackets(start + $"{string.Concat(Paths[0].Select(name => "." + name))} = "
+            return Operations.Brackets(start + $"{string.Concat(Paths[0].Select(name => "." + name))} {Operators[0]}= "
                 + NewValues[0].ToString(Operations.Priorty(Operations.Piping)), Operations.Assignment.Split(' ')[0], surroundingPriority);
         }
     }
