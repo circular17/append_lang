@@ -17,6 +17,10 @@ namespace Append.Types
             if (result == TypeId.None)
                 throw new CompileException($"Declare the return type of the native function '{name}'.", function.Position);
 
+            if (name == "slice" && args is [var source, TypeId.Range] && source == result
+                && (source == TypeId.String || types.GetTypeDef(source) is ListTypeDef))
+                return Binary(Indexing.Slice);
+
             if (args is [var xs, ..] && types.GetTypeDef(xs) is ListTypeDef list)
             {
                 var element = list.ElementType;

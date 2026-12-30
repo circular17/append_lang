@@ -248,6 +248,10 @@
         /// <summary>
         /// Verifies that there is an element at this index
         /// </summary>
+        internal int CheckIndex(Value index, int position)
+            => index.TypeId == TypeId.Int ? CheckIndex(index.Data.Int, position)
+                : Indexing.Resolve(index, _count, allowEnd: false);
+
         internal int CheckIndex(long index, int position)
         {
             if (index < 0 || index >= Items.Count)

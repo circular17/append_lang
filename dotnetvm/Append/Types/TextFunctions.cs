@@ -26,17 +26,20 @@ namespace Append.Types
         /// <summary>
         /// Number of UTF-16 values of the code point at this position: 1 or 2
         /// </summary>
-        private static int CodeLength(string text, int index) => char.IsSurrogatePair(text, index) ? 2 : 1;
+        internal static int CodeLength(string text, int index) => char.IsSurrogatePair(text, index) ? 2 : 1;
 
         /// <summary>
         /// Position in the string of a code point, according to its index
         /// </summary>
-        private static int FindCode(string text, int index)
+        internal static int FindCode(string text, long index)
         {
-            var position = 0;
-            for (; index > 0; index--)
+            int position = 0;
+            while (index > 0 && position < text.Length)
+            {
                 position += CodeLength(text, position);
-            return position;
+                index--;
+            }
+            return index == 0 ? position : -1;
         }
 
         /// <summary>
@@ -52,18 +55,21 @@ namespace Append.Types
         }
 
         // Walk backwards only as far as needed. A surrogate pair is one code point.
-        private static int FromEnd(string text, int count)
+        internal static int FromEnd(string text, long count)
         {
             int position = text.Length;
-            while (count-- > 0 && position > 0)
+            while (count > 0 && position > 0)
+            {
                 position -= position >= 2 && char.IsSurrogatePair(text, position - 2) ? 2 : 1;
-            return position;
+                count--;
+            }
+            return count == 0 ? position : -1;
         }
 
         public static Value TakeOrSkipLast(Value text, Value count, bool take)
         {
             var s = StringTypeDef.GetValue(text);
-            int start = FromEnd(s, ListValue.LimitCount(count, s.Length));
+            int start = Math.Max(0, FromEnd(s, ListValue.LimitCount(count, s.Length)));
             return Value.FromString(take ? s[start..] : s[..start]);
         }
 
@@ -83,9 +89,10 @@ namespace Append.Types
         public static Value? At(Value text, long index)
         {
             var value = StringTypeDef.GetValue(text);
-            if (index < 0 || index >= value.Length || index >= CountCodes(value))
+            if (index < 0 || index >= value.Length)
                 return null;
-            return ReadCode(value, FindCode(value, (int)index));
+            int position = FindCode(value, index);
+            return position >= 0 && position < value.Length ? ReadCode(value, position) : null;
         }
 
         /// <summary>
@@ -94,7 +101,7 @@ namespace Append.Types
         public static Value? FromNumber(long code)
             => code is >= 0 and <= 0x10FFFF && System.Text.Rune.IsValid((int)code) ? Value.FromCodepoint(code) : null;
 
-        private static Value ReadCode(string text, int position)
+        internal static Value ReadCode(string text, int position)
             => Value.FromCodepoint(System.Text.Rune.TryGetRuneAt(text, position, out var rune) 
                 ? rune.Value : System.Text.Rune.ReplacementChar.Value);
 

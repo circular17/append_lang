@@ -1,3 +1,5 @@
+func s: string 'slice' bounds: range -> string native
+func s: string 'at' index: #end int -> codepoint? => (#ok s[index]) except #none
 func s: string 'isEmpty' -> bool => s = ""
 func s: string 'first' -> codepoint? => s at 0
 func s: string 'last' -> codepoint? => s at (s count - 1)

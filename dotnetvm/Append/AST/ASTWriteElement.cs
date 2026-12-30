@@ -125,7 +125,7 @@ namespace Append.AST
             if (access.FieldName == null)
             {
                 var list = ListValue.Of(value).ToModifiable();
-                var index = list.CheckIndex(context.ReadVariable(access.IndexVariable!, 0).Data.Int, Position);
+                var index = list.CheckIndex(context.ReadVariable(access.IndexVariable!, 0), Position);
                 list.SetItem(index, Modify(context, list.Items[index], pathIndex + 1, newValue));
                 return Value.FromObject(list, value.TypeId);
             }
@@ -155,7 +155,7 @@ namespace Append.AST
                 else
                 {
                     var list = ListValue.Of(value);
-                    value = list.Items[list.CheckIndex(context.ReadVariable(access.IndexVariable!, 0).Data.Int, Position)];
+                    value = list.Items[list.CheckIndex(context.ReadVariable(access.IndexVariable!, 0), Position)];
                 }
             return value;
         }

@@ -86,7 +86,7 @@ namespace Append.AST
     }
 
     /// <summary>
-    /// Reads an element of a list: "a[index]", or the optional value of a key in a dictionary: "a[key]"
+    /// Reads an element of a list or string: "a[index]", or the optional value of a key in a dictionary: "a[key]"
     /// </summary>
     public class ASTIndex(ASTNode List, ASTNode Index) : ASTNode
     {
@@ -134,7 +134,6 @@ namespace Append.AST
 
                 default:
                     var key = context.Value;
-                    var index = key.Data.Int;
                     context.PopValue();
                     if (Outcome != null)
                     {
@@ -143,8 +142,13 @@ namespace Append.AST
                             : new TagValue(Outcome.Missing, Value.Void), Type);
                         return (ASTSignal.Done, null);
                     }
+                    if (context.Value.TypeId == TypeId.String)
+                    {
+                        context.Value = Indexing.Character(context.Value, key);
+                        return (ASTSignal.Done, null);
+                    }
                     var list = ListValue.Of(context.Value);
-                    context.Value = list.Items[list.CheckIndex(index, Position)];
+                    context.Value = list.Items[list.CheckIndex(key, Position)];
                     if (!IsBorrowed)
                         context.Value.Share();
                     return (ASTSignal.Done, null);

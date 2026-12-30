@@ -13,6 +13,9 @@ func value: int 'bar' => "[" ++ "#" repeat value ++ "]"
 "{3 bar} {5 bar}" print
 
 // Taking a part of a string, or going through it
+"hello"[1] print
+"hello"[1 ..< #end 0] print
+"hello" at #end 1 \ default #63 \ print
 "hello" take 1 \ print
 "hello" chars \ sort '<' \ join "-" \ print
 
