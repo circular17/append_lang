@@ -99,6 +99,7 @@ namespace Append.Parsing
                 if (!TryInstructionOrDefinition(out var instruction))
                     throw UnexpectedToken();
                 instructions.Add(instruction);
+                ParseNextVariables(instruction, instructions);
                 if (!Finished && !IsToken(TokenKind.EndOfLine))
                     throw UnexpectedToken();
                 SkipEOL();
@@ -747,11 +748,39 @@ namespace Append.Parsing
                 return true;
             }
 
+            def = ParseVariable(position, isConstant);
+            return true;
+        }
+
+        /// <summary>
+        /// Other variables that are defined after a comma: "let a = 1, b = 2". Each one can use the previous ones.
+        /// </summary>
+        private void ParseNextVariables(ASTNode definition, List<ASTNode> instructions)
+        {
+            if (definition is not (ASTDefineVar or ASTDefinePattern))
+                return;
+            while (TryToken(TokenKind.Comma))
+            {
+                SkipEOL();
+                if (definition is not ASTDefineVar first || SkipPattern(_index) != null || IsToken(TokenKind.OpenSquareBracket))
+                    throw new ParsingException("To name the values that a value contains, write a separate 'let' on its own line.", CurrentPosition);
+                var keyword = first.IsConstant ? "let" : "var";
+                if (IsKeyword("let") || IsKeyword("var"))
+                    throw new ParsingException($"After a comma, write only the name: '{keyword}' applies to all the variables."
+                        + (IsKeyword(keyword) ? "" : $" To use '{Tokens[_index]}', write it on another line."), CurrentPosition);
+                instructions.Add(ParseVariable(CurrentPosition, first.IsConstant));
+            }
+        }
+
+        /// <summary>
+        /// Definition of one variable, after "let" or "var": "name = value", "name: type = value" or "name: type"
+        /// </summary>
+        private ASTDefineVar ParseVariable(int position, bool isConstant)
+        {
             if (!TryIdentifier(out var varName))
                 throw NameExpected();
             var typeName = TryToken(TokenKind.Colon) ? ParseTypeBeforeEqual() : "";
             var variable = At(position, new ASTDefineVar(varName, typeName) { IsConstant = isConstant });
-            def = variable;
             if (TryToken(TokenKind.Operator, "="))
             {
                 SkipEOL();
@@ -762,8 +791,9 @@ namespace Append.Parsing
             else if (isConstant)
                 throw new ParsingException($"A constant needs a value: 'let {varName} = ...'.");
             else if (typeName == "")
-                throw new MissingTypeException();
-            return true;
+                throw IsToken(TokenKind.Comma) ? new ParsingException($"Each variable has its own value or type, for example '{varName}: int, ...'.") 
+                    : new MissingTypeException();
+            return variable;
         }
 
         private bool TryFunction([NotNullWhen(true)] out ASTFunction? function)
@@ -883,6 +913,7 @@ namespace Append.Parsing
                 if (!TryInstructionOrDefinition(out var instruction))
                     throw UnexpectedToken();
                 instructions.Add(instruction);
+                ParseNextVariables(instruction, instructions);
                 if (!IsToken(TokenKind.EndOfLine) && !IsToken(TokenKind.CloseBrace))
                     throw UnexpectedToken();
                 SkipEOL();
