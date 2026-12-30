@@ -8,7 +8,18 @@ namespace Append.AST
     /// </summary>
     public class ASTRecord(string[] FieldNames, ASTNode[] Items) : ASTItems(Items)
     {
-        public string[] FieldNames { get; } = FieldNames;
+        /// <summary>
+        /// Names of the fields that are written, followed by the ones that take their default value
+        /// </summary>
+        public string[] FieldNames { get; private set; } = FieldNames;
+
+        private readonly int _writtenCount = FieldNames.Length;
+
+        internal void AddDefaults(string[] names, ASTNode[] values)
+        {
+            FieldNames = [.. FieldNames, .. names];
+            AddItems(values);
+        }
 
         /// <summary>
         /// Fields in the order of the type
@@ -20,7 +31,7 @@ namespace Append.AST
                 : [.. OrderedNames.Select(name => items[Array.IndexOf(FieldNames, name)])]);
 
         internal override string ToString(int surroundingPriority)
-            => $"{{. {string.Join(", ", FieldNames.Select((name, i) => $"{Tokenizer.ToName(name)} = "
+            => _writtenCount == 0 ? "{. }" : $"{{. {string.Join(", ", FieldNames.Take(_writtenCount).Select((name, i) => $"{Tokenizer.ToName(name)} = "
                 + GetSubNode(i).ToString(Operations.Priorty(Operations.Case))))} }}";
     }
 

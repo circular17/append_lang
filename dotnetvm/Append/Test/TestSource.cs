@@ -77,6 +77,7 @@ namespace Append.Test
             TestAngle();
             TestMixedNumbers();
             TestProperties();
+            TestDefaultFields();
             TestOwnText();
             TestSharedLists();
             TestAmbiguousCalls();
@@ -1270,7 +1271,7 @@ namespace Append.Test
             Fails("{. x = 1, x = 2 }", "line 1, column 11: There are several fields named 'x'.");
             Fails("{. x: 1 }", "line 1, column 5: The value of a field is written after '=', for example '{. age = 36 }'.");
             Fails("var p: {. x = int } = 5", "line 1, column 13: The type of a field is written after ':', for example '{. age: int }'.");
-            Fails("{. }", "line 1, column 4: Expecting the name of a field.");
+            Fails("{. }", "line 1, column 1: An empty record needs a type where every field has a default value.");
             Fails("{. x = 5.}", "line 1, column 10: Expecting the name of a field.");
             Fails("{. x = 1", "line 1, column 9: Expecting } token.");
             Fails(ada + "ada | #person {. agee = 5 } -> 1", "line 3, column 15: There is no field 'agee' in {. name: string, age: int }.");
@@ -2972,6 +2973,56 @@ namespace Append.Test
             Fails("let n = 3\nlet x = 1.5\nlet d: decimal = 2.5\nn ^ d", null);
             Fails("var n = 1\nn += 1.5", null);
             Fails("func a: float 'f' b: float => a\nlet n = 1\nn f 2.5", "line 3, column 3: There is no function 'f' for (int, float). To convert the int, write 'float' after it: 'n float'.");
+        }
+
+        private void TestDefaultFields()
+        {
+            const string Options = "type options = {. size: (int, int), title: string = \"Append\", limit: int? = #none }\n";
+            Gives(Options + "let o: options = {. size = (8, 4) }\no", "{. size = (8, 4), title = \"Append\", limit = #none }");
+            Gives(Options + "let o: options = {. title = \"x\", size = (8, 4) }\n(o.title, o.limit)", "(\"x\", #none)");
+            Gives(Options + "var o: options = {. size = (8, 4) }\no.title := \"y\"\no := {. size = o.size }\no.title", "\"Append\"");
+            Gives(Options + "func o: options 'f' => o.title\n({. size = (1, 2) } f, {. title = \"z\", size = (1, 2) } f)", "(\"Append\", \"z\")");
+            Gives(Options + "let l: [options] = [{. size = (1, 2) }, {. size = (3, 4), title = \"b\" }]\nl map @.title", "[\"Append\", \"b\"]");
+            Gives(Options + "func () 'f' -> options => {. size = (0, 0) }\n(() f).title", "\"Append\"");
+            Gives(Options + "func () 'g' -> options? => {. size = (0, 1) }\n() g", "#ok {. size = (0, 1), title = \"Append\", limit = #none }");
+            Gives(Options + "let o: options? = #ok {. size = (8, 4) }\no | #ok @o -> o.title | #none -> \"\"", "\"Append\"");
+            Gives(Options + "let o: options | int = {. size = (8, 4) }\no | @o: options -> o.title | @n: int -> \"\"", "\"Append\"");
+            Gives("type t = {. a: int = 1, b: float = 2 }\nlet x: t = {. }\n(x, x = {. b = 2.0, a = 1 })", "({. a = 1, b = 2.0 }, yes)");
+            Gives("type t = {. a: int = 1, b -> int => a + 1 }\nlet x: t = {. }\nx.b", "2");
+            Gives("type t = {.\n  f: (int => int) = @x => x + 1\n  n: int = [1, 2] map @x => x * 2 \\ reduce 0; '+'\n}\nlet x: t = {.\n}\n(5 x.f, x.n)", "(6, 6)");
+            Gives("type a = {. b: b = {. } }\ntype b = {. c: int = 4 }\nlet x: a = {. }\nlet y: a = {. b = {. c = 5 } }\n(x.b.c, y.b.c)", "(4, 5)");
+            Gives("type t = {. `next`: int = 1 }\nlet x: t = {. }\nx.next", "1");
+            // the type is chosen with the fields that are given
+            const string Two = "type p = {. a: int = 1, b: int }\ntype q = {. b: int, c: int = 1 }\nfunc x: p 'f' => 1\nfunc x: q 'f' => 2\n";
+            Gives(Two + "({. b = 1, a = 2 } f, {. b = 1, c = 2 } f)", "(1, 2)");
+            Fails(Two + "{. b = 1 } f", "line 5, column 1: The record could be of several types: p or q. Store it in a variable with a type to choose.");
+            // calculated each time it is needed
+            Prints("type t = {. n: int = { \"calc\" print\n4 } }\nlet x: t = {. n = 1 }\n\"-\" print\nlet y: t = {. }\nlet z: t = {. }\ny.n print", "-\ncalc\ncalc\n4\n");
+            // generic types
+            const string Box = "type T-box = {. v: T, l: [T] = [], n: int = 3 }\n";
+            Gives(Box + "let b: int-box = {. v = 1 }\nb", "{. v = 1, l = [], n = 3 }");
+            Gives(Box + "any T func b: T-box 'f' => b.n\n{. v = \"s\" } f", "3");
+            Gives(Box + "any T func v: T 'g' -> T-box => {. v = v }\n(5 g, \"a\" g)", "({. v = 5, l = [], n = 3 }, {. v = \"a\", l = [], n = 3 })");
+
+            Fails(Options + "let o: options = {. titel = \"x\", size = (8, 4) }", "line 2, column 18: The variable 'o' is of type options but the value is of type "
+                + "{. titel: string, size: (int, int) }. There is no field 'titel'.");
+            Fails(Options + "let o: options = {. title = \"x\" }", "line 2, column 18: The variable 'o' is of type options but the value is of type {. title: string }. The field 'size' is missing.");
+            Fails(Options + "let a = {. size = (8, 4) }\nlet o: options = a", "line 3, column 18: The variable 'o' is of type options but the value is of type {. size: (int, int) }. "
+                + "The field 'title' is missing. A default value is only used where the record is written.");
+            Fails(Options + "let o: options = {. }", "line 2, column 18: An empty record needs a type where every field has a default value. The field 'size' is missing.");
+            Fails("let o = {. }", "line 1, column 9: An empty record needs a type where every field has a default value.");
+            Fails("type t = {. }", "line 1, column 13: Expecting the name of a field.");
+            Fails("type t = {. a: int = 1, b: int = a }", "line 1, column 34: There is no variable 'a' here. A default value cannot depend on a variable or on another field.");
+            Fails("let k = 1\ntype t = {. a: int = k }", "line 2, column 22: There is no variable 'k' here. A default value cannot depend on a variable or on another field.");
+            Fails("var x = 0\nfunc () 'incr' -> int { x += 1\nx }\ntype t = {. n: int = () incr }", "line 4, column 22: A default value cannot call 'incr', because it modifies 'x', which is defined outside of it.");
+            Fails("type t = {. a: int = \"x\" }", "line 1, column 22: The field 'a' is of type int but the value is of type string.");
+            Fails("type t = {. a: int? = 5 }", "line 1, column 23: The field 'a' is of type int? but the value is of type int. Write #ok before the value.");
+            Fails("type t = {. a: int = }", "line 1, column 22: Expression expected.");
+            Fails("type t = {. a: int = 1 } | int", "line 1, column 1: A record with default values needs its own name: define it alone, and then use its name.");
+            Fails("let p: {. a: int = 1 } = {. a = 2 }", "line 1, column 18: A default value is written in the definition of a type, for example 'type options = {. title: string = \"Demo\" }'.");
+            Fails("type p = {. a: int = 1 }\ntype q = {. a: int = 2 }\nlet p: p = {. }\nlet q: q = p", "line 4, column 12: The variable 'q' is of type q but the value is of type p. "
+                + "They have the same data, but not the same default values.");
+            Fails("type a = {. t: tree = #node {. } }\ntype tree = #leaf | #node a", "line 1, column 23: The default value of 't' always needs itself.");
         }
 
         private void TestProperties()

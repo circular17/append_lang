@@ -33,3 +33,15 @@ drawing.size.width := 1024
 drawing.points ++= [(20, 0)]
 drawing print
 "{drawing.points count} points" print
+
+// Fields with a default value can be left out
+type options = {.
+  size: (int, int)
+  title: string = "Append"
+  color: string = "white"
+}
+
+func o: options 'summary' => "{o.title} in {o.color}, {o.size}"
+
+{. size = (800, 600) } summary \ print
+{. size = (400, 300), title = "Demo" } summary \ print

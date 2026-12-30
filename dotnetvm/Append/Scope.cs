@@ -43,6 +43,17 @@ namespace Append
         }
 
         /// <summary>
+        /// Innermost scope that hides the variables, if there is one
+        /// </summary>
+        internal Scope? FindHiding()
+        {
+            var scope = this;
+            while (scope != null && !scope.HidesVariables)
+                scope = scope.Parent;
+            return scope;
+        }
+
+        /// <summary>
         /// Same scope, except that the variables defined afterwards will not be visible
         /// </summary>
         internal Scope WithCurrentVariables()

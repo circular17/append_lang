@@ -13,6 +13,8 @@ namespace Append.AST
         protected string ItemsToString()
             => string.Join(", ", Items.Select(i => i.ToString(Operations.Priorty(Operations.Case))));
 
+        protected void AddItems(ASTNode[] items) => Items = [.. Items, .. items];
+
         internal override int SubNodeCount => Items.Length;
         internal override ASTNode GetSubNode(int index)
         {

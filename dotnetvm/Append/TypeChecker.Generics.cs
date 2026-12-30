@@ -380,6 +380,7 @@ namespace Append
             { 
                 Position = generic.Position, 
                 Calculations = generic.Calculations, 
+                Defaults = generic.Defaults, 
                 Origin = (generic, generic.FreeNames.Zip(types).ToDictionary(p => p.First, p => p.Second)) 
             };
             _definitions.Add(name, definition);

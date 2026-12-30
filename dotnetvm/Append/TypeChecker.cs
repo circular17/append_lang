@@ -175,7 +175,11 @@ namespace Append
                 foreach (var function in _functionValues)
                     function.Captured = FindCapturedVariables(function.Function, function.IsLambda ? "A lambda" : null, function.Position);
                 foreach (var function in _calculations)
-                    FindCapturedVariables(function, "A calculated field", function.Position);
+                {
+                    FindCapturedVariables(function, function.IsDefault ? "A default value" : "A calculated field", function.Position);
+                    if (function.IsDefault)
+                        CheckDefaultEnds(function);
+                }
                 for (int i = 0; i < Warnings.Count; i++)
                     if (Warnings[i].Message.Contains("{."))
                         Warnings[i] = new CompileWarning(UseNamesOfRecords(Warnings[i].Message, [.. _definitions.Values]), Warnings[i].Position);
@@ -258,7 +262,7 @@ namespace Append
 
                 case ASTTypeDef typeDefinition:
                     // like the functions, they can use what is defined before, or after with a declared type
-                    foreach (var calculation in typeDefinition.Calculations)
+                    foreach (var calculation in typeDefinition.Calculations.Concat(typeDefinition.Defaults))
                         if (calculation.Generic != null)
                             CheckGenericFunction(calculation, scope);
                         else
@@ -300,8 +304,8 @@ namespace Append
                     break;
 
                 case ASTRecord record:
-                    CheckRecord(record, scope, context, expected);
-                    break;
+                    return CheckRecord(record, scope, context, tail && context.Container is ASTFunction { ReturnType: var returned } 
+                        && FindOutcome(returned) is { Optional: true } optional ? [optional.ValueType] : expected);
 
                 case ASTField field:
                     var recordType = CheckSubNode(node, 0, scope, context, used: true, tail: false);
@@ -1013,8 +1017,17 @@ namespace Append
         /// Function of a calculated field, or null if there is none with this name
         /// </summary>
         private ASTFunction? FindCalculation(RecordTypeDef record, string name, int position)
+            => FindForChoice(record.Definition?.Calculations, record, name, position);
+
+        /// <summary>
+        /// Function giving the default value of a field, or null if there is none
+        /// </summary>
+        private ASTFunction? FindDefault(RecordTypeDef record, string name, int position)
+            => FindForChoice(record.Definition?.Defaults, record, name, position);
+
+        private ASTFunction? FindForChoice(ASTFunction[]? functions, RecordTypeDef record, string name, int position)
         {
-            var function = record.Definition?.Calculations.FirstOrDefault(c => c.Name == name);
+            var function = functions?.FirstOrDefault(c => c.Name == name);
             return function?.Generic == null ? function : MakeFunction(function, record.Definition!.Origin!.Value.Choice, position);
         }
 
@@ -1309,7 +1322,7 @@ namespace Append
                 return;
             if (function.IsCalculation)
             {
-                parentScope = MakeFieldScope(function, parentScope);
+                parentScope = function.IsDefault ? new Scope(DefaultValue, parentScope) { HidesVariables = true } : MakeFieldScope(function, parentScope);
                 _calculations.Add(function);
             }
             var scope = new Scope("func " + function.Name, parentScope);
@@ -1323,7 +1336,7 @@ namespace Append
             var captures = function.Parameters.Where(p => p.Pattern != null).ToArray()
                 .SelectMany(p => Destructure(p.Pattern!, p, p.TypeId, parentScope, scope, context)).ToArray();
             var type = CheckSubNode(function, 0, scope, context,
-                used: function.ReturnType != TypeId.Void, tail: true, ExpectedReturnType(function, context));
+                used: function.ReturnType != TypeId.Void, tail: !function.IsDefault, ExpectedReturnType(function, context));
             // when the end of the body is not reached, there are only explicit returns
             if (type != TypeId.None && function.ReturnType != TypeId.Void)
                 AddReturnedType(function, context, type, PositionOf(function.Body!, function), function.Body);
@@ -1479,7 +1492,8 @@ namespace Append
                 throw new CompileException(
                     (function.IsCalculation ? $"The field '{function.Name}' is of type" : function.Name == "" ? "The lambda returns" : $"The function '{function.Name}' returns")
                         + $" {NameOf(expected)} but the value is of type {NameOf(type)}."
-                        + DescribeDivision(expected, node),
+                        + DescribeDivision(expected, node)
+                        + (function.IsDefault && FindOutcome(expected)?.ValueType == type ? $" Write #{OutcomeTypeDef.OkTag} before the value." : ""),
                     position);
         }
 
@@ -1514,7 +1528,7 @@ namespace Append
                 return second;
             else if (second == TypeId.None || second == first)
                 return first;
-            else if (used && IsConvertible(second, first) && !(HasCalculations(second) && IsConvertible(first, second)))
+            else if (used && IsConvertible(second, first) && !(IsDistinctRecord(second) && IsConvertible(first, second)))
                 return first;
             else if (used && IsConvertible(first, second))
                 return second;
@@ -1525,7 +1539,7 @@ namespace Append
                 return TypeId.Void;
         }
 
-        private bool HasCalculations(TypeId type) => Types.GetTypeDef(type) is RecordTypeDef { Definition: not null };
+        private bool IsDistinctRecord(TypeId type) => Types.GetTypeDef(type) is RecordTypeDef { Definition: not null };
 
         private void DefineTypes(ASTTypeDef[] definitions, ASTMain main)
         {
@@ -1550,7 +1564,7 @@ namespace Append
                 FindType(string.Join("-", [.. definition.FreeNames.Select(OpaqueTypeDef.NameFor), definition.Name]), definition);
 
             // the types of the calculated fields are found at the end, as they can refer to the type itself
-            foreach (var function in definitions.Concat(genericDefinitions).SelectMany(d => d.Calculations))
+            foreach (var function in definitions.Concat(genericDefinitions).SelectMany(d => d.Calculations.Concat(d.Defaults)))
             {
                 function.Depth = main.Depth + 1;
                 function.Parent = main;
@@ -1786,7 +1800,7 @@ namespace Append
                 return type;
             var suitable = choice.Others.Where(other => IsConvertible(type, other)).ToArray();
             // a record could take several types with calculated fields
-            return suitable.Length > 1 && suitable.Count(HasCalculations) > 1 ? TypeId.None : suitable.FirstOrDefault();
+            return suitable.Length > 1 && suitable.Count(IsDistinctRecord) > 1 ? TypeId.None : suitable.FirstOrDefault();
         }
 
         /// <summary>
@@ -1847,7 +1861,7 @@ namespace Append
         }
 
         /// <summary>
-        /// Whether the conversion concerns records with calculated fields that are inside the value. As a choice recognizes a value 
+        /// Whether the conversion concerns records with their own definition that are inside the value. As a choice recognizes a value 
         /// by the type that it keeps, this type must then be changed.
         /// </summary>
         private bool MustChangeContent(TypeId from, TypeId to)
@@ -1860,10 +1874,10 @@ namespace Append
             if (FindTagType(from) != null || Types.GetTypeDef(from) is FunctionTypeDef)
                 return false;
             return Types.GetTypeDef(from).Parameters.Zip(Types.GetTypeDef(to).Parameters)
-                .Any(p => p.First != p.Second && (ContainsCalculations(p.First) || ContainsCalculations(p.Second)));
+                .Any(p => p.First != p.Second && (ContainsDistinctRecord(p.First) || ContainsDistinctRecord(p.Second)));
         }
 
-        private bool ContainsCalculations(TypeId type)
+        private bool ContainsDistinctRecord(TypeId type)
         {
             HashSet<TypeId> known = [];
             var remaining = new Stack<TypeId>([type]);
@@ -1871,7 +1885,7 @@ namespace Append
             {
                 if (!known.Add(id))
                     continue;
-                if (HasCalculations(id))
+                if (IsDistinctRecord(id))
                     return true;
                 var definition = Types.GetTypeDef(id);
                 foreach (var content in definition is TagTypeDef choice ? choice.Others : definition is FunctionTypeDef ? [] : definition.Parameters)
@@ -1950,11 +1964,14 @@ namespace Append
         }
 
         /// <summary>
-        /// Checks a record, each field having its own type
+        /// Checks a record, each field having its own type. The fields that are not written take their default value, 
+        /// if there is one in the expected type.
         /// </summary>
-        private void CheckRecord(ASTRecord node, Scope scope, Context context, IReadOnlyCollection<TypeId>? expected)
+        /// <returns>The node or its conversion</returns>
+        private ASTNode CheckRecord(ASTRecord node, Scope scope, Context context, IReadOnlyCollection<TypeId>? expected)
         {
-            RecordTypeDef[] records = [.. (expected ?? []).Distinct().Where(t => t != TypeId.None).Select(Types.GetTypeDef).OfType<RecordTypeDef>()];
+            TypeId[] recordTypes = [.. (WithPossibilities(expected) ?? []).Distinct().Where(t => t != TypeId.None && Types.GetTypeDef(t) is RecordTypeDef)];
+            RecordTypeDef[] records = [.. recordTypes.Select(t => (RecordTypeDef)Types.GetTypeDef(t))];
             var fields = new (string Name, TypeId Type)[node.SubNodeCount];
             node.OrderedNames = FindFieldOrder(node.FieldNames);
             for (int i = 0; i < fields.Length; i++)
@@ -1967,7 +1984,72 @@ namespace Append
                     throw new CompileException($"There is no value to put in the field '{name}'.", PositionOf(node.GetSubNode(i), node));
                 fields[i] = (name, type);
             }
-            node.Type = FindRecordType(fields);
+            var completed = FindCompletedType(node, recordTypes, fields);
+            if (completed == TypeId.None)
+            {
+                if (fields.Length == 0)
+                    throw new CompileException("An empty record needs a type where every field has a default value." 
+                        + (records is [var record] ? DescribeFieldDifference(record, []) : ""), node.Position);
+                node.Type = FindRecordType(fields);
+                return node;
+            }
+
+            var target = (RecordTypeDef)Types.GetTypeDef(completed);
+            for (int i = 0; i < fields.Length; i++)
+                node.SetSubNode(i, Convert(node.GetSubNode(i), target.FieldTypes[Array.IndexOf(target.FieldNames, fields[i].Name)]));
+            string[] missing = [.. target.FieldNames.Except(node.FieldNames)];
+            node.AddDefaults(missing, [.. missing.Select(name =>
+            {
+                var function = FindDefault(target, name, node.Position)!;
+                context.Container.UsedFunctions.Add(function);
+                return new ASTResolvedCall(function, [], context.Container.Depth - function.Depth + 1) { Type = function.ReturnType, Position = node.Position };
+            })]);
+            node.OrderedNames = target.FieldNames;
+            node.Type = FindRecordType([.. target.FieldNames.Zip(target.FieldTypes)]);
+            return Convert(node, completed);
+        }
+
+        /// <summary>
+        /// Type among the expected ones that gives a default value to all the fields that are not written, or None
+        /// </summary>
+        private TypeId FindCompletedType(ASTRecord node, TypeId[] expected, (string Name, TypeId Type)[] fields)
+        {
+            List<TypeId> suitable = [];
+            foreach (var type in expected)
+            {
+                var record = (RecordTypeDef)Types.GetTypeDef(type);
+                if (node.FieldNames.Except(record.FieldNames).Any())
+                    continue;
+                Dictionary<string, TypeId> choice = [];
+                if (!fields.All(f => Unify(record.FieldTypes[Array.IndexOf(record.FieldNames, f.Name)], f.Type, choice)))
+                    continue;
+                var missing = record.FieldNames.Except(node.FieldNames).ToArray();
+                if (missing.Length == 0)
+                    return TypeId.None; // nothing to add
+                if (missing.All(name => record.Definition?.Defaults.Any(d => d.Name == name) == true))
+                    suitable.Add(ApplyChoice(type, choice, node.Position) is var chosen && chosen != TypeId.None ? chosen : type);
+            }
+            if (suitable.Distinct().Count() > 1)
+                throw new CompileException($"The record could be of several types: {string.Join(" or ", suitable.Distinct().Select(NameOf))}. "
+                    + "Store it in a variable with a type to choose.", node.Position);
+            return suitable.FirstOrDefault();
+        }
+
+        private const string DefaultValue = "default value";
+
+        /// <summary>
+        /// Checks that a default value does not need itself, by creating other records
+        /// </summary>
+        private static void CheckDefaultEnds(ASTFunction function)
+        {
+            HashSet<ASTFunction> known = [];
+            var remaining = new Stack<ASTFunction>([function]);
+            while (remaining.TryPop(out var current))
+                foreach (var used in current.UsedFunctions.Where(f => f.IsDefault))
+                    if (used == function)
+                        throw new CompileException($"The default value of '{function.Name}' always needs itself.", function.Position);
+                    else if (known.Add(used))
+                        remaining.Push(used);
         }
 
         /// <summary>
@@ -2008,19 +2090,31 @@ namespace Append
         /// </summary>
         private string DescribeFieldDifference(RecordTypeDef expected, RecordTypeDef actual)
         {
-            var missing = expected.FieldNames.Except(actual.FieldNames).FirstOrDefault();
-            var added = actual.FieldNames.Except(expected.FieldNames).FirstOrDefault();
+            var description = DescribeFieldDifference(expected, actual.FieldNames);
+            if (description != "")
+                return description;
+            for (int i = 0; i < expected.FieldTypes.Length; i++)
+                if (expected.FieldTypes[i] != actual.FieldTypes[i] && !IsConvertible(actual.FieldTypes[i], expected.FieldTypes[i]))
+                    return $" The field '{expected.FieldNames[i]}' is of type {NameOf(expected.FieldTypes[i])}.";
+            if (expected.Definition != null && actual.Definition != null)
+                return " They have the same data, but not the same " + (expected.Definition.Calculations.Length + actual.Definition.Calculations.Length > 0 
+                    ? "calculated fields." : "default values.");
+            return "";
+        }
+
+        private static string DescribeFieldDifference(RecordTypeDef expected, string[] actualNames)
+        {
+            var absent = expected.FieldNames.Except(actualNames).ToArray();
+            var missing = absent.FirstOrDefault(name => expected.Definition?.Defaults.Any(d => d.Name == name) != true);
+            var added = actualNames.Except(expected.FieldNames).FirstOrDefault();
             if (added != null && IsCalculated(expected, added))
                 return $" The field '{added}' is calculated, so its value is not given.";
             if (added != null)
                 return $" There is no field '{added}'" + (missing != null ? $", but '{missing}' is missing." : ".");
             if (missing != null)
                 return $" The field '{missing}' is missing.";
-            for (int i = 0; i < expected.FieldTypes.Length; i++)
-                if (expected.FieldTypes[i] != actual.FieldTypes[i] && !IsConvertible(actual.FieldTypes[i], expected.FieldTypes[i]))
-                    return $" The field '{expected.FieldNames[i]}' is of type {NameOf(expected.FieldTypes[i])}.";
-            if (expected.Definition != null && actual.Definition != null)
-                return " They have the same data, but not the same calculated fields.";
+            if (absent.Length > 0)
+                return $" The field '{absent[0]}' is missing. A default value is only used where the record is written.";
             return "";
         }
 
@@ -3048,7 +3142,9 @@ namespace Append
                 throw new CompileException($"'{AppName}' describes the program that runs, so it cannot be modified.", node.Position);
             var hint = scope.FindFunctions(name).Any() ? $" To call the function, write '() {name}' or 'value {name}'."
                 + $" To use it as a value, write it between quotes." : "";
-            if (scope.IsHidden(name))
+            if (scope.FindHiding()?.Name == DefaultValue)
+                hint = " A default value cannot depend on a variable or on another field.";
+            else if (scope.IsHidden(name))
                 hint = " A calculated field only depends on the other fields of the record.";
             throw new CompileException($"There is no variable '{name}' here.{hint}", node.Position);
         }
@@ -3063,7 +3159,7 @@ namespace Append
             {
                 if (!_followed.Add(definition))
                     throw ContainsItselfWithoutTag(definition);
-                if (definition.Calculations.Length > 0)
+                if (definition.IsDistinct)
                 {
                     var data = (RecordTypeDef)Types.GetTypeDef(FindType(definition.TypeNames[0], definition));
                     var record = new RecordTypeDef(name, data.FieldNames, data.FieldTypes) { Definition = definition };

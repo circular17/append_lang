@@ -314,8 +314,8 @@ namespace Append.Parsing
 
             List<string> possibilities = [];
             _definedType = (typeName, [.. freeNames]);
-            _calculations = [];
-            ASTFunction[] calculations = [];
+            (_calculations, _defaults) = ([], []);
+            ASTFunction[] calculations = [], defaults = [];
             do
             {
                 SkipEOL();
@@ -323,13 +323,13 @@ namespace Append.Parsing
                     CheckNoFunctionType();
                 possibilities.Add(ParseSingleType());
                 if (possibilities.Count == 1)
-                    calculations = _calculations;
-                if (calculations.Length > 0 && (possibilities.Count > 1 || !possibilities[0].StartsWith("{.") || !possibilities[0].EndsWith('}')))
-                    throw new ParsingException("A record with calculated fields needs its own name: define it alone, and then use its name.", position);
+                    (calculations, defaults) = (_calculations, _defaults);
+                if (calculations.Length + defaults.Length > 0 && (possibilities.Count > 1 || !possibilities[0].StartsWith("{.") || !possibilities[0].EndsWith('}')))
+                    throw new ParsingException($"A record with {(calculations.Length > 0 ? "calculated fields" : "default values")} needs its own name: define it alone, and then use its name.", position);
             } while (TryNextCase());
             _definedType = null;
             CheckNoFunctionType();
-            type = At(position, new ASTTypeDef(typeName, [.. possibilities]) { FreeNames = [.. freeNames], Calculations = calculations });
+            type = At(position, new ASTTypeDef(typeName, [.. possibilities]) { FreeNames = [.. freeNames], Calculations = calculations, Defaults = defaults });
             return true;
         }
 
@@ -515,14 +515,14 @@ namespace Append.Parsing
         /// Parses what is between "{." and "}": fields separated by commas or ends of line
         /// </summary>
         /// <param name="parseField">Parses what follows the name of the field</param>
-        private List<(string Name, T Field)> ParseFields<T>(Func<string, T> parseField)
+        private List<(string Name, T Field)> ParseFields<T>(Func<string, T> parseField, bool canBeEmpty = false)
         {
             ExpectToken(TokenKind.OpenRecord);
             List<(string Name, T Field)> fields = [];
             do
             {
                 SkipEOL();
-                if (IsToken(TokenKind.CloseBrace) && fields.Count > 0)
+                if (IsToken(TokenKind.CloseBrace) && (canBeEmpty || fields.Count > 0))
                     break;
                 var position = CurrentPosition;
                 var name = ParseFieldName();
@@ -555,6 +555,9 @@ namespace Append.Parsing
         private const string CalculatedFieldInType = "A calculated field is written in the definition of a type, for example "
             + "'type square = {. side: int, area -> int => side * side }'.";
 
+        private const string DefaultInType = "A default value is written in the definition of a type, for example "
+            + "'type options = {. title: string = \"Demo\" }'.";
+
         /// <summary>
         /// Name of the type being defined, as long as what is parsed is directly its content
         /// </summary>
@@ -566,26 +569,65 @@ namespace Append.Parsing
         private ASTFunction[] _calculations = [];
 
         /// <summary>
-        /// Type of a record: "{. name: type }". In the definition of a type, there can also be calculated fields: "name -> type => calculation".
+        /// Default values of the type being defined
+        /// </summary>
+        private ASTFunction[] _defaults = [];
+
+        /// <summary>
+        /// Type of a record: "{. name: type }". In the definition of a type, there can also be 
+        /// default values: "name: type = value", and calculated fields: "name -> type => calculation".
         /// </summary>
         private string ParseRecordType((string Name, string[] FreeNames)? defined)
         {
             var start = CurrentPosition;
-            var fields = ParseFields<(string Type, ASTFunction? Calculation)>(name =>
+            var fields = ParseFields<(string Type, ASTFunction? Calculation, ASTFunction? Default)>(name =>
             {
                 if (TryToken(TokenKind.Colon))
-                    return (ParseDelimitedType(), null);
+                {
+                    var typeStart = _index;
+                    var type = ParseDelimitedType();
+                    if (!IsToken(TokenKind.Operator) || Tokens[_index].ToString() != "=")
+                        return (type, null, null);
+                    if (defined == null)
+                        throw new ParsingException(DefaultInType, CurrentPosition);
+                    return (type, null, ParseDefault(name, type, typeStart, defined.Value.FreeNames));
+                }
                 if (IsToken(TokenKind.DoubleArrow))
                     throw new ParsingException($"The type of a calculated field is written after '->', for example '{name} -> int => ...'.");
                 if (!IsToken(TokenKind.SingleArrow))
                     throw new ParsingException("The type of a field is written after ':', for example '{. age: int }'.");
-                return defined is var (typeName, freeNames) ? ("", ParseCalculation(name, typeName, freeNames)) 
+                return defined is var (typeName, freeNames) ? ("", ParseCalculation(name, typeName, freeNames), null) 
                     : throw new ParsingException(CalculatedFieldInType);
             });
             _calculations = [.. fields.Select(f => f.Field.Calculation).OfType<ASTFunction>()];
+            _defaults = [.. fields.Select(f => f.Field.Default).OfType<ASTFunction>()];
             if (_calculations.Length == fields.Count)
                 throw new ParsingException("There is nothing to calculate from: add a field with a value, for example 'side: int'.", start);
             return Types.RecordTypeDef.NameFor(fields.Where(f => f.Field.Calculation == null).Select(f => (f.Name, f.Field.Type)));
+        }
+
+        /// <summary>
+        /// Function that gives the default value of a field, after its type: "= value"
+        /// </summary>
+        /// <param name="typeStart">Index of the type, which can be another one each time if the type of the record is generic</param>
+        private ASTFunction ParseDefault(string name, string type, int typeStart, string[] freeNames)
+        {
+            var allowed = (_casesAllowed, _pipeAllowed, _isElse);
+            (_casesAllowed, _pipeAllowed, _isElse) = (true, true, false);
+            ExpectOperator("=");
+            SkipEOL();
+            var position = CurrentPosition;
+            if (!TryExpression(out var value))
+                throw new ExpressionExpectedException();
+            (_casesAllowed, _pipeAllowed, _isElse) = allowed;
+            var function = At(position, new ASTFunction(name, Array.Empty<Parameter>(), value, type) { IsCalculation = true, IsDefault = true });
+            if (freeNames.Length > 0 && _typeChoice.Count == 0)
+                function.Generic = new GenericHeader([.. freeNames.Select(n => new FreeType(n, null))], choice =>
+                {
+                    var parser = new Parser(Text) { Tokens = Tokens, _index = typeStart, _typeChoice = choice.ToDictionary() };
+                    return parser.ParseDefault(name, parser.ParseDelimitedType(), typeStart, freeNames);
+                });
+            return function;
         }
 
         /// <summary>
@@ -627,7 +669,7 @@ namespace Append.Parsing
                 ExpectOperator("=");
                 SkipEOL();
                 return TryExpression(out var value) ? value : throw new ExpressionExpectedException();
-            });
+            }, canBeEmpty: true);
             (_casesAllowed, _pipeAllowed, _isElse) = allowed;
             return new ASTRecord([.. fields.Select(f => f.Name)], [.. fields.Select(f => f.Field)]);
         }

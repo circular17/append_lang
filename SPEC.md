@@ -506,12 +506,33 @@ let config = {.
 ```
 
 - Fields are separated by a comma or an end of line. Their order does not matter.
-- All the fields of the type must be given, and no other one.
+- All the fields of the type must be given, and no other one, except the fields with a [default value](#default-values).
 - A field can be changed if the variable is defined with `var`. As with lists, this never changes another variable.
 - The dot goes through a tag, if this is the only possibility. With a choice, use cases to know what the value contains.
 - Fields and indexes can be combined: `team[0].name := "Ada"`, `line.start.x += 1`.
-- There is no default value, so a variable needs an initial value.
+- A variable needs an initial value.
 - A keyword cannot be the name of a field, unless it is written between backticks: ``{. `next` = 2 }``. It is then read with `node.next`. See [Names](#names).
+
+### Default values
+
+In the definition of a type, `=` gives a value to the fields that can be left out:
+
+```
+type options = {.
+  size: (int, int)
+  title: string = "Append"
+  limit: int? = #none
+}
+
+let o: options = {. size = (800, 400) }
+o.title print      // Append
+```
+
+- The default value is used where the record is written, if its type is known there: a variable with a type, a parameter, a result, or what a list contains. `let a = {. size = (800, 400) }` alone is a record with only one field, and it cannot become `options` afterwards.
+- It is calculated each time it is needed. It can call functions, but it does not depend on the variables of the program or on the other fields. For the latter, use a [calculated field](#calculated-fields).
+- If all the fields have a default value, the record can be empty: `let o: options = {. }`.
+- Default values are written directly in `type name = {. ... }`. The type can be generic: `type T-box = {. value: T, others: [T] = [] }`.
+- As with [calculated fields](#calculated-fields), such a type is different from the other ones, even if they have the same data. A variable containing a record with all the fields can be given where `options` is needed.
 
 ### Calculated fields
 
