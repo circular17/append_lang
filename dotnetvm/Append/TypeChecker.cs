@@ -33,14 +33,11 @@ namespace Append
         }
 
         /// <summary>
-        /// Types defined in the program, and the native ones that are defined in the same way
+        /// Types defined in the standard library or in the program, and the type of errors that is defined in the same way
         /// </summary>
         private readonly Dictionary<string, ASTTypeDef> _definitions = new()
         {
-            ["err"] = new ASTTypeDef("err", ["#err string"]),
-            [DrawingFunctions.ColorTypeName] = DrawingFunctions.ColorDefinition,
-            [GameFunctions.KeyTypeName] = GameFunctions.KeyDefinition,
-            [GameFunctions.InputTypeName] = GameFunctions.InputDefinition
+            ["err"] = new ASTTypeDef("err", ["#err string"])
         };
 
         /// <summary>
@@ -691,36 +688,8 @@ namespace Append
             NativeTypes.AddDrawingFunctions(Types, GlobalScope, list, 
                 FindType(DrawingFunctions.ColorTypeName, _definitions[DrawingFunctions.ColorTypeName]),
                 FindPairTypes(),
-                [FindFunctionType([TypeId.Float], list), FindFunctionType([TypeId.Float], TypeId.Drawing)]);
-        }
-
-        /// <summary>
-        /// Name for a free type, that is not the one of a type of the program
-        /// </summary>
-        private string FindUnusedTypeName()
-        {
-            var free = "T";
-            while (GlobalScope.TryFindType(free, out _) || _definitions.ContainsKey(free) || _genericDefinitions.ContainsKey(free))
-                free += "T";
-            return free;
-        }
-
-        /// <summary>
-        /// Defines the type of the options of "play" as if it was written in the program
-        /// </summary>
-        private void CreatePlayOptions()
-        {
-            if (_genericDefinitions.ContainsKey(GameFunctions.OptionsTypeName))
-                return;
-            var definition = (ASTTypeDef)new Parser(GameFunctions.OptionsDefinition(FindUnusedTypeName())).Parse().GetSubNode(0);
-            CheckFreeNames(definition.FreeNames, definition);
-            _genericDefinitions.Add(definition.Name, definition);
-            foreach (var function in definition.Defaults)
-            {
-                function.Depth = 1;
-                FindSignature(function);
-                CheckGenericFunction(function, GlobalScope);
-            }
+                [FindFunctionType([TypeId.Float], list), FindFunctionType([TypeId.Float], TypeId.Drawing)],
+                (string)AppProperties.First(p => p.Name == AppProgramName).Value);
         }
 
         /// <summary>
@@ -730,8 +699,10 @@ namespace Append
         {
             if (GlobalScope.FindGenericFunctions(GameFunctions.Play).Any())
                 return;
-            CreatePlayOptions();
-            var function = (ASTFunction)new Parser(GameFunctions.PlayHeader(FindUnusedTypeName()) + " => start").Parse().GetSubNode(0);
+            var free = "T";
+            while (GlobalScope.TryFindType(free, out _) || _definitions.ContainsKey(free) || _genericDefinitions.ContainsKey(free))
+                free += "T";
+            var function = (ASTFunction)new Parser(GameFunctions.PlayHeader(free) + " => start").Parse().GetSubNode(0);
             var makeInput = GameFunctions.MakeConverter(Types, FindType(GameFunctions.InputTypeName, function));
             var header = function.Generic!;
             function.Generic = new GenericHeader(header.FreeTypes, choice =>
@@ -1587,7 +1558,6 @@ namespace Append
         {
             foreach (var definition in definitions)
                 if (GlobalScope.TryFindType(definition.Name, out _) || _definitions.ContainsKey(definition.Name) 
-                    || definition.Name == GameFunctions.OptionsTypeName
                     || !(definition.FreeNames.Length == 0 ? _definitions : _genericDefinitions).TryAdd(definition.Name, definition)
                     || definition.FreeNames.Length == 0 && _genericDefinitions.ContainsKey(definition.Name))
                     throw new CompileException($"The type '{definition.Name}' is already defined.", definition.Position);
@@ -1601,7 +1571,7 @@ namespace Append
             foreach (var definition in definitions.Where(IsCreatedFirst).ToArray())
                 CreateIncomplete(definition);
             CompleteAll();
-            foreach (var definition in definitions)
+            foreach (var definition in main == _library ? [] : definitions)
                 _definedTags.UnionWith(FindTagType(FindType(definition.Name, definition))?.Tags ?? []);
             foreach (var definition in genericDefinitions)
                 FindType(string.Join("-", [.. definition.FreeNames.Select(OpaqueTypeDef.NameFor), definition.Name]), definition);
@@ -3224,6 +3194,7 @@ namespace Append
                 ?? functions.FirstOrDefault(f => functions.All(other => AreAccepted(ParameterTypes(f), ParameterTypes(other))));
 
         private const string AppName = "app";
+        internal const string AppProgramName = "name";
 
         /// <summary>
         /// What is known about the program that runs, given by the record "app". The values are string or string[].

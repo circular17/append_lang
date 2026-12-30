@@ -7,7 +7,7 @@ namespace Append.AST
     /// <summary>
     /// Shows in a window what a function gives according to the time: "size animate f"
     /// </summary>
-    internal class ASTAnimate(ASTNode size, ASTNode function) : ASTNode
+    internal class ASTAnimate(ASTNode size, ASTNode function, string title) : ASTNode
     {
         /// <summary>
         /// What is kept in the evaluation stack while the function is called
@@ -36,7 +36,7 @@ namespace Append.AST
                 case 2:
                     var function = FunctionValue.Of(context.Value);
                     context.PopValue();
-                    var window = DrawingFunctions.OpenWindow(context.Value, isAnimated: true);
+                    var window = DrawingFunctions.OpenWindow(context.Value, title, isAnimated: true);
                     context.Own(window);
                     return NextImage(context, new Progress(window, function), ref step);
 

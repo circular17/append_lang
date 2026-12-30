@@ -58,7 +58,7 @@ namespace Append.AST
                     var game = RecordValue.Of(context.Value);
                     context.PopValue();
                     var start = context.Value.Share();
-                    var window = DrawingFunctions.OpenWindow(Field(GameFunctions.Size), isAnimated: true, StringTypeDef.GetValue(Field(GameFunctions.Title)));
+                    var window = DrawingFunctions.OpenWindow(Field(GameFunctions.Size), StringTypeDef.GetValue(Field(GameFunctions.Title)), isAnimated: true);
                     context.Own(window);
                     return NextImage(context, new Progress(window, FunctionValue.Of(Field(GameFunctions.Draw)), 
                         FunctionValue.Of(Field(GameFunctions.Step)), start), ref step);

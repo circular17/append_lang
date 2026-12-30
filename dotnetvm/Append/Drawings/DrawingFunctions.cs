@@ -34,9 +34,6 @@ namespace Append.Drawings
             ["brown"] = (135, 85, 50)
         };
 
-        public static ASTTypeDef ColorDefinition 
-            => new(ColorTypeName, [.. _colors.Keys.Select(c => "#" + c), $"#{MadeColor} (int, int, int)"]);
-
         private static readonly Point _defaultSize = new(800, 600);
 
         /// <summary>
@@ -45,10 +42,9 @@ namespace Append.Drawings
         internal static Func<Point, string, bool, IDrawingWindow> Open { get; set; } 
             = (size, title, isAnimated) => new DrawingWindow(size, title, isAnimated);
 
-        internal const string DefaultTitle = "append";
-
         /// <param name="pairs">Types of two numbers: an int and a float can be mixed</param>
-        public static IEnumerable<BinaryIntrinsic> MakeBinary(TypeId list, TypeId color, TypeId[] pairs)
+        /// <param name="title">Title of the windows</param>
+        public static IEnumerable<BinaryIntrinsic> MakeBinary(TypeId list, TypeId color, TypeId[] pairs, string title)
         {
             foreach (var pair in pairs)
             {
@@ -71,8 +67,8 @@ namespace Append.Drawings
                 yield return colored;
 
             var size = pairs[0]; // integers
-            yield return new("show", TypeId.Drawing, size, (p, s) => ShowAll([Of(p)], ToPoint(s)), TypeId.Void);
-            yield return new("show", list, size, (l, s) => ShowAll(All(l), ToPoint(s)), TypeId.Void);
+            yield return new("show", TypeId.Drawing, size, (p, s) => ShowAll([Of(p)], ToPoint(s), title), TypeId.Void);
+            yield return new("show", list, size, (l, s) => ShowAll(All(l), ToPoint(s), title), TypeId.Void);
             yield return new("svg", TypeId.Drawing, size, (p, s) => ToSvg([Of(p)], ToPoint(s)), TypeId.String);
             yield return new("svg", list, size, (l, s) => ToSvg(All(l), ToPoint(s)), TypeId.String);
 
@@ -82,9 +78,9 @@ namespace Append.Drawings
                     new(name, list, type, (l, v) => Value.FromObject(new ListValue([.. All(l).Select(p => ToValue(change(p, v)))]), list), list)];
         }
 
-        public static UnaryIntrinsic[] MakeUnary(TypeId list)
-            => [new("show", TypeId.Drawing, p => ShowAll([Of(p)], _defaultSize), TypeId.Void),
-                new("show", list, l => ShowAll(All(l), _defaultSize), TypeId.Void),
+        public static UnaryIntrinsic[] MakeUnary(TypeId list, string title)
+            => [new("show", TypeId.Drawing, p => ShowAll([Of(p)], _defaultSize, title), TypeId.Void),
+                new("show", list, l => ShowAll(All(l), _defaultSize, title), TypeId.Void),
                 new("svg", TypeId.Drawing, p => ToSvg([Of(p)], _defaultSize), TypeId.String),
                 new("svg", list, l => ToSvg(All(l), _defaultSize), TypeId.String)];
 
@@ -117,16 +113,16 @@ namespace Append.Drawings
             return new(parts[0], parts[1], parts[2], value.ToString());
         }
 
-        private static Value ShowAll(Drawing[] drawings, Point size)
+        private static Value ShowAll(Drawing[] drawings, Point size, string title)
         {
             CheckSize(size);
-            using var window = Open(size, DefaultTitle, false);
+            using var window = Open(size, title, false);
             while (!window.IsClosed)
                 window.Draw(drawings);
             return Value.Void;
         }
 
-        internal static IDrawingWindow OpenWindow(Value size, bool isAnimated, string title = DefaultTitle)
+        internal static IDrawingWindow OpenWindow(Value size, string title, bool isAnimated)
         {
             var point = ToPoint(size);
             CheckSize(point);

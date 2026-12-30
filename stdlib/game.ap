@@ -1,0 +1,21 @@
+// Keys that a game can use. The letter is the one written on the key, in lower case.
+type inputKey =
+  #left | #right | #up | #down | #space | #enter | #backspace | #tab | #shift | #control | #alt
+  | #letter codepoint | #digit int
+
+// What the user does, and the time since the previous image.
+type input = {.
+  seconds: float
+  held: [inputKey]
+  pressed: [inputKey]
+  mouse: float^2
+  clicked: bool
+}
+
+// Second parameter of 'play', where T is the type of the state.
+type T-playOptions = {.
+  size: int^2 = (800, 600)
+  title: string = app.name
+  draw: (T => (drawing | [drawing]))
+  step: (T; input => T)
+}

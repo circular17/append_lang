@@ -329,7 +329,7 @@ A backend may optimize a standard library function that has an Append body. The 
 
 The .NET VM enables these optimizations by default. Put `--reference` first on the command line to run the Append bodies instead, including in the console and with `--test`. Required `native` primitives are available in either mode.
 
-The library includes [list](stdlib/list.ap), [string](stdlib/string.ap), [range](stdlib/range.ap), [flow](stdlib/flow.ap), [dictionary](stdlib/dictionary.ap), [number](stdlib/number.ap), [random](stdlib/random.ap) and [file](stdlib/file.ap) functions. For example, `readLines` uses `readText`, and `writeLines` uses `writeText`. The VM still registers other built-ins directly.
+The library includes [list](stdlib/list.ap), [string](stdlib/string.ap), [range](stdlib/range.ap), [flow](stdlib/flow.ap), [dictionary](stdlib/dictionary.ap), [number](stdlib/number.ap), [random](stdlib/random.ap) and [file](stdlib/file.ap) functions. It also defines the types that are used with [drawings](stdlib/drawing.ap) and [games](stdlib/game.ap). For example, `readLines` uses `readText`, and `writeLines` uses `writeText`. The VM still registers other built-ins directly.
 
 ### Arguments
 
@@ -1156,6 +1156,7 @@ The record `app` tells what is known about the program that runs. It does not ch
 
 | | |
 |---|---|
+| `app.name` | name of the file of the program, without `.ap`, or `"append"` if it is not in a file |
 | `app.folder` | folder containing the program |
 | `app.culture` | culture of the system, for example `"fr-FR"` |
 | `app.lineEnding` | system line separator as a string (CRLF on Windows, LF on Linux and macOS) |
@@ -1290,7 +1291,7 @@ let end = 400.0 play {. title = "Move the circle", size = (800, 400), draw = dra
 - The state can be of any type, for example a record. A function given as a value cannot modify the variables outside of it, so everything that changes is in the state.
 - For each image, `step` gives the new state from the previous one, then `draw` gives the drawing of it, or a list of them.
 - When the window is closed, the result is the last state.
-- Without `size`, it is `(800, 600)`. Without `title`, it is `"append"`.
+- Without `size`, it is `(800, 600)`. Without `title`, it is `app.name`, as for the windows of `show` and `animate`.
 - The type of the record is `T-playOptions`, where `T` is the type of the state, for example `int-playOptions`. It is only needed to keep the options in a variable.
 - The functions can also be lambdas:
 

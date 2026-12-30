@@ -2023,6 +2023,10 @@ namespace Append.Test
                 Gives("\"{app.folder}/unknown/a.txt\" readText \\ recover \"?\"", "\"?\"");
                 var application = new VMApplication(optimize) { ProgramFolder = folder };
                 Compare("app.folder", folder, StringTypeDef.GetValue(application.RunSource("app.folder")));
+                Gives("app.name", "\"append\"");
+                Compare("app.name", "mygame", StringTypeDef.GetValue(new VMApplication(optimize) { ProgramName = "mygame" }.RunSource("app.name")));
+                Compare("app.name", "mygame", StringTypeDef.GetValue(new VMApplication(optimize) { ProgramName = "mygame" }
+                    .RunSource("let app = 5\nlet o: int-playOptions = {. draw = @n => [], step = @n; @_ => n }\no.title")));
                 Gives("let app = 5\napp + 1", "6");
                 application = new VMApplication(optimize) { ProgramFolder = folder };
                 Compare("combinePath", Path.Combine(folder, "b", "a.txt"), 
@@ -2032,7 +2036,7 @@ namespace Append.Test
                 Gives("var parts: [string]\nparts combinePath", "\"\"");
                 Gives("let a = app\na.folder = app.folder", "yes");
                 Fails("app.folder := \"x\"", "line 1, column 12: 'app' describes the program that runs, so it cannot be modified.");
-                Fails("app.size", "line 1, column 4: There is no field 'size' in {. folder: string, culture: string, arguments: [string], lineEnding: string }.");
+                Fails("app.size", "line 1, column 4: There is no field 'size' in {. name: string, folder: string, culture: string, arguments: [string], lineEnding: string }.");
                 Warns("app\n1", "1", "line 1, column 1: This has no effect, as its value is not used.");
                 Gives("\"\" readText", "#err \"The name of the file is empty.\"");
                 Gives($"\"{folder}/b.txt\" readText \\ recover \"?\"", "\"?\"");

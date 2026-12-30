@@ -1,5 +1,4 @@
 ﻿using Append.AST;
-using Append.Drawings;
 using Append.Types;
 
 namespace Append
@@ -343,8 +342,6 @@ namespace Append
             foreach (var part in parts)
             {
                 var name = part.TrimEnd('?');
-                if (name == GameFunctions.OptionsTypeName)
-                    CreatePlayOptions();
                 if (!_genericDefinitions.TryGetValue(name, out var definition))
                 {
                     known.Push(FindType(part, node));
