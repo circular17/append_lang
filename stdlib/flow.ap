@@ -17,6 +17,13 @@ func r: range 'flow' -> int-flow {
   0 from
 }
 
+// The first value, then what the function gives from the previous one, without end.
+any T func start: T 'flow' following: (T => T) -> T-flow
+  => #flow (() => #ok (start, #flow (() => {
+    let #flow @pull = start following \ flow following
+    () pull
+  })))
+
 any T, U func xs: T-flow 'map' f: (T => U) -> U-flow => #flow (() => {
   let #flow @pull = xs
   let (@x, @rest) = () pull \ require
@@ -32,6 +39,16 @@ any T func xs: T-flow 'where' test: (T => bool) -> T-flow => #flow (() => {
     left := rest
   }
 })
+
+// Stops at the first value that is not suitable, contrary to where.
+any T func xs: T-flow 'while' test: (T => bool) -> T-flow => #flow (() => {
+  let #flow @pull = xs
+  let (@x, @rest) = () pull \ require
+  x test ? #ok (x, rest while test) else #none
+})
+
+any T func xs: [T] 'while' test: (T => bool) -> [T] => xs flow \ while test \ list
+func r: range 'while' test: (int => bool) -> [int] => r flow \ while test \ list
 
 any T func xs: T-flow 'take' n: int -> T-flow => #flow (() => {
   // The value after the last one is not calculated.

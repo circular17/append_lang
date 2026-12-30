@@ -110,8 +110,25 @@ namespace Append.Parsing
         {
             if (Finished)
                 return new UnexpectedEndOfFileException();
+            else if (FindMisplacedWhile() is Token word)
+                return new ParsingException("To repeat while a condition is true, write for example 'x < 10 loop { ... }'.", word.Start);
             else
                 return new UnexpectedTokenException(Tokens[_index]);
+        }
+
+        /// <summary>
+        /// The word 'while' used as in other languages, at the beginning of the instruction or before a block
+        /// </summary>
+        private Token? FindMisplacedWhile()
+        {
+            static bool IsWhile(Token token) => token.Kind == TokenKind.Identifier && token.Code.AsSpan(token.Start, token.Length).SequenceEqual("while");
+
+            if (IsToken(TokenKind.OpenBrace) && _index > 0 && IsWhile(Tokens[_index - 1]))
+                return Tokens[_index - 1];
+            var start = _index;
+            while (start > 0 && Tokens[start - 1].Kind is not (TokenKind.EndOfLine or TokenKind.OpenBrace))
+                start--;
+            return start < _index && IsWhile(Tokens[start]) && (IsToken(TokenKind.OpenBrace) || start == _index - 1) ? Tokens[start] : null;
         }
 
         bool Finished => _index == Tokens.Count;

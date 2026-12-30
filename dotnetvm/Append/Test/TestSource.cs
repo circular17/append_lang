@@ -2772,6 +2772,25 @@ namespace Append.Test
             Gives("[[1, 2], [3]] flow \\ map @l => l count \\ list", "[2, 1]");
             Gives("var a = [1, 2]\nlet f = a flow\na := [3]\nf list", "[1, 2]");
 
+            // from a value and a function giving the next one
+            Gives("1 flow @x => x * 2 \\ take 5 \\ list", "[1, 2, 4, 8, 16]");
+            Gives("\"a\" flow @s => \"{s}b\" \\ take 3 \\ list", "[\"a\", \"ab\", \"abb\"]");
+            Gives("(0, 1) flow (@a, @b) => (b, a + b) \\ map (@a, _) => a \\ take 8 \\ list", "[0, 1, 1, 2, 3, 5, 8, 13]");
+            Gives("func n: int 'double' => n * 2\n1 flow double \\ skip 3 \\ first", "#ok 8");
+            Gives("1 flow @x => x + 1 \\ skip 20000 \\ first", "#ok 20001");
+            Prints("1 flow @x => { \"after {x}\" print\nx + 1 } \\ take 2 \\ list \\ print", "after 1\n[1, 2]\n");
+            Fails("5 flow @x => \"a\"", "line 1, column 14: The lambda returns int but the value is of type string.");
+
+            // while stops at the first value that is not suitable
+            Gives("1 flow @x => x * 2 \\ while @x => x < 100 \\ list", "[1, 2, 4, 8, 16, 32, 64]");
+            Gives("([1, 2, 5, 1] while @x => x < 3, [1, 2, 5, 1] where @x => x < 3)", "([1, 2], [1, 2, 1])");
+            Gives("(1..=inf \\ while @x => x * x < 50, 1..=3 \\ while @x => x > 1, 1..=3 \\ while @x => x > 0)", "([1, 2, 3, 4, 5, 6, 7], [], [1, 2, 3])");
+            Gives("let while = 3\nwhile + 1", "4");
+            Fails("var x = 1\nwhile x < 10 { x += 1 }", "line 2, column 1: To repeat while a condition is true, write for example 'x < 10 loop { ... }'.");
+            Fails("var x = 1\nwhile (x < 10) { x += 1 }", "line 2, column 1: To repeat while a condition is true, write for example 'x < 10 loop { ... }'.");
+            Fails("var x = 1\nx < 10 while { x += 1 }", "line 2, column 8: To repeat while a condition is true, write for example 'x < 10 loop { ... }'.");
+            Fails("{ while yes { 1 print } }", "line 1, column 3: To repeat while a condition is true, write for example 'x < 10 loop { ... }'.");
+
             // nothing is calculated before it is needed, and it is calculated again each time
             Prints("let f = 1..=inf \\ flow \\ map @x => { \"get {x}\" print\nx }\n\"start\" print\nf take 2 \\ list \\ print\nf first \\ print", "start\nget 1\nget 2\n[1, 2]\nget 1\n#ok 1\n");
 

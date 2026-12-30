@@ -35,14 +35,11 @@ What is the smallest set of operations a backend must provide to run the portabl
 
 Decide how programs could call external libraries, including .NET APIs, and how to separate platform-specific functions from portable ones. A second backend can wait while these questions are explored.
 
-## Lazy sequences
+## Flows
 
-`1..=inf \ map @x => x * x \ take 3` never ends, because `map` builds a whole list before `take`. A sequence would calculate its elements only when they are needed. It would also allow reading a big file line by line.
-
-- How should its type be called or written?
-- The conversion could be explicit, so that a reader knows when a function with an effect is called.
-- What should happen when a sequence is used twice? The elements could be calculated again or remembered.
-- An infinite range given to `map`, `sort` or `reduce` could already be refused, with a message.
+- Read a big file line by line.
+- Keep the values that are already calculated, for example with `primes remember`, instead of calculating them again. In Haskell every list does this, but the memory can fill up without a visible reason.
+- Give the values from a loop with `yield`.
 
 ## Default values and changes in records
 

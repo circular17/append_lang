@@ -18,6 +18,11 @@ let primes = 1..=inf \ flow \ where isPrime
 primes take 10 \ list \ print
 "The first prime after 1000 is {primes where @p => p > 1000 \ first \ default 0}" print
 
+// From a value, with a function giving the next one
+1 flow @x => x * 2 \ while @x => x < 100 \ list \ print
+let fibonacci = (0, 1) flow (@a, @b) => (b, a + b) \ map (@a, _) => a
+fibonacci take 10 \ list \ print
+
 // It starts again each time it is used
 let few = primes take 3
 "{few count} values:" print
