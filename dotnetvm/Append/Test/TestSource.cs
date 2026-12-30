@@ -78,6 +78,7 @@ namespace Append.Test
             TestMixedNumbers();
             TestProperties();
             TestDefaultFields();
+            TestWith();
             TestOwnText();
             TestSharedLists();
             TestAmbiguousCalls();
@@ -2973,6 +2974,49 @@ namespace Append.Test
             Fails("let n = 3\nlet x = 1.5\nlet d: decimal = 2.5\nn ^ d", null);
             Fails("var n = 1\nn += 1.5", null);
             Fails("func a: float 'f' b: float => a\nlet n = 1\nn f 2.5", "line 3, column 3: There is no function 'f' for (int, float). To convert the int, write 'float' after it: 'n float'.");
+        }
+
+        private void TestWith()
+        {
+            const string Ada = "type person = {. name: string, age: int }\nlet ada = {. name = \"Ada\", age = 36 }\n";
+            Gives(Ada + "(ada with .age = 37, ada)", "({. name = \"Ada\", age = 37 }, {. name = \"Ada\", age = 36 })");
+            Gives(Ada + "ada with {. age = 37, name = \"Ada L.\" }", "{. name = \"Ada L.\", age = 37 }");
+            Gives(Ada + "ada with {.\n  age = 37\n  name = \"Ada L.\"\n}", "{. name = \"Ada L.\", age = 37 }");
+            // the value stops before a pipe, as in a lambda
+            Gives(Ada + "ada with .age = ada.age + 1 \\ string", "\"{{. name = \"\"Ada\"\", age = 37 }}\"");
+            Gives(Ada + "ada with .age = 5 > 3 ? 1 else 2 \\ with .name = \"x\"", "{. name = \"x\", age = 1 }");
+            Gives(Ada + "(5 > 3 ? ada with .age = 1 else ada with .age = 2).age", "1");
+            Gives(Ada + "[ada, ada with .age = 2] map @p => p with .age = p.age * 2 \\ map @.age", "[72, 4]");
+            Gives(Ada + "ada with {. age = 1 } = ada", "no");
+            Gives(Ada + "var c = ada\nc \\= with .age = 40\nc \\= with .age = 41 \\ with .name = \"x\"\n(c, ada.age)", "({. name = \"x\", age = 41 }, 36)");
+            Gives(Ada + "var l = [ada, ada]\nl[0] \\= with {. age = 9 }\nl map @.age", "[9, 36]");
+            Gives(Ada + "func p: person 'older' -> person => p with .age = p.age + 1\n(ada older).age", "37");
+            Gives(Ada + "func () 'f' => ada\n(() f with .age = 8).age", "8");
+            Gives("type page = {. `next`: int }\nlet p: page = {. `next` = 1 }\n(p with .next = 2, p with {. `next` = 3 })", "({. `next` = 2 }, {. `next` = 3 })");
+            Prints(Ada + "({ \"a\" print\nada }) with {. age = { \"b\" print\n1 }, name = { \"c\" print\n\"x\" } } \\ print", "a\nb\nc\n{. name = \"x\", age = 1 }\n");
+            // fields inside a field, after a tag, and lists that are not changed elsewhere
+            const string Line = "type line = {. start: {. x: float, y: float }, n: int? = #none, l: [int] = [], left -> float => start.x }\n"
+                + "let l: line = {. start = {. x = 1, y = 2 } }\n";
+            Gives(Line + "let m = l with .start.x = 3\n(l.left, m.left, m.start.y)", "(1.0, 3.0, 2.0)");
+            Gives(Line + "(l with .n = #ok 5).n", "#ok 5");
+            Gives(Line + "var a = [1]\nvar m = l with .l = a\na ++= [2]\nm.l ++= [3]\n(a, m.l, l.l)", "([1, 2], [1, 3], [])");
+            Gives("let c = #circle {. r = 1, p = (1, 2) }\n(c with .r = 2, c)", "(#circle {. r = 2, p = (1, 2) }, #circle {. r = 1, p = (1, 2) })");
+            Gives("type T-box = {. v: T, n: int = 0 }\nany T func b: T-box 'put' v: T => b with .v = v\nlet b: int-box = {. v = 1 }\nb put 5", "{. v = 5, n = 0 }");
+            Fails(Ada + "ada with .agee = 3", "line 3, column 5: There is no field 'agee' in person.");
+            Fails(Ada + "ada with {. age = 3, size = 2 }", "line 3, column 5: There is no field 'size' in person.");
+            Fails(Ada + "ada with .age = \"x\"", "line 3, column 17: The field 'age' is of type int but the value is of type string.");
+            Fails(Line + "l with .n = 5", "line 3, column 13: The field 'n' is of type int? but the value is of type int. Write #ok before the value.");
+            Fails(Line + "l with .left = 5.0", "line 3, column 3: The field 'left' cannot be modified, as it is calculated from the other ones.");
+            Fails("5 with .age = 3", "line 1, column 3: There is no field 'age' as the value is of type int.");
+            Fails(Ada + "ada with age = 3", "line 3, column 10: The fields to change are expected after 'with': write for example 'a with .age = 37' or 'a with {. name = \"Ada\", age = 37 }'.");
+            Fails(Ada + "ada with {. }", "line 3, column 5: There is no field to change: write for example 'a with .age = 37' or 'a with {. name = \"Ada\", age = 37 }'.");
+            Fails(Ada + "ada with .age := 3", "line 3, column 15: The new value is written after '=', for example 'a with .age = 37'.");
+            Fails(Ada + "ada with .age = 3, .name = \"x\"", "line 3, column 18: To change several fields, use braces, for example 'a with {. name = \"Ada\", age = 37 }'.");
+            Fails(Ada + "ada with {. age = 3 } print", "line 3, column 23: To apply 'print' to the result of 'with', write '\\' between them: 'with \\ print'.");
+            Fails(Ada + "func p: person 'f' => p\nada f with .age = 1", "line 4, column 7: To apply 'with' to the result of 'f', write '\\' between them: 'f \\ with'.");
+            Fails(Ada + "let x = #ok ada with .age = 1", "line 3, column 17: Put brackets around the content of #ok to call 'with' inside it. To apply 'with' to the tag, write '\\' before it.");
+            Fails("let with = 3", "line 1, column 5: 'with' is a keyword. To use it as a name, write `with`.");
+            Warns(Ada + "ada with .age = 3\n1", "1", "line 3, column 5: This has no effect, as its value is not used.");
         }
 
         private void TestDefaultFields()

@@ -91,7 +91,7 @@
 				},
 				{
 					"name": "keyword.control.append",
-					"match": "(?<!\\.)\\b(loop|else|return|break|next|require|catch|except)\\b"
+					"match": "(?<!\\.)\\b(loop|else|return|break|next|require|catch|except|with)\\b"
 				},
 				{
 					"name": "constant.language.append",
