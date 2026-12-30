@@ -1229,3 +1229,5 @@ A returned value is used, so it causes no warning. A call to a function defined 
 ## Not available yet
 
 - traits, effects, `async`, enumerators
+
+See [development ideas](IDEAS.md) for open questions about the language, standard library and backends.
