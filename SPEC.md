@@ -149,6 +149,23 @@ margin += 20%             // 30%
 
 `abs`, `min`, `max` and `clamp` apply to all the types of numbers, including `percent` and `angle`.
 
+### Random values
+
+| Function | |
+|---|---|
+| `() random` | `float` from 0 to 1, which is excluded |
+| `r random` | one of the integers of a range |
+| `xs random` | one of the elements of a list |
+| `xs shuffle` | list with the same elements in another order |
+
+```
+(1..=6) random \ print                  // a die. It can also be written 1..=6 \ random
+["Ada", "Alan", "Grace"] random \ print
+() random * 800                         // float from 0 to 800
+```
+
+The result changes with each call, and each value has the same probability. An empty list, an empty range or a range without end raises an exception. The numbers come from the class `Random` of .NET, so they are not suitable for passwords or other secrets.
+
 ### Special numbers
 
 The types `int`, `float`, `decimal`, `percent` and `angle` contain `inf`, `-inf` and `undef`, so a calculation never stops the program nor gives a wrong number:
@@ -308,7 +325,7 @@ A backend may optimize a standard library function that has an Append body. The 
 
 The .NET VM enables these optimizations by default. Put `--reference` first on the command line to run the Append bodies instead, including in the console and with `--test`. Required `native` primitives are available in either mode.
 
-The library includes [list](stdlib/list.ap), [string](stdlib/string.ap), [range](stdlib/range.ap), [flow](stdlib/flow.ap), [dictionary](stdlib/dictionary.ap), [number](stdlib/number.ap) and [file](stdlib/file.ap) functions. For example, `readLines` uses `readText`, and `writeLines` uses `writeText`. The VM still registers other built-ins directly.
+The library includes [list](stdlib/list.ap), [string](stdlib/string.ap), [range](stdlib/range.ap), [flow](stdlib/flow.ap), [dictionary](stdlib/dictionary.ap), [number](stdlib/number.ap), [random](stdlib/random.ap) and [file](stdlib/file.ap) functions. For example, `readLines` uses `readText`, and `writeLines` uses `writeText`. The VM still registers other built-ins directly.
 
 ### Arguments
 

@@ -25,7 +25,7 @@ func g: game 'stepGame' i: input -> game {
   new.appleY += 200 * i.seconds
   new.appleY > 380 ? {
     new.appleX >= new.basket & new.appleX <= new.basket + 80 ? { new.score += 1 }
-    new.appleX := (g.appleX * 7 + 130) mod 800
+    new.appleX := 10..=790 \ random \ float
     new.appleY := 0
   }
   return new
