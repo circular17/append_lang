@@ -5,7 +5,7 @@ namespace Append.Test
     /// <summary>
     /// Writes what it is asked to draw, and is closed after some images. Each one lasts half a second.
     /// </summary>
-    internal class TestWindow(int imageCount, Action<string> write) : IDrawingWindow
+    internal class TestWindow(int imageCount, Action<string> write, Canvas canvas) : IDrawingWindow
     {
         private int _count;
 
@@ -18,11 +18,12 @@ namespace Append.Test
         public WindowInput ReadInput()
         {
             WindowKey right = new("right");
+            var size = canvas.PlaceIn(new(900, 900)).Size;
             return _count switch
             {
-                0 => new([], [], new(0, 0), false),
-                1 => new([right, new("letter", 'q')], [right, new("digit", 4)], new(3, 4), false),
-                _ => new([right], [], new(5, 6), true)
+                0 => new([], [], new(0, 0), false, size),
+                1 => new([right, new("letter", 'q')], [right, new("digit", 4)], new(3, 4), false, size),
+                _ => new([right], [], new(5, 6), true, size)
             };
         }
 

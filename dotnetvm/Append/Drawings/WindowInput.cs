@@ -11,7 +11,8 @@
     /// </summary>
     /// <param name="Held">Keys that are down</param>
     /// <param name="Pressed">Keys that went down since the previous image</param>
-    /// <param name="Mouse">Position from the top left corner of the window</param>
+    /// <param name="Mouse">Position in the canvas</param>
     /// <param name="IsClicked">Whether the main button went down since the previous image</param>
-    internal record WindowInput(IReadOnlyList<WindowKey> Held, IReadOnlyList<WindowKey> Pressed, Point Mouse, bool IsClicked);
+    /// <param name="CanvasSize">Size of what is visible, in units of the canvas</param>
+    internal record WindowInput(IReadOnlyList<WindowKey> Held, IReadOnlyList<WindowKey> Pressed, Point Mouse, bool IsClicked, Point CanvasSize);
 }

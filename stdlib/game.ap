@@ -3,19 +3,23 @@ type inputKey =
   #left | #right | #up | #down | #space | #enter | #backspace | #tab | #shift | #control | #alt
   | #letter codepoint | #digit int
 
-// What the user does, and the time since the previous image.
+// What the user does, the time since the previous image, and the size of what is visible.
 type input = {.
   seconds: float
   held: [inputKey]
   pressed: [inputKey]
   mouse: float^2
   clicked: bool
+  canvas: float^2
 }
 
-// Second parameter of 'play', where T is the type of the state.
+// Second parameter of 'play', where T is the type of the state. The canvas has either a fixed size, enlarged to fit in the window,
+// or a number of units per inch. The size of the window is a part of the screen, or in units of 1/96 inch.
 type T-playOptions = {.
-  size: int^2 = (800, 600)
   title: string = app.name
+  canvas: #fit float^2 | #dpi float = #fit (800, 600)
+  windowSize: percent | int^2 = 80%
+  fullscreen: bool = no
   draw: (T => (drawing | [drawing]))
   step: (T; input => T)
 }
