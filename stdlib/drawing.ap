@@ -1,0 +1,4 @@
+// The parts of #rgb are red, green and blue, from 0 to 255.
+type drawingColor =
+  #black | #white | #gray | #red | #orange | #yellow | #green | #blue | #purple | #pink | #brown
+  | #rgb int^3

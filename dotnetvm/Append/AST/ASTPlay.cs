@@ -4,7 +4,7 @@ using Append.Types;
 namespace Append.AST
 {
     /// <summary>
-    /// Body of the function "start play {. size, draw, step }". For each image, "step" gives the new state 
+    /// Body of the function "start play {. size, title, draw, step }". For each image, "step" gives the new state 
     /// and "draw" shows it. The result is the last state.
     /// </summary>
     internal class ASTPlay(ASTNode[] parameters, Func<double, WindowInput, Value> makeInput) : ASTNode
@@ -58,7 +58,7 @@ namespace Append.AST
                     var game = RecordValue.Of(context.Value);
                     context.PopValue();
                     var start = context.Value.Share();
-                    var window = DrawingFunctions.OpenWindow(Field(GameFunctions.Size), isAnimated: true);
+                    var window = DrawingFunctions.OpenWindow(Field(GameFunctions.Size), StringTypeDef.GetValue(Field(GameFunctions.Title)), isAnimated: true);
                     context.Own(window);
                     return NextImage(context, new Progress(window, FunctionValue.Of(Field(GameFunctions.Draw)), 
                         FunctionValue.Of(Field(GameFunctions.Step)), start), ref step);

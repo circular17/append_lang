@@ -2023,6 +2023,10 @@ namespace Append.Test
                 Gives("\"{app.folder}/unknown/a.txt\" readText \\ recover \"?\"", "\"?\"");
                 var application = new VMApplication(optimize) { ProgramFolder = folder };
                 Compare("app.folder", folder, StringTypeDef.GetValue(application.RunSource("app.folder")));
+                Gives("app.name", "\"append\"");
+                Compare("app.name", "mygame", StringTypeDef.GetValue(new VMApplication(optimize) { ProgramName = "mygame" }.RunSource("app.name")));
+                Compare("app.name", "mygame", StringTypeDef.GetValue(new VMApplication(optimize) { ProgramName = "mygame" }
+                    .RunSource("let app = 5\nlet o: int-playOptions = {. draw = @n => [], step = @n; @_ => n }\no.title")));
                 Gives("let app = 5\napp + 1", "6");
                 application = new VMApplication(optimize) { ProgramFolder = folder };
                 Compare("combinePath", Path.Combine(folder, "b", "a.txt"), 
@@ -2032,7 +2036,7 @@ namespace Append.Test
                 Gives("var parts: [string]\nparts combinePath", "\"\"");
                 Gives("let a = app\na.folder = app.folder", "yes");
                 Fails("app.folder := \"x\"", "line 1, column 12: 'app' describes the program that runs, so it cannot be modified.");
-                Fails("app.size", "line 1, column 4: There is no field 'size' in {. folder: string, culture: string, arguments: [string], lineEnding: string }.");
+                Fails("app.size", "line 1, column 4: There is no field 'size' in {. name: string, folder: string, culture: string, arguments: [string], lineEnding: string }.");
                 Warns("app\n1", "1", "line 1, column 1: This has no effect, as its value is not used.");
                 Gives("\"\" readText", "#err \"The name of the file is empty.\"");
                 Gives($"\"{folder}/b.txt\" readText \\ recover \"?\"", "\"?\"");
@@ -2655,7 +2659,7 @@ namespace Append.Test
                 var shown = "";
                 try
                 {
-                    Drawings.DrawingFunctions.Open = (size, isAnimated) => new TestWindow(isAnimated ? 3 : 1, text => shown += text);
+                    Drawings.DrawingFunctions.Open = (size, _, isAnimated) => new TestWindow(isAnimated ? 3 : 1, text => shown += text);
                     Run(source, out _, out regenerated); // after an error, what is shown before is compared
                 }
                 finally
@@ -2720,15 +2724,24 @@ namespace Append.Test
                 ("0 play {. size = (9, 9), draw = @n => n, step = @n; @i => n }", "ERROR line 1, column 39: The lambda returns (drawing | [drawing]) but the value is of type int."),
                 ("0 play {. size = (9, 9), draw = @n => (n, 0) circle 1, step = @n => n }", "ERROR line 1, column 63: The type of '@n' is not known here, write it: '@n: type'."),
                 ("0 play {. size = (0, 9), draw = @n => (n, 0) circle 1, step = @n; @i => n }", "ERROR line 1, column 3: The width and the height go from 1 to 10000, but the size is (0, 9)."),
-                ("0 play {. size = 9, draw = @n => (n, 0) circle 1, step = @n; @i => n }", "ERROR line 1, column 3: There is no function 'play' for (int, {. size: int, draw: int => (drawing | [drawing]), step: int; input => int }). It exists for (any T, {. size: (int, int), draw: any T => (drawing | [drawing]), step: any T; input => any T })."),
+                ("0 play {. size = 9, draw = @n => (n, 0) circle 1, step = @n; @i => n }", "ERROR line 1, column 3: There is no function 'play' for (int, {. size: int, draw: int => (drawing | [drawing]), step: int; input => int }). It exists for (any T, any T-playOptions). The field 'size' is of type (int, int)."),
                 ("0 play (9, 9); @n => []; @n; @i => n", "ERROR line 1, column 16: The type of '@n' is not known here, write it: '@n: type'."),
-                ("0 play {. size = (9, 9), draw = @n => [] }", "ERROR line 1, column 3: There is no function 'play' for (int, {. size: (int, int), draw: int => (drawing | [drawing]) }). It exists for (any T, {. size: (int, int), draw: any T => (drawing | [drawing]), step: any T; input => any T })."),
+                ("0 play {. size = (9, 9), draw = @n => [] }", "ERROR line 1, column 3: There is no function 'play' for (int, {. size: (int, int), draw: int => (drawing | [drawing]) }). It exists for (any T, any T-playOptions). The field 'step' is missing."),
                 ("0 play {. size = (9, 9), draw = @n => { (n, 0) circle 1 }, step = @n; @i => {\nn = 0 ? return 5\nn + 1 } } \\ print", "(5, 0) circle 1\n(6, 0) circle 1\n(7, 0) circle 1\nclosed\n7\n"),
-                ("0 play (9, 9)", "ERROR line 1, column 3: There is no function 'play' for (int, (int, int)). It exists for (any T, {. size: (int, int), draw: any T => (drawing | [drawing]), step: any T; input => any T })."),
+                ("0 play (9, 9)", "ERROR line 1, column 3: There is no function 'play' for (int, (int, int)). It exists for (any T, any T-playOptions)."),
                 ("type T = int\nlet n: T = 0\nn play {. size = (9, 9), draw = @n => (n, 0) circle 1, step = @n; @i => n + 1 } \\ print", "(1, 0) circle 1\n(2, 0) circle 1\n(3, 0) circle 1\nclosed\n3\n"),
                 ("func a: int 'play' b: int => a + b\n1 play 2 \\ print\n0 play {. size = (9, 9), draw = @n => (n, 0) circle 1, step = @n; @i => n + 1 } \\ print", "3\n(1, 0) circle 1\n(2, 0) circle 1\n(3, 0) circle 1\nclosed\n3\n"),
                 ("0 play {. size = (9, 9), draw = @n => (n, 0) circle 1, step = @n; @i => (i.held has #lft ? n + 1 else n) } \\ print", "ERROR line 1, column 81: There is no function 'has' for ([inputKey], #lft). It exists for (string, string) or (string, codepoint) or ([any T], any T)."),
                 ("0 play {. size = (9, 9), draw = @n => (n, 0) circle 1, step = @n; @i => (i.held has #letter \"ab\" ? n + 1 else n) } \\ print", "ERROR line 1, column 81: There is no function 'has' for ([inputKey], #letter string). It exists for (string, string) or (string, codepoint) or ([any T], any T)."),
+                // options with default values
+                ("0 play {. draw = @n => (n, 0) circle 1, step = @n; @i => n + 1 } \\ print", "append 800 600\n(1, 0) circle 1\n(2, 0) circle 1\n(3, 0) circle 1\nclosed\n3\n"),
+                ("0 play {. title = \"Apples\", draw = @n => (n, 0) circle 1, step = @n; @i => n + 1 } \\ print", "Apples 800 600\n(1, 0) circle 1\n(2, 0) circle 1\n(3, 0) circle 1\nclosed\n3\n"),
+                ("0 play {. draw = @n => (n, 0) circle 1, step = @n; @i => n + 1, title = \"a\" ++ \"b\", size = (9, 9) } \\ print", "ab 9 9\n(1, 0) circle 1\n(2, 0) circle 1\n(3, 0) circle 1\nclosed\n3\n"),
+                ("let o: int-playOptions = {. draw = @n => (n, 0) circle 1, step = @n; @i => n + 1 }\n(o.title, o.size) print\n0 play (o with .title = \"New\") \\ print", "(\"append\", (800, 600))\nNew 800 600\n(1, 0) circle 1\n(2, 0) circle 1\n(3, 0) circle 1\nclosed\n3\n"),
+                ("type T = int\nlet o: T-playOptions = {. size = (9, 9), draw = @n => (n, 0) circle 1, step = @n; @i => n + 1 }\n0 play o \\ print", "(1, 0) circle 1\n(2, 0) circle 1\n(3, 0) circle 1\nclosed\n3\n"),
+                ("0 play {. titel = \"a\", draw = @n => (n, 0) circle 1, step = @n; @i => n + 1 }", "ERROR line 1, column 3: There is no function 'play' for (int, {. titel: string, draw: int => (drawing | [drawing]), step: int; input => int }). It exists for (any T, any T-playOptions). There is no field 'titel'."),
+                ("0 play {. title = 5, draw = @n => (n, 0) circle 1, step = @n; @i => n + 1 }", "ERROR line 1, column 3: There is no function 'play' for (int, {. title: int, draw: int => (drawing | [drawing]), step: int; input => int }). It exists for (any T, any T-playOptions). The field 'title' is of type string."),
+                ("type T-playOptions = [T]", "ERROR line 1, column 1: The type 'playOptions' is already defined."),
                 ("0 play {. size = (9, 9), draw = @n => (n, 0) circle 1, step = @n; @i => { i.pressed loop\n| #letter @c -> c print\n| #digit @d -> d print\n| _ -> \"other\" print\nn } }", "(0, 0) circle 1\nother\n4\n(0, 0) circle 1\n(0, 0) circle 1\nclosed\n"),
             })
             {
@@ -2744,7 +2757,12 @@ namespace Append.Test
                 var usual = Drawings.DrawingFunctions.Open;
                 try
                 {
-                    Drawings.DrawingFunctions.Open = (size, isAnimated) => new TestWindow(3, Console.Write);
+                    Drawings.DrawingFunctions.Open = (size, title, isAnimated) =>
+                    {
+                        if (title != "append" || size.X != 9)
+                            Console.Write($"{title} {size.X} {size.Y}\n");
+                        return new TestWindow(3, Console.Write);
+                    };
                     var result = Run(source, out var output, out regenerated);
                     return output + (result.StartsWith("ERROR") || result.StartsWith("CRASH") ? result : "");
                 }

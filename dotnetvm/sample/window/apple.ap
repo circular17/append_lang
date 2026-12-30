@@ -32,5 +32,5 @@ func g: game 'stepGame' i: input -> game {
 }
 
 let startGame: game = {. basket = 360, appleX = 100, appleY = 0, score = 0 }
-let end = startGame play {. size = (800, 400), draw = drawGame, step = stepGame }
+let end = startGame play {. title = "Apples", size = (800, 400), draw = drawGame, step = stepGame }
 "Your score: {end.score}" print

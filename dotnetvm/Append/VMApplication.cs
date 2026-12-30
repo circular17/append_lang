@@ -21,6 +21,11 @@ namespace Append
         public string? ProgramFolder { get; set; }
 
         /// <summary>
+        /// Name of the source file without its extension, or null if the program is not in a file
+        /// </summary>
+        public string? ProgramName { get; set; }
+
+        /// <summary>
         /// What is written after the name of the program when it is run
         /// </summary>
         public string[] Arguments { get; set; } = [];
@@ -104,7 +109,7 @@ namespace Append
             var checker = new TypeChecker(_globalScope, _types)
             {
                 UseNativeOptimizations = UseNativeOptimizations,
-                AppProperties = [("folder", ProgramFolder ?? Environment.CurrentDirectory), ("culture", CultureInfo.CurrentCulture.Name),
+                AppProperties = [(TypeChecker.AppProgramName, ProgramName ?? "append"), ("folder", ProgramFolder ?? Environment.CurrentDirectory), ("culture", CultureInfo.CurrentCulture.Name),
                     ("arguments", Arguments), ("lineEnding", Environment.NewLine)]
             };
             checker.LoadStandardLibrary(StandardLibrary.Parse());

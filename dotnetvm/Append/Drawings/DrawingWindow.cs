@@ -32,7 +32,7 @@ namespace Append.Drawings
         private readonly HashSet<int> _characters = [.. Enumerable.Range(' ', '~' - ' ' + 1)];
         private Font? _font;
 
-        public DrawingWindow(Point size, bool isAnimated)
+        public DrawingWindow(Point size, string title, bool isAnimated)
         {
             if (_isOpen)
                 throw new RunException("There is already a window. Close it before opening another one.");
@@ -40,7 +40,7 @@ namespace Append.Drawings
             {
                 Raylib.SetTraceLogLevel(TraceLogLevel.None);
                 Raylib.SetConfigFlags(ConfigFlags.Msaa4xHint | ConfigFlags.VSyncHint | ConfigFlags.HighDpiWindow);
-                Raylib.InitWindow((int)size.X, (int)size.Y, "append");
+                Raylib.InitWindow((int)size.X, (int)size.Y, title);
             }
             catch (Exception e) when (e is DllNotFoundException or BadImageFormatException)
             {

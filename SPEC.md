@@ -329,7 +329,7 @@ A backend may optimize a standard library function that has an Append body. The 
 
 The .NET VM enables these optimizations by default. Put `--reference` first on the command line to run the Append bodies instead, including in the console and with `--test`. Required `native` primitives are available in either mode.
 
-The library includes [list](stdlib/list.ap), [string](stdlib/string.ap), [range](stdlib/range.ap), [flow](stdlib/flow.ap), [dictionary](stdlib/dictionary.ap), [number](stdlib/number.ap), [random](stdlib/random.ap) and [file](stdlib/file.ap) functions. For example, `readLines` uses `readText`, and `writeLines` uses `writeText`. The VM still registers other built-ins directly.
+The library includes [list](stdlib/list.ap), [string](stdlib/string.ap), [range](stdlib/range.ap), [flow](stdlib/flow.ap), [dictionary](stdlib/dictionary.ap), [number](stdlib/number.ap), [random](stdlib/random.ap) and [file](stdlib/file.ap) functions. It also defines the types that are used with [drawings](stdlib/drawing.ap) and [games](stdlib/game.ap). For example, `readLines` uses `readText`, and `writeLines` uses `writeText`. The VM still registers other built-ins directly.
 
 ### Arguments
 
@@ -1156,6 +1156,7 @@ The record `app` tells what is known about the program that runs. It does not ch
 
 | | |
 |---|---|
+| `app.name` | name of the file of the program, without `.ap`, or `"append"` if it is not in a file |
 | `app.folder` | folder containing the program |
 | `app.culture` | culture of the system, for example `"fr-FR"` |
 | `app.lineEnding` | system line separator as a string (CRLF on Windows, LF on Linux and macOS) |
@@ -1252,7 +1253,7 @@ drawing svg (800, 400) \ writeText "drawing.svg" \ require
 | `a move (x, y)` | the same drawing somewhere else |
 | `a show`, `a show (width, height)` | opens a window and waits until it is closed, with the button or the Escape key |
 | `(width, height) animate f` | opens a window where the drawing changes with time |
-| `start play {. size, draw, step }` | the same with the keyboard and the mouse, see [Games](#games) |
+| `start play {. size, title, draw, step }` | the same with the keyboard and the mouse, see [Games](#games) |
 | `a svg`, `a svg (width, height)` | vector image as a `string`, that a browser can show |
 
 - `(0, 0)` is the top left corner, and `y` goes down. The numbers can be `int` or `float`. The size is `(800, 600)` by default.
@@ -1273,7 +1274,7 @@ There is only one window at a time: `show`, `animate` and `play` cannot be used 
 
 ### Games
 
-`play` keeps a state, that changes with time and with what the user does. It takes the initial state, and a record with the size of the window and two functions:
+`play` keeps a state, that changes with time and with what the user does. It takes the initial state, and a record with two functions, and optionally the size and the title of the window:
 
 ```
 func x: float 'drawState' => (x, 200) circle 20
@@ -1284,12 +1285,14 @@ func x: float 'stepState' i: input -> float {
   x
 }
 
-let end = 400.0 play {. size = (800, 400), draw = drawState, step = stepState }
+let end = 400.0 play {. title = "Move the circle", size = (800, 400), draw = drawState, step = stepState }
 ```
 
 - The state can be of any type, for example a record. A function given as a value cannot modify the variables outside of it, so everything that changes is in the state.
 - For each image, `step` gives the new state from the previous one, then `draw` gives the drawing of it, or a list of them.
 - When the window is closed, the result is the last state.
+- Without `size`, it is `(800, 600)`. Without `title`, it is `app.name`, as for the windows of `show` and `animate`.
+- The type of the record is `T-playOptions`, where `T` is the type of the state, for example `int-playOptions`. It is only needed to keep the options in a variable.
 - The functions can also be lambdas:
 
 ```

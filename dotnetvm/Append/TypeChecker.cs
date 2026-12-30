@@ -33,14 +33,11 @@ namespace Append
         }
 
         /// <summary>
-        /// Types defined in the program, and the native ones that are defined in the same way
+        /// Types defined in the standard library or in the program, and the type of errors that is defined in the same way
         /// </summary>
         private readonly Dictionary<string, ASTTypeDef> _definitions = new()
         {
-            ["err"] = new ASTTypeDef("err", ["#err string"]),
-            [DrawingFunctions.ColorTypeName] = DrawingFunctions.ColorDefinition,
-            [GameFunctions.KeyTypeName] = GameFunctions.KeyDefinition,
-            [GameFunctions.InputTypeName] = GameFunctions.InputDefinition
+            ["err"] = new ASTTypeDef("err", ["#err string"])
         };
 
         /// <summary>
@@ -691,7 +688,8 @@ namespace Append
             NativeTypes.AddDrawingFunctions(Types, GlobalScope, list, 
                 FindType(DrawingFunctions.ColorTypeName, _definitions[DrawingFunctions.ColorTypeName]),
                 FindPairTypes(),
-                [FindFunctionType([TypeId.Float], list), FindFunctionType([TypeId.Float], TypeId.Drawing)]);
+                [FindFunctionType([TypeId.Float], list), FindFunctionType([TypeId.Float], TypeId.Drawing)],
+                (string)AppProperties.First(p => p.Name == AppProgramName).Value);
         }
 
         /// <summary>
@@ -1573,7 +1571,7 @@ namespace Append
             foreach (var definition in definitions.Where(IsCreatedFirst).ToArray())
                 CreateIncomplete(definition);
             CompleteAll();
-            foreach (var definition in definitions)
+            foreach (var definition in main == _library ? [] : definitions)
                 _definedTags.UnionWith(FindTagType(FindType(definition.Name, definition))?.Tags ?? []);
             foreach (var definition in genericDefinitions)
                 FindType(string.Join("-", [.. definition.FreeNames.Select(OpaqueTypeDef.NameFor), definition.Name]), definition);
@@ -2170,6 +2168,31 @@ namespace Append
                 return $" The field '{missing}' is missing.";
             if (absent.Length > 0)
                 return $" The field '{absent[0]}' is missing. A default value is only used where the record is written.";
+            return "";
+        }
+
+        /// <summary>
+        /// Tells which field of a record is not suitable, if there is only one function. The type of its fields can be free.
+        /// </summary>
+        private string DescribeFields(ASTFunction[] functions, TypeId[] types)
+        {
+            if (functions is not [var function] || function.ParameterCount != types.Length)
+                return "";
+            var choice = new Dictionary<string, TypeId>();
+            for (int i = 0; i < types.Length; i++)
+            {
+                if (Types.GetTypeDef(function.Variables[i].TypeId) is not RecordTypeDef expected || Types.GetTypeDef(types[i]) is not RecordTypeDef actual)
+                {
+                    Unify(function.Variables[i].TypeId, types[i], choice);
+                    continue;
+                }
+                var description = DescribeFieldDifference(expected, [.. actual.FieldNames, .. expected.Definition?.Defaults.Select(d => d.Name) ?? []]);
+                if (description != "")
+                    return description;
+                foreach (var (name, type) in expected.FieldNames.Zip(expected.FieldTypes))
+                    if (Array.IndexOf(actual.FieldNames, name) is >= 0 and var index && !Unify(type, actual.FieldTypes[index], choice))
+                        return $" The field '{name}' is of type {NameOf(type)}.";
+            }
             return "";
         }
 
@@ -3040,7 +3063,7 @@ namespace Append
                     message += $" To apply it to a range, write for example '1..=6 \\ {call.FunctionName}'.";
                 else if (functions.Length > 0)
                     message += $" It exists for {string.Join(" or ", functions.Take(MaxSignatures).Select(Signature))}"
-                        + (functions.Length > MaxSignatures ? " or other types." : ".");
+                        + (functions.Length > MaxSignatures ? " or other types." : ".") + DescribeFields(functions, types);
                 throw new CompileException(message, call.Position);
             }
             if (function.ReturnType == TypeId.None)
@@ -3171,6 +3194,7 @@ namespace Append
                 ?? functions.FirstOrDefault(f => functions.All(other => AreAccepted(ParameterTypes(f), ParameterTypes(other))));
 
         private const string AppName = "app";
+        internal const string AppProgramName = "name";
 
         /// <summary>
         /// What is known about the program that runs, given by the record "app". The values are string or string[].

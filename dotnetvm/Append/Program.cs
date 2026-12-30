@@ -42,6 +42,7 @@ try
 {
     var application = new Append.VMApplication(optimize)
     {
+        ProgramName = Path.GetFileNameWithoutExtension(args[0]),
         ProgramFolder = Path.GetDirectoryName(Path.GetFullPath(args[0])),
         Arguments = args[1..],
         OnWarning = warning => Console.Error.WriteLine($"{args[0]}: warning: {warning.Describe(source)}")

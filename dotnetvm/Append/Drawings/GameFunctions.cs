@@ -1,10 +1,9 @@
-﻿using Append.AST;
-using Append.Types;
+﻿using Append.Types;
 
 namespace Append.Drawings
 {
     /// <summary>
-    /// Function "play" of the language, and the types that describe the keyboard and the mouse
+    /// Function "play" of the language. Its types are defined in stdlib/game.ap.
     /// </summary>
     internal static class GameFunctions
     {
@@ -15,26 +14,19 @@ namespace Append.Drawings
         /// </summary>
         /// <param name="free">Name of the type of the state, which must not be the one of another type</param>
         public static string PlayHeader(string free) 
-            => $"any {free} func start: {free} '{Play}' game: {{. {Size}: int^2, {Draw}: ({free} => (drawing | [drawing])), "
-                + $"{Step}: ({free}; {InputTypeName} => {free}) }} -> {free}";
+            => $"any {free} func start: {free} '{Play}' options: {free}-{OptionsTypeName} -> {free}";
 
+        public const string OptionsTypeName = "playOptions";
+
+        public const string Title = "title";
         public const string Size = "size";
         public const string Draw = "draw";
         public const string Step = "step";
 
         public const string InputTypeName = "input";
-        public const string KeyTypeName = "inputKey";
 
         public const string Letter = "letter";
         public const string Digit = "digit";
-
-        public static ASTTypeDef KeyDefinition
-            => new(KeyTypeName, ["#left", "#right", "#up", "#down", "#space", "#enter", "#backspace", "#tab", "#shift", "#control", "#alt",
-                $"#{Letter} codepoint", $"#{Digit} int"]);
-
-        public static ASTTypeDef InputDefinition
-            => new(InputTypeName, [RecordTypeDef.NameFor([("seconds", "float"), ("held", $"[{KeyTypeName}]"), ("pressed", $"[{KeyTypeName}]"), 
-                ("mouse", "(float, float)"), ("clicked", "bool")])]);
 
         /// <summary>
         /// Function that makes the value given to the program
