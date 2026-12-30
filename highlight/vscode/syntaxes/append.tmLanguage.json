@@ -16,6 +16,7 @@
 		{ "include": "#keywords" },
 		{ "include": "#types" },
 		{ "name": "punctuation.separator.append", "match": ";" },
+		{ "name": "keyword.operator.comparison.append", "match": "!=|(?<![<>:+*/\\\\-])=(?!>)" },
 		{ "include": "#operators" }
 	],
 	"repository": {

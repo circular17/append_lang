@@ -142,18 +142,21 @@ namespace Append.Types
         /// </summary>
         public static void AddCommonFunctions(TypeManager typeManager, Scope scope, TypeId type)
         {
+            AddEquality(typeManager, scope, type);
+            foreach (var operation in new UnaryIntrinsic[] {
+                new("string", type, UnaryIntrinsic.ToText, TypeId.String),
+                new("print", type, UnaryIntrinsic.Print, TypeId.Void) })
+                AddIntrinsic(typeManager, scope, operation.Name, [type], operation.ResultType, p => new ASTUnaryIntrinsic(p[0], operation));
+            AddDetails(typeManager, scope, type);
+        }
+
+        public static void AddEquality(TypeManager typeManager, Scope scope, TypeId type)
+        {
             foreach (var operation in new BinaryIntrinsic[] {
                 new("=", type, type, (l, r) => Value.FromBool(NestedValue.AreEqual(l, r)), TypeId.Bool),
                 new("!=", type, type, (l, r) => Value.FromBool(!NestedValue.AreEqual(l, r)), TypeId.Bool) })
                 AddIntrinsic(typeManager, scope, operation.Name, [type, type],
                     operation.ResultType, p => new ASTBinaryIntrinsic(p[0], p[1], operation));
-
-            foreach (var operation in new UnaryIntrinsic[] {
-                new("string", type, UnaryIntrinsic.ToText, TypeId.String),
-                new("print", type, UnaryIntrinsic.Print, TypeId.Void) })
-                AddIntrinsic(typeManager, scope, operation.Name, [type],
-                    operation.ResultType, p => new ASTUnaryIntrinsic(p[0], operation));
-            AddDetails(typeManager, scope, type);
         }
 
         /// <summary>

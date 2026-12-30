@@ -2306,7 +2306,7 @@ namespace Append
         /// <param name="parameters">Expected types of parameters, or null if not known</param>
         /// <param name="returnType">Expected result, or None if it is to be inferred</param>
         private ASTMakeFunction CheckLambda(ASTLambda lambda, Scope scope, Context context, 
-            TypeId[]? parameters, TypeId returnType)
+            TypeId[]? parameters, TypeId returnType, ASTFunctionRef? reference = null)
         {
             var function = new ASTFunction("", lambda.Parameters, lambda.Body)
             {
@@ -2328,7 +2328,9 @@ namespace Append
                         : $"The parameter '{name}' cannot be void.", lambda.Position);
             }
             CheckFunction(function, scope);
-            return MakeFunctionValue(lambda, function, context);
+            // Preserve a named reference when a lambda only adapts its call.
+            // Printing that lambda as source would introduce a new definition.
+            return MakeFunctionValue(reference is null ? lambda : reference, function, context);
         }
 
         private ASTMakeFunction MakeFunctionValue(ASTNode source, ASTFunction function, Context context)
@@ -2447,10 +2449,15 @@ namespace Append
                     + "store it in a variable with a type to choose.", reference.Position);
 
             var function = suitable[0]; // the innermost
-            if (IsNativePrint(function) && FindOwnText(function.Variables[0].TypeId, scope, context, reference.Position) != null)
-                return CheckLambda(new ASTLambda([new Parameter("value", "")], new ASTCall(function.Name, [new ASTReadVar("value") { Position = reference.Position }]) 
-                    { IsQuoted = true, Position = reference.Position }) { Position = reference.Position }, scope, context, 
-                    [function.Variables[0].TypeId], TypeId.Void);
+            if (IsNativePrint(function) && FindOwnText(function.Variables[0].TypeId, scope, context, reference.Position) is { } formatter)
+            {
+                var printer = CheckLambda(new ASTLambda([new Parameter("value", "")],
+                    new ASTCall(function.Name, [new ASTReadVar("value") { Position = reference.Position }])
+                    { IsQuoted = true, Position = reference.Position }) { Position = reference.Position }, scope, context,
+                    [function.Variables[0].TypeId], TypeId.Void, reference);
+                printer.Function.WrappedIntrinsic = (function, formatter);
+                return printer;
+            }
             if (function.ReturnType == TypeId.None)
                 throw new CompileException($"The return type of '{function.Name}' must be declared (-> type), "
                     + "because it is used before the end of its definition.", reference.Position);
@@ -2463,7 +2470,7 @@ namespace Append
         private ASTFunction WrapIntrinsic(ASTFunction intrinsic, Context context)
         {
             var function = new ASTFunction(intrinsic.Name, [.. intrinsic.Parameters.Select(p => (p.Name, p.TypeName))])
-                { ReturnType = intrinsic.ReturnType };
+                { ReturnType = intrinsic.ReturnType, WrappedIntrinsic = (intrinsic, null) };
             for (int i = 0; i < function.ParameterCount; i++)
                 function.Variables[i].TypeId = intrinsic.Variables[i].TypeId;
             function.Body = intrinsic.Intrinsic!([.. function.Parameters.Select(p => 
@@ -2494,6 +2501,7 @@ namespace Append
                 return found.RefTypeId;
             var id = Types.AddRefType(function);
             GlobalScope.AddType(id, function);
+            NativeTypes.AddEquality(Types, GlobalScope, id);
             NativeTypes.AddDetails(Types, GlobalScope, id);
             return id;
         }
@@ -2714,12 +2722,19 @@ namespace Append
 
             // in "inf - x", the second value tells the type
             IEnumerable<int> order = [.. Enumerable.Range(0, types.Length)];
-            if (ASTListOperation.ParameterCountOf(call.FunctionName) != types.Length && !call.Parameters.Any(HasFunction))
+            var equality = call.FunctionName is "=" or "!=" && types.Length == 2;
+            if (equality && call.Parameters[0] is ASTFunctionRef or ASTLambda && call.Parameters[1] is ASTReadVar)
+                order = [1, 0]; // the variable can tell which overload or lambda type is wanted
+            else if (ASTListOperation.ParameterCountOf(call.FunctionName) != types.Length && !call.Parameters.Any(HasFunction))
                 order = [.. order.OrderBy(i => Flexibility(call.Parameters[i]))];
             foreach (var i in order)
             {
                 TypeId[] suitable = [.. FindCandidates().Select(f => f.Variables[i].TypeId)
                     .Concat(generic.Select(c => FindExpectedType(c, i, call, scope))).Distinct()];
+                // Previously encountered function types must not constrain the
+                // first operand. The other operand can then use its exact type.
+                if (equality && types[1 - i] == TypeId.None)
+                    suitable = [.. suitable.Where(t => t == TypeId.None || Types.GetTypeDef(t) is not FunctionTypeDef)];
                 // the value can be of another type than the ones that are known
                 suitable = suitable.Contains(TypeId.None) && call.Parameters[i] is not (ASTLambda or ASTFunctionRef) 
                     ? [] : [.. suitable.Where(t => t != TypeId.None)];
@@ -3088,8 +3103,6 @@ namespace Append
             var dictionary = new DictionaryTypeDef(NameOf(keyType), NameOf(valueType), keyType, valueType);
             if (keyType == TypeId.Void || valueType == TypeId.Void)
                 throw new CompileException($"The type '{dictionary.Name}' does not exist, as there is no value.", node.Position);
-            if (Types.GetTypeDef(keyType) is FunctionTypeDef)
-                throw new CompileException("A function cannot be the key of a dictionary, as functions cannot be compared.", node.Position);
             if (GlobalScope.TryFindType(dictionary.Name, out var found))
                 return found.RefTypeId;
             var id = Types.AddRefType(dictionary);
