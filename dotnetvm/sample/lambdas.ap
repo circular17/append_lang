@@ -25,6 +25,13 @@ func n: int 'adder' -> (int => int) => @x => x + n
 let addTen = 10 adder
 5 addTen \ print
 
+// The same lambda with the same captured value compares equal.
+let operations = [addTen, 20 adder]
+operations has (10 adder) \ print
+operations without (10 adder) \ count \ print
+let labels = [addTen -> "add ten"]
+labels[10 adder] \ print
+
 // Sort by a value contained in a tag
 func #person (_: string, @age: int) 'age' => age
 let people = [#person ("Ada", 36), #person ("Alan", 41), #person ("Grace", 25)]

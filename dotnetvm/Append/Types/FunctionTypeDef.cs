@@ -26,6 +26,7 @@ namespace Append.Types
     {
         public ASTFunction Function { get; } = function;
         internal Value[][] Frames { get; } = frames;
+        internal (ASTFunction Function, ASTFunction? Formatter) Definition => Function.WrappedIntrinsic ?? (Function, null);
 
         internal static FunctionValue Of(Value value) => (FunctionValue)value.Object!;
     }

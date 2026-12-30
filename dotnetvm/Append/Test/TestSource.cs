@@ -20,6 +20,7 @@ namespace Append.Test
             TestInstructions();
             TestLambdas();
             TestCapturedVariables();
+            TestFunctionEquality();
             TestListOperations();
             TestLambdaErrors();
             TestLoopFunction();
@@ -383,6 +384,41 @@ namespace Append.Test
             Gives("func 'f' { }\n() f\n5", "5");
         }
 
+        private void TestFunctionEquality()
+        {
+            const string named = "func x: int 'double' => x * 2\nfunc x: int 'twice' => x * 2\n";
+            Gives(named + "('double' = 'double', 'double' != 'twice')", "(yes, yes)");
+            Gives(named + "let fs = ['double', 'twice']\n(fs has 'double', fs without 'double' \\ count)", "(yes, 1)");
+            Gives("let f = @x: int => x\nlet g = f\nlet h = @x: int => x\n(f = f, f = g, f = h, [f] = [@x => x])",
+                "(yes, yes, no, no)");
+            Prints("let f = @x: int => { x print }\n(f = f) print", "yes\n");
+            Fails("let f = @x: int => x\nlet g = @x: string => x\nf = g", null);
+
+            const string adder = "func n: int 'adder' => @x: int => x + n\n";
+            Gives(adder + "(2 adder = 2 adder, 2 adder = 3 adder)", "(yes, no)");
+            Gives(adder + "let fs = [2 adder, 3 adder, 2 adder]\n(fs has (2 adder), fs without (2 adder) \\ count)", "(yes, 1)");
+            Gives(adder + "func f: (int => int) 'wrap' => @x: int => x f\n(2 adder \\ wrap) = (2 adder \\ wrap)", "yes");
+            Gives(adder + "({. f = 2 adder } = {. f = 2 adder }, [2 adder] = [3 adder])", "(yes, no)");
+            Gives(adder + "let d = [2 adder -> 5, 2 adder -> 9]\n(d count, d[2 adder], d[3 adder])", "(1, #ok 9, #none)");
+            Gives(adder + "var d: [(int => int) -> string]\nd[2 adder] := \"two\"\nd[2 adder]", "#ok \"two\"");
+
+            // Sparse frames, multiple scopes, indirect captures and later changes.
+            Gives("func unused: int 'make' n: int => @x: int => x + n\nlet d = [1 make 2 -> 3]\nd[9 make 2]", "#ok 3");
+            Gives("func n: int 'outer' => @m: int => @x: int => n + m + x\nlet a = 1 outer\nlet b = 2 outer\n"
+                + "(2 a = 2 a, 2 a != 3 a, 2 a != 2 b)", "(yes, yes, yes)");
+            Gives("func n: int 'nested' -> (int => int) {\n func x: int 'plus' => x + n\n func x: int 'usePlus' => x plus\n 'usePlus'\n}\n"
+                + "(1 nested = 1 nested, 1 nested != 2 nested)", "(yes, yes)");
+            Gives("var n = 1\nfunc x: int 'add' => x + n\nlet f = 'add'\nn := 2\nlet g = 'add'\n(f = g, 0 f, 0 g)", "(no, 1, 2)");
+            Gives("func ns: [int] 'get' => @x: int => ns[x]\nvar a = [1, 2]\nlet f = a get\na[0] := 9\n"
+                + "(f = [1, 2] get, f != a get)", "(yes, yes)");
+
+            // Wrappers are created per reference, but denote the same operation.
+            Gives("'trim' = 'trim'", "yes");
+            Gives("let a: ([int] => int) = 'count'\nlet b: ([int] => int) = 'count'\n(a = b, 'count' = a)", "(yes, yes)");
+            Gives("any T func t: T 'keep' => t\nlet f: (int => int) = 'keep'\n(f = 'keep', 'keep' = f)", "(yes, yes)");
+            Gives("func x: int 'string' => \"item\"\nlet f: (int => void) = 'print'\nlet g: (int => void) = 'print'\nf = g", "yes");
+        }
+
         private void TestLambdaErrors()
         {
             Fails("var f = @x => x", "line 1, column 9: The type of '@x' is not known here, write it: '@x: type'.");
@@ -393,8 +429,6 @@ namespace Append.Test
             Fails("var f: (void => int) = () => 5", null);
             Fails("var f = @x: int => x\n\"a\" f", "line 2, column 1: The parameter 1 of 'f' is of type int but the value is of type string.");
             Fails("var f = @x: int => x\n1 f 2", "line 2, column 3: The function 'f' is of type (int => int) but the number of parameters here is 2.");
-            Fails("var f = @x: int => x\nf = f", null);
-            Fails("var f = @x: int => x\n[f] = [@x => x]", "line 2, column 5: Functions cannot be compared.");
             Fails("@x: int; @x: int => x", null);
             Fails("[1] map @x => { break }", null);
             // variables outside of the function
@@ -1471,7 +1505,6 @@ namespace Append.Test
             Fails("var c = [\"a\" -> \"x\"]\nc[\"a\"] ++= \"y\"", "line 2, column 8: There may be no value for this key. Tell what to use in this case, for example: c[\"a\"] default \"\" ++= \"y\"");
             Fails("var c = [\"a\" -> [1, 2]]\nc[\"a\"][0] := 1", null);
             Fails("[\"a\" -> 1, \"a\" -> 2]", "line 1, column 12: The key \"a\" is several times in the dictionary.");
-            Fails("var d: [(int => int) -> int]", "line 1, column 1: A function cannot be the key of a dictionary, as functions cannot be compared.");
             Fails("[1 -> 2, 3]", "line 1, column 11: Either all the values have a key before '->', or none of them.");
             Fails("[1, 2 -> 3]", "line 1, column 7: Either all the values have a key before '->', or none of them.");
             Fails("[1 -> 2, \"a\" -> 3]", "line 1, column 10: The key is of type int but the value is of type string.");
@@ -1628,10 +1661,6 @@ namespace Append.Test
                 Fails(xs + $"xs slice 2; ({count})", $"line 2, column 4: The slice cannot have {count} elements. Choose a count from 0 to 1.");
             foreach (var call in new[] { "slice undef; 1", "slice 0; undef", "skip undef" })
                 Fails(xs + "xs " + call, "line 2, column 4: The number of elements cannot be undef.");
-            foreach (var (name, comparison) in new[] { ("has", "="), ("without", "!=") })
-                Fails($"let f: (int => int) = @x => x\n[f] {name} f",
-                    $"line 2, column 5: '{name}' cannot be used with T = (int => int): There is no function '{comparison}' for ((int => int), (int => int)). "
-                    + "It exists for (int, int) or (float, float) or (decimal, decimal) or (percent, percent) or other types.");
             Gives("var a: [int]\n(a has 1, a without 1)", "(no, [])");
             Gives("var a = [[1], [2], [1]]\nvar b = a without [1]\nb[0][0] := 9\n(a, b)", "([[1], [2], [1]], [[9]])");
             Gives("(15 clamp 0; 10, 5 clamp 0; 10, (-2) clamp 0; 10)", "(10, 5, 0)");
@@ -2376,8 +2405,9 @@ namespace Append.Test
             }
 
             Check(("let f: (int => int) = @x => x", "()"),
-                ("[f] has f", null), ("[f] has f", null),
-                ("[f] without f", null), ("[f] without f", null),
+                ("[f] has f", "yes"), ("[f] without f", "[]"),
+                ("any T like int func a: T 'sumWith' b: T => a + b", "()"),
+                ("yes sumWith no", null), ("yes sumWith no", null),
                 ("[1, 2] without 1", "[2]"));
             Check(("[1] first", "#ok 1"),
                 ("func x: int 'bad' -> int native", null),

@@ -24,6 +24,10 @@ namespace Append.AST
         internal bool IsNativeDeclaration { get; set; }
         public bool IsIntrinsic => Intrinsic != null;
 
+        // Separate references to the same primitive use different call wrappers.
+        // For print, a user-defined string conversion is part of the selected operation.
+        internal (ASTFunction Primitive, ASTFunction? Formatter)? WrappedIntrinsic { get; set; }
+
         /// <summary>
         /// Body preceded by the definition of the captures, if there are patterns in the parameters
         /// </summary>

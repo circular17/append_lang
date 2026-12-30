@@ -48,6 +48,17 @@
                         else
                             return false;
                 }
+                else if (a.Object is FunctionValue f && b.Object is FunctionValue g)
+                {
+                    if (f.Definition != g.Definition)
+                        return false;
+                    // The same definition has the same capture slots. A frame can
+                    // have gaps where an enclosing variable was not captured.
+                    for (int depth = 0; depth < f.Frames.Length; depth++)
+                        for (int i = 0; i < f.Frames[depth].Length; i++)
+                            if (f.Frames[depth][i].TypeId != TypeId.None)
+                                remaining.Push((f.Frames[depth][i], g.Frames[depth][i]));
+                }
                 else if (!AreSimpleValuesEqual(a, b))
                     return false;
             }
@@ -82,8 +93,13 @@
                     case DictionaryValue dictionary:
                         hash.Add(dictionary.Count); // the order does not matter
                         break;
-                    case FunctionValue:
-                        throw new RunException("Functions cannot be compared.");
+                    case FunctionValue function:
+                        hash.Add(function.Definition);
+                        foreach (var frame in function.Frames)
+                            foreach (var captured in frame)
+                                if (captured.TypeId != TypeId.None)
+                                    remaining.Push(captured);
+                        break;
                     case null:
                         hash.Add(value.TypeId switch
                         {
@@ -102,7 +118,7 @@
         private static bool AreSimpleValuesEqual(Value a, Value b)
         {
             // a choice can contain values of different types
-            if (a.TypeId != b.TypeId && (a.Object is not FunctionValue || b.Object is not FunctionValue))
+            if (a.TypeId != b.TypeId)
                 return false;
             return a.TypeId switch
             {
@@ -113,7 +129,6 @@
                 TypeId.String => StringTypeDef.GetValue(a) == StringTypeDef.GetValue(b),
                 TypeId.Range => RangeValue.Of(a) == RangeValue.Of(b),
                 TypeId.Drawing => a.Object!.Equals(b.Object),
-                _ when a.Object is FunctionValue => throw new RunException("Functions cannot be compared."),
                 _ => throw new NotSupportedException()
             };
         }

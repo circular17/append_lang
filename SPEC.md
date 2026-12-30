@@ -371,7 +371,7 @@ not a & b            // not (a & b)
 
 `not` cannot be on the right of another operator: write `a & !(b or c)`.
 
-`=` and `!=` compare two values of the same type: `int`, `float`, `bool` or `string`. The others `< <= >= >` compare numbers and strings. Strings are compared by character code, so capitals come before small letters.
+`=` and `!=` compare values of the same type, including [functions](#function-equality). The others `< <= >= >` compare numbers and strings. Strings are compared by character code, so capitals come before small letters.
 
 ## Functions as values
 
@@ -415,7 +415,31 @@ func l: [int] 'countIf' test: (int => bool) -> int {
 - A function used as a value keeps the variables that it uses outside of it, **as they were when it was created**. Changing them afterwards has no effect on it.
 - It cannot modify the variables outside of it. An existing function that does so can only be called.
 - `return` and `require` leave the lambda, not the function around it.
-- Functions cannot be compared.
+
+### Function equality
+
+Two function values are equal if they refer to the same definition and the values they captured are equal. Comparing them never calls them. Each lambda expression is a separate definition, even when two expressions have identical text.
+
+```
+func n: int 'adder' => @x: int => x + n
+let f = 2 adder
+let g = f
+f = g                          // yes
+f = 2 adder                    // yes, same lambda and same n
+f = 3 adder                    // no, different n
+(@x: int => x) = (@x: int => x) // no, two definitions
+```
+
+A named function follows the same rule, including when it is nested. Only variables used by the function, directly or through functions it calls, count as captures. The same overload or generic specialization denotes the same definition. A type annotation can select the wanted overload.
+
+```
+func x: int 'double' => x * 2
+func x: int 'twice' => x * 2
+'double' = 'double'            // yes
+'double' = 'twice'             // no
+let labels = [2 adder -> "two"]
+labels[f]                      // #ok "two"
+```
 
 ## Tuples
 
@@ -871,7 +895,7 @@ xs slice 1; 3            // runtime exception
 
 `take`, `skip`, `takeLast` and `skipLast` first limit the requested number to the available range. Negative numbers including `-inf` act as zero, and `inf` selects the full count. `undef` raises a runtime exception.
 
-`has` and `without` use equality and inequality. They cannot be applied to lists of functions.
+`has` and `without` use the same equality as `=` and `!=`, including for [lists of functions](#function-equality).
 
 ## Dictionaries
 

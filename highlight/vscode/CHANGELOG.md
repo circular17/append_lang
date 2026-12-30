@@ -1,5 +1,9 @@
 # Change Log
 
+## 0.1.9
+
+- Highlight equality and inequality as comparison operators, including between function values.
+
 ## 0.1.8
 
 - Highlight the argument separator in calls such as `xs slice 1; 3` and `n clamp 0; 10`.
