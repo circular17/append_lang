@@ -482,7 +482,16 @@ namespace Append
                     break;
 
                 case ASTCall call:
-                    return ResolveCall(call, scope, context, tail);
+                    var resolved = ResolveCall(call, scope, context, tail);
+                    // The operands may have effects even when the comparison result is discarded.
+                    if (!used && resolved.Type == TypeId.Bool && call.Parameters.Length == 2
+                        && Operations.ComparisonOperators.Contains(call.FunctionName))
+                    {
+                        var hint = call.FunctionName == "=" && call.Parameters[0] is ASTReadVar or ASTIndex or ASTField
+                            ? " Use ':=' to change a value." : "";
+                        throw new CompileException($"The result of the comparison '{call.FunctionName}' is not used.{hint}", call.Position);
+                    }
+                    return resolved;
 
                 default:
                     throw new NotSupportedException(node.GetType().Name);
@@ -1213,8 +1222,6 @@ namespace Append
             {
                 ASTMakeFunction { IsLambda: true } => " A lambda does nothing until it is called.",
                 ASTMakeFunction make => $" To call the function, write '() {make.Function.Name}' or 'value {make.Function.Name}'.",
-                ASTBinaryIntrinsic { Operation.Name: "=" } comparison when comparison.GetSubNode(0) is ASTReadVar or ASTIndex or ASTField
-                    => $" '=' compares, use ':=' to change a value.",
                 _ => ""
             };
 

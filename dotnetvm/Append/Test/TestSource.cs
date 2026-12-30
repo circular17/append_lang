@@ -24,6 +24,7 @@ namespace Append.Test
             TestListOperations();
             TestLambdaErrors();
             TestLoopFunction();
+            TestUnusedComparisons();
             TestWarnings();
             TestConstants();
             TestPipeAfterElse();
@@ -361,12 +362,31 @@ namespace Append.Test
             Fails("1 | @x -> { x := 1 }", "line 1, column 13: '@x' cannot be modified. Copy it to a variable if needed: 'var copy = x'.");
         }
 
+        private void TestUnusedComparisons()
+        {
+            const string assignment = "The result of the comparison '=' is not used. Use ':=' to change a value.";
+            Fails("var x = 1\nx = 5\nx", "line 2, column 3: " + assignment);
+            Fails("var a = [1]\na[0] = 5\na", "line 2, column 6: " + assignment);
+            Fails("var p = {. x = 1 }\np.x = 2\np.x", "line 2, column 5: " + assignment);
+            foreach (var op in new[] { "=", "!=", "<", "<=", ">", ">=" })
+                Fails($"1 {op} 2\n3", $"line 1, column 3: The result of the comparison '{op}' is not used.");
+
+            Fails("func n: int 'show' { n print\n n }\n1 show > 0\n2",
+                "line 3, column 8: The result of the comparison '>' is not used.");
+            Fails("func n: int 'f' -> void { n < 0 }",
+                "line 1, column 29: The result of the comparison '<' is not used.");
+            Fails("[1] loop @x { x != 0 }",
+                "line 1, column 17: The result of the comparison '!=' is not used.");
+            Fails("yes ? 1 <= 2\n3", "line 1, column 9: The result of the comparison '<=' is not used.");
+            Gives("var x = 1\nx = 1", "yes");
+            Gives("func n: int 'positive' => n > 0\n1 positive", "yes");
+            Gives("let ok = 2 >= 1\nok ? 5 else 0", "5");
+        }
+
         private void TestWarnings()
         {
             const string noEffect = "This has no effect, as its value is not used.";
             Warns("var x = 1\nx + 1\nx", "1", "line 2, column 3: " + noEffect);
-            Warns("var x = 1\nx = 5\nx", "1", "line 2, column 3: " + noEffect + " '=' compares, use ':=' to change a value.");
-            Warns("var a = [1]\na[0] = 5\na", "[1]", "line 2, column 6: " + noEffect + " '=' compares, use ':=' to change a value.");
             Warns("func x: int 'show' { x print }\n[1, 2] loop { 'show' }", "()",
                 "line 2, column 15: " + noEffect + " To call the function, write '() show' or 'value show'.");
             Warns("[1] loop @x { @y: int => y }", "()", "line 1, column 15: " + noEffect + " A lambda does nothing until it is called.");
@@ -1256,7 +1276,6 @@ namespace Append.Test
             Fails("{. a = yes, b = no } | {. a = no } -> 1 | {. b = yes } -> 2", "line 1, column 1: The value {. a = yes, b = no } is not handled.");
             Fails("{. a = 1 } | {. a = _ } -> 1 | _ -> 2", "line 1, column 32: This case is never reached, previous ones already handle it.");
             Fails("type v = {. x: int, a: int } | {. x: int, b: int }\nfunc v: v 'f' => v | {. x = @x } -> x", "line 2, column 22: Several types have these fields: {. x: int, a: int } and {. x: int, b: int }. Mention the other fields, or write '@name: type'.");
-            Warns("var p = {. x = 1 }\np.x = 2\np.x", "1", "line 2, column 5: This has no effect, as its value is not used. '=' compares, use ':=' to change a value.");
         }
 
         private void TestPatternsOutsideOfCases()

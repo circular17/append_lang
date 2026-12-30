@@ -1467,10 +1467,9 @@ namespace Append.Parsing
         private static readonly string[] _definableOperators = 
             [.. (Operations.Exponentiation + " " + Operations.Multiplication + " " + Operations.Addition + " " + Operations.Concat + " " + Operations.Comparison).Split(' ')];
 
-        private readonly string[] _comparisonOperators = Operations.Comparison.Split(' ');
         private bool TryComparison([NotNullWhen(true)] out ASTNode? expr)
         {
-            return TryBinaryOperator(out expr, _comparisonOperators, TryConcat);
+            return TryBinaryOperator(out expr, Operations.ComparisonOperators, TryConcat);
         }
 
         private readonly string[] _concatOperators = Operations.Concat.Split(' ');

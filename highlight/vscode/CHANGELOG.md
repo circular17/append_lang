@@ -1,5 +1,9 @@
 # Change Log
 
+## 0.1.11
+
+- Highlight all six comparison operators together and keep assignment operators distinct.
+
 ## 0.1.10
 
 - Highlight range operators in slices such as `xs[1 ..= #end 1]` and distinguish square brackets.

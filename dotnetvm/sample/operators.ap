@@ -7,6 +7,11 @@ func (@x: int, @y: int) '+' (@dx: int, @dy: int) => (x + dx, y + dy)
 let n = 2
 n + 1.5 \ print
 
+// Use a comparison as a condition. Change a variable with :=.
+var largest = n
+largest < 5 ? largest := 5
+(largest = 5) print
+
 func a: float 'average' b: float => (a + b) / 2
 
 // The pipe applies a function to everything before it

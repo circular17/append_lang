@@ -14,6 +14,7 @@
         public const string Concat = "++";
         public const string Coalescing = "??";
         public const string Comparison = "< <= = != >= >";
+        internal static readonly string[] ComparisonOperators = Comparison.Split(' ');
         public const string BitAnd = "&";
         public const string Xor = "xor";
         public const string Or = "or";

@@ -379,6 +379,15 @@ not a & b            // not (a & b)
 
 `=` and `!=` compare values of the same type, including [functions](#function-equality). The others `< <= >= >` compare numbers and strings. Strings are compared by character code, so capitals come before small letters.
 
+Discarding the result of `=`, `!=`, `<`, `<=`, `>` or `>=` is a compile error, even if an operand calls a function with side effects. A comparison can be a condition, an argument or a returned value. The final expression of a program also gives its result.
+
+```
+var x = 1
+x = 5          // compile error here because another instruction follows
+x := 5         // changes x
+x = 5          // gives yes as the result of the program
+```
+
 ## Functions as values
 
 A lambda is a function without name. `@x` tells the name of the value it receives:
@@ -1210,11 +1219,10 @@ A warning tells about something that is probably a mistake. It is written before
 
 ```
 x + 1          // warning, if other instructions follow
-x = 5          // warning: it compares, use := to change the value
 { 'show' }     // warning in a loop: the function is not called
 ```
 
-The last expression of a function or of the program gives its result, so there is no warning. The same goes for anything that calls a function defined in the program, as it may have an effect.
+A returned value is used, so it causes no warning. A call to a function defined in the program may have an effect. The compiler checks [unused comparisons](#logic-and-comparisons) separately and rejects them before execution.
 
 - A function with the name of a field, when it applies to a record that has this field: `a name` and `a.name` would be easily confused.
 
