@@ -308,7 +308,7 @@ A backend may optimize a standard library function that has an Append body. The 
 
 The .NET VM enables these optimizations by default. Put `--reference` first on the command line to run the Append bodies instead, including in the console and with `--test`. Required `native` primitives are available in either mode.
 
-The library includes [list](stdlib/list.ap), [string](stdlib/string.ap), [range](stdlib/range.ap), [dictionary](stdlib/dictionary.ap), [number](stdlib/number.ap) and [file](stdlib/file.ap) functions. For example, `readLines` uses `readText`, and `writeLines` uses `writeText`. The VM still registers other built-ins directly.
+The library includes [list](stdlib/list.ap), [string](stdlib/string.ap), [range](stdlib/range.ap), [flow](stdlib/flow.ap), [dictionary](stdlib/dictionary.ap), [number](stdlib/number.ap) and [file](stdlib/file.ap) functions. For example, `readLines` uses `readText`, and `writeLines` uses `writeText`. The VM still registers other built-ins directly.
 
 ### Arguments
 
@@ -983,9 +983,40 @@ stock[item] require "unknown item" -= 1
 
 ## Ranges
 
-`1..=10` goes from 1 to 10 included, `0..<10` from 0 to 9. The type is `range`. If the end is before the start, it is empty. `r count` is the number of values, `r isEmpty` tells if there is none and `r list` makes a list of them. `map`, `where`, `sort` and `reduce` can be used directly and give a list.
+`1..=10` goes from 1 to 10 included, `0..<10` from 0 to 9. The type is `range`. If the end is before the start, it is empty. `r count` is the number of values, `r isEmpty` tells if there is none, `r at 2` gives an optional value and `r list` makes a list of them. `map`, `where`, `sort` and `reduce` can be used directly and give a list.
 
 A range has a lower priority than calculations, so `0..<n + 1` is `0..<(n + 1)` but `(1..=3) list` needs brackets, or `1..=3 \ list`.
+
+## Flows
+
+A flow gives values one after the other, and calculates each one only when it is needed. It can have no end. `flow` makes one from a range or a list, and `list` puts its values in a list:
+
+```
+1..=inf \ flow \ map @x => x * x \ take 3 \ list      // [1, 4, 9]
+
+func n: int 'multiples' -> int-flow
+  => 1..=inf \ flow \ map @i => i * n
+
+7 multiples \ loop @x {
+  x > 30 ? break
+  x print
+}
+```
+
+The type is written `int-flow`, like any [generic type](#generics).
+
+| Function | |
+|---|---|
+| `f map g`, `f where g`, `f take 3`, `f skip 3` | another flow. Nothing is calculated yet. |
+| `f first` | optional value, calculating only what is needed to find it |
+| `f isEmpty` | whether there is no value, in the same way |
+| `f list`, `f count`, `f reduce 0; '+'` | go through all the values, so they never finish if the flow has no end |
+| `f loop ...` | goes through the values, until `break` or `return` |
+
+- **A flow describes how to obtain the values, and does not keep them.** It starts again each time it is used, so it is possible to count the values and then go through them. They are calculated twice, and a function using `print` or `random` is called twice. To calculate them only once, make a list.
+- Without `flow`, `map`, `where`, `sort` and `reduce` calculate all the values immediately, so they refuse a range without end.
+- To sort a flow or to read a value by its index, make a list first.
+- Flows are written in Append, in [flow.ap](stdlib/flow.ap).
 
 ## Control flow
 
@@ -1228,6 +1259,6 @@ A returned value is used, so it causes no warning. A call to a function defined 
 
 ## Not available yet
 
-- traits, effects, `async`, enumerators
+- traits, effects, `async`
 
 See [development ideas](IDEAS.md) for open questions about the language, standard library and backends.

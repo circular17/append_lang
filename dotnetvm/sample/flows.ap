@@ -1,0 +1,31 @@
+// A flow calculates its values one after the other, when they are needed
+
+let squares = 1..=inf \ flow \ map @x => x * x
+squares take 5 \ list \ print
+
+// All the prime numbers
+func n: int 'isPrime' -> bool {
+  n < 2 ? return no
+  var divisor = 2
+  divisor * divisor <= n loop {
+    n mod divisor = 0 ? return no
+    divisor += 1
+  }
+  yes
+}
+
+let primes = 1..=inf \ flow \ where isPrime
+primes take 10 \ list \ print
+"The first prime after 1000 is {primes where @p => p > 1000 \ first \ default 0}" print
+
+// It starts again each time it is used
+let few = primes take 3
+"{few count} values:" print
+few loop print
+
+// break ends the loop, although the flow has no end
+squares loop @s {
+  s > 50 ? break
+  s mod 2 = 0 ? next
+  "{s} is odd" print
+}

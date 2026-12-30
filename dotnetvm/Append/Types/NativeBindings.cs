@@ -17,6 +17,10 @@ namespace Append.Types
             if (result == TypeId.None)
                 throw new CompileException($"Declare the return type of the native function '{name}'.", function.Position);
 
+            if (name == "at" && args is [TypeId.Range, TypeId.Int]
+                && types.GetTypeDef(result) is OutcomeTypeDef { CanFail: false, ValueType: TypeId.Int } found)
+                return Binary((range, i) => RangeValue.At(range, i.Data.Int, found, result));
+
             if (name == "slice" && args is [var source, TypeId.Range] && source == result
                 && (source == TypeId.String || types.GetTypeDef(source) is ListTypeDef))
                 return Binary(Indexing.Slice);

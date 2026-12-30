@@ -71,6 +71,7 @@ namespace Append.Test
             TestSession();
             TestDrawings();
             TestPlay();
+            TestFlows();
             TestTagContent();
             TestAngle();
             TestMixedNumbers();
@@ -702,7 +703,7 @@ namespace Append.Test
             Fails("var a = [1, 2]\na[-1]", "line 2, column 2: There is no element -1: the list goes from 0 to 1.");
             Fails("var a: [int]\na[0] := 1", "line 2, column 6: There is no element 0: the list is empty.");
             Fails("var a = [1]\na[3] += 1", null);
-            Fails("5 loop { }", "line 1, column 1: 'loop' applies to a condition, a list, a range or a dictionary but the value is of type int.");
+            Fails("5 loop { }", "line 1, column 1: 'loop' applies to a condition, a list, a range, a dictionary or a flow but the value is of type int.");
             Fails("yes loop @x { }", "line 1, column 1: There is no value to use, as the loop repeats while a condition is true.");
             Fails("[1] loop @x { }\nx", "line 2, column 1: There is no variable 'x' here.");
             Fails("[1] loop | 1 -> ()", "line 1, column 10: Some values are not handled, add a case '| _ -> ...'.");
@@ -2717,6 +2718,49 @@ namespace Append.Test
                     Drawings.DrawingFunctions.Open = usual;
                 }
             }
+        }
+
+        /// <summary>
+        /// Values that are calculated one after the other, when they are needed
+        /// </summary>
+        private void TestFlows()
+        {
+            Gives("1..=inf \\ flow \\ map @x => x * x \\ take 3 \\ list", "[1, 4, 9]");
+            Gives("[5, 6] flow \\ list", "[5, 6]");
+            Gives("let e: [int] = []\nlet f = e flow\n(f list, f count, f isEmpty, f first)", "([], 0, yes, #none)");
+            Gives("let f = (1..=10) flow\n(f count, f isEmpty, f first, f where @x => x mod 5 = 0 \\ list)", "(10, no, #ok 1, [5, 10])");
+            Gives("let f = (1..=5) flow\n(f skip 2 \\ list, f skip 9 \\ list, f skip (-1) \\ count, f take 0 \\ list, f take 9 \\ count, f take inf \\ count)", "([3, 4, 5], [], 5, [], 5, 5)");
+            Gives("[\"a\", \"bc\"] flow \\ map @s => s count \\ list", "[1, 2]");
+            Gives("(1..=4) flow \\ reduce 0; '+'", "10");
+            Gives("(1..=3) flow \\ reduce \"\"; (@s; @n => \"{s}{n}\")", "\"123\"");
+            Gives("func n: int 'multiples' -> int-flow => 1..=inf \\ flow \\ map @i => i * n\n7 multiples \\ skip 2 \\ first", "#ok 21");
+            Gives("func f: int-flow 'total' => f reduce 0; '+'\n[1, 2] flow \\ total", "3");
+            Gives("0..<20000 \\ flow \\ map @x => x + 1 \\ where @x => x mod 2 = 0 \\ count", "10000");
+            Gives("1..=inf \\ flow \\ skip 20000 \\ first", "#ok 20001");
+            Gives("[[1, 2], [3]] flow \\ map @l => l count \\ list", "[2, 1]");
+            Gives("var a = [1, 2]\nlet f = a flow\na := [3]\nf list", "[1, 2]");
+
+            // nothing is calculated before it is needed, and it is calculated again each time
+            Prints("let f = 1..=inf \\ flow \\ map @x => { \"get {x}\" print\nx }\n\"start\" print\nf take 2 \\ list \\ print\nf first \\ print", "start\nget 1\nget 2\n[1, 2]\nget 1\n#ok 1\n");
+
+            Prints("1..=inf \\ flow \\ loop @x {\n  x = 2 ? next\n  x > 4 ? break\n  x print\n}", "1\n3\n4\n");
+            Prints("[\"a\", \"b\"] flow \\ loop | \"a\" -> \"first\" print | _ -> \"other\" print", "first\nother\n");
+            Prints("(1..=2) flow \\ loop print", "1\n2\n");
+            Prints("(1..=2) flow \\ loop { \"hip\" print }", "hip\nhip\n");
+            Prints("[(1, \"a\"), (2, \"b\")] flow \\ loop (@n, @s) { \"{n}{s}\" print }", "1a\n2b\n");
+            Prints("let f = (1..=2) flow\nf loop @x { f loop @y { \"{x}{y}\" print } }", "11\n12\n21\n22\n");
+            Gives("func f: int-flow 'find' -> int {\n  f loop @x { x > 5 ? return x }\n  0\n}\n(1..=inf) flow \\ find", "6");
+            Gives("{ (0..<3) flow \\ map @i => [1, 2][i] \\ list } \\ catch", "#err \"There is no element 2: the list goes from 0 to 1.\"");
+            Gives("func () 'total' { var t = 0\n(0..<9) flow \\ map @i => [1, 2][i] \\ loop @x { t += x }\nt }\n() total except 7", "7");
+
+            Gives("((5..=7) at 1, (5..=7) at 3, (5..=7) at (-1), (1..=inf) at 9, (3..<3) at 0)", "(#ok 6, #none, #none, #ok 10, #none)");
+
+            Fails("1..=inf \\ map @x => x * x \\ take 3", "line 1, column 11: 'map' would never end, as the range 1..=inf has no end. To calculate only the values that are needed, write '\\ flow' before '\\ map'.");
+            Fails("1..=inf \\ sort '<'", "line 1, column 11: 'sort' would never end, as the range 1..=inf has no end.");
+            Fails("(1..=3) flow \\ sort '<'", "line 1, column 16: 'sort' applies to a list, a range or a dictionary but the value is of type int-flow. To use it, write '\\ list' first.");
+            Fails("5 flow", "line 1, column 3: There is no function 'flow' for (int). It exists for (range) or ([any T]).");
+            Fails("type flow = int", "line 1, column 1: The type 'flow' is already defined.");
+            Gives("type T-list2 = [T]\nlet flow = 3\nflow", "3");
         }
 
         private void TestTagContent()

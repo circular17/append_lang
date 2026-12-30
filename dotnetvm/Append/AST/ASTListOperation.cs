@@ -119,6 +119,9 @@ namespace Append.AST
         {
             if (source.Object is RangeValue range)
             {
+                if (range.End == Number.Infinity)
+                    throw new RunException($"'{Name}' would never end, as the range {range} has no end." 
+                        + (Name is Map or Where ? $" To calculate only the values that are needed, write '\\ flow' before '\\ {Name}'." : ""));
                 for (long i = 0; i < range.Count; i++)
                     yield return Value.FromInt(range.Start + i);
             }
