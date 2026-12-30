@@ -11,6 +11,7 @@ namespace Append.Test
 
         public bool IsClosed => _count == imageCount;
         public double Time => _count * 0.5;
+        public Point CanvasSize => canvas.PlaceIn(new(900, 900)).Size;
 
         /// <summary>
         /// The right key is held from the second image, and there is a click on the third one
@@ -18,12 +19,11 @@ namespace Append.Test
         public WindowInput ReadInput()
         {
             WindowKey right = new("right");
-            var size = canvas.PlaceIn(new(900, 900)).Size;
             return _count switch
             {
-                0 => new([], [], new(0, 0), false, size),
-                1 => new([right, new("letter", 'q')], [right, new("digit", 4)], new(3, 4), false, size),
-                _ => new([right], [], new(5, 6), true, size)
+                0 => new([], [], new(0, 0), false, CanvasSize),
+                1 => new([right, new("letter", 'q')], [right, new("digit", 4)], new(3, 4), false, CanvasSize),
+                _ => new([right], [], new(5, 6), true, CanvasSize)
             };
         }
 

@@ -13,13 +13,12 @@ type input = {.
   canvas: float^2
 }
 
-// Second parameter of 'play', where T is the type of the state. The canvas has either a fixed size, enlarged to fit in the window,
-// or a number of units per inch. The size of the window is a part of the screen, or in units of 1/96 inch.
-type T-playOptions = {.
-  title: string = app.name
-  canvas: #fit float^2 | #dpi float = #fit (800, 600)
-  windowSize: percent | int^2 = 80%
-  fullscreen: bool = no
+// What a game does: 'step' gives the new state, of type T, then 'draw' shows it.
+type T-playFunctions = {.
   draw: (T => (drawing | [drawing]))
   step: (T; input => T)
 }
+
+// Opens a window until the user closes it, and gives the last state.
+any T func start: T 'play' functions: T-playFunctions; options: windowOptions -> T native
+any T func start: T 'play' functions: T-playFunctions -> T => start play functions; {. }

@@ -5,16 +5,17 @@ using Append.Types;
 namespace Append.AST
 {
     /// <summary>
-    /// Shows in a window what a function gives according to the time: "size animate f"
+    /// Shows in a window what a function gives according to the time and the size of the canvas: "f animate options"
     /// </summary>
-    internal class ASTAnimate(ASTNode size, ASTNode function, string title) : ASTNode
+    /// <param name="sizeType">Type of the second parameter of the function</param>
+    internal class ASTAnimate(ASTNode function, ASTNode options, TypeId sizeType) : ASTNode
     {
         /// <summary>
         /// What is kept in the evaluation stack while the function is called
         /// </summary>
         private record Progress(IDrawingWindow Window, FunctionValue Function);
 
-        private readonly ASTNode[] _parameters = [size, function];
+        private readonly ASTNode[] _parameters = [function, options];
 
         internal override string? CalledFunctionName => DrawingFunctions.Animate;
 
@@ -34,9 +35,10 @@ namespace Append.AST
                     return (ASTSignal.Enter, _parameters[1]);
 
                 case 2:
-                    var function = FunctionValue.Of(context.Value);
+                    var options = context.Value;
                     context.PopValue();
-                    var window = DrawingFunctions.Open(new(title, DrawingFunctions.FitTo(context.Value), IsAnimated: true));
+                    var function = FunctionValue.Of(context.Value);
+                    var window = DrawingFunctions.Open(GameFunctions.ReadOptions(options, isAnimated: true));
                     context.Own(window);
                     return NextImage(context, new Progress(window, function), ref step);
 
@@ -62,6 +64,9 @@ namespace Append.AST
             context.Value = new Value(TypeId.Void, default, progress);
             context.PushValue();
             context.Value = Value.FromFloat(progress.Window.Time);
+            context.PushValue();
+            var size = progress.Window.CanvasSize;
+            context.Value = Value.FromObject(new TupleValue([Value.FromFloat(size.X), Value.FromFloat(size.Y)]), sizeType);
             context.PushValue();
             context.EnterFunctionValue(this, progress.Function, returnStep: step);
             return (ASTSignal.Enter, progress.Function.Function);

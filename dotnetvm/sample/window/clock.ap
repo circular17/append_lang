@@ -30,4 +30,4 @@ func time: float 'clock' -> [drawing] {
   ]
 }
 
-(400, 400) animate clock
+clock animate (400, 400)

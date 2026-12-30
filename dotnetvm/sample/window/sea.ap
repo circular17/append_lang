@@ -1,0 +1,28 @@
+// The sea fills the window, whatever its size. Enlarge the window, or press F11, to see more of it.
+
+// Height of the water, which goes down when it is positive
+func x: float 'wave' time: float -> float => 12 * (x / 70 + time) sin + 6 * (x / 31 - time * 1.7) sin
+
+func (@x: float, @y: float) 'boat' -> [drawing] => [
+  (x - 40, y - 15) rectangle (80, 20) \ color #brown
+  (x - 2, y - 85) rectangle (4, 70) \ color #brown
+  (x + 4, y - 80) rectangle (35, 45) \ color #red
+]
+
+// With #dpi, the size of the canvas changes with the window
+func time: float 'sea' (@width: float, @height: float) -> [drawing] {
+  let level = height * 60%, middle = width / 2
+  let water = 0..=(width / 8) int \ map @i => {
+    let x = i * 8.0
+    let y = level + (x wave time)
+    (x, y) rectangle (8, height - y) \ color #blue
+  }
+  let sky = [
+    (0, 0) rectangle (width, height) \ color #rgb (200, 230, 255)
+    (width - 70, 70) circle 35 \ color #yellow
+    (20, 20) text "{width decimals 0} x {height decimals 0}"
+  ]
+  sky ++ ((middle, level + (middle wave time)) boat) ++ water
+}
+
+sea animate {. title = "The sea", canvas = #dpi 96, windowSize = 60% }

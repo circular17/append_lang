@@ -221,6 +221,8 @@ namespace Append.Drawings
 
         private static readonly KeyboardKey[] _allKeys = [.. Enum.GetValues<KeyboardKey>().Where(k => k != KeyboardKey.Null).Distinct()];
 
+        public Point CanvasSize => _canvas.PlaceIn(FindArea()).Size;
+
         public WindowInput ReadInput()
         {
             List<KeyboardKey> pressed = [];

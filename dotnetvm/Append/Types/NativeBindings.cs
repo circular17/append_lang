@@ -1,4 +1,5 @@
 ﻿using Append.AST;
+using Append.Drawings;
 
 namespace Append.Types
 {
@@ -24,6 +25,15 @@ namespace Append.Types
                 return _ => new ASTNullaryIntrinsic(name, () => Value.FromFloat(Random.Shared.NextDouble()));
             if (name == "random" && args is [TypeId.Range] && result == TypeId.Int)
                 return Unary(RangeValue.Random);
+
+            if (name == "show" && args is [var drawings, _] && result == TypeId.Void
+                && types.GetTypeDef(drawings) is ListTypeDef { ElementType: TypeId.Drawing })
+                return Binary(DrawingFunctions.Show);
+            if (name == DrawingFunctions.Animate && args is [var scene, _] && result == TypeId.Void
+                && types.GetTypeDef(scene) is FunctionTypeDef { Parameters: [TypeId.Float, var sizeType] })
+                return p => new ASTAnimate(p[0], p[1], sizeType);
+            if (name == GameFunctions.Play && args is [var state, var functions, _] && state == result && types.GetTypeDef(functions) is RecordTypeDef game)
+                return GameFunctions.Bind(types, game);
 
             if (name == "slice" && args is [var source, TypeId.Range] && source == result
                 && (source == TypeId.String || types.GetTypeDef(source) is ListTypeDef))

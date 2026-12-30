@@ -20,7 +20,7 @@ func g: game 'stepGame' i: input -> game {
     let (@x, _) = i.mouse
     new.basket := x - 40
   }
-  new.basket := new.basket max 0 \ min 720
+  new.basket := new.basket clamp 0; 720
 
   new.appleY += 200 * i.seconds
   new.appleY > 380 ? {
@@ -31,6 +31,6 @@ func g: game 'stepGame' i: input -> game {
   return new
 }
 
-let startGame: game = {. basket = 360, appleX = 100, appleY = 0, score = 0 }
-let end = startGame play {. title = "Apples", canvas = #fit (800, 400), draw = drawGame, step = stepGame }
+let gameStart: game = {. basket = 360, appleX = 100, appleY = 0, score = 0 }
+let end = gameStart play {. draw = drawGame, step = stepGame }; {. title = "Apples", canvas = #fit (800, 400) }
 "Your score: {end.score}" print
