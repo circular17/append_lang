@@ -194,7 +194,9 @@ Any expression giving an `int`, `float`, `bool` or `string` can be in braces, in
 | `s has "ab"` | whether it contains this string or `codepoint` |
 | `s take 3`, `s takeLast 3` | the first or last code points |
 | `s skip 3`, `s skipLast 3` | the other ones |
-| `s first`, `s last`, `s at 5` | `codepoint?`, as there may be none |
+| `s[1]`, `s[#end 0]` | a single Unicode code point, with the same [index rules as lists](#indexes-and-slices) |
+| `s[1 ..< #end 0]`, `s slice r` | a substring selected by bounds or a range |
+| `s first`, `s last`, `s at 5`, `s at #end 1` | `codepoint?`, as there may be none |
 | `s codes` | `[codepoint]` |
 | `s chars` | `[string]`, what is seen as characters |
 | `["a", "b"] join ", "` | `"a, b"`. The list can also be a `[codepoint]` and the separator a `codepoint`. |
@@ -875,7 +877,7 @@ grid[1][0] := 9
 | Function | |
 |---|---|
 | `a count`, `a isEmpty` | number of elements, whether there is none |
-| `a first`, `a last`, `a at 5` | optional value: `#ok` or `#none` |
+| `a first`, `a last`, `a at 5`, `a at #end 1` | optional value: `#ok` or `#none` |
 | `a slice 1; 3` | exactly three elements starting at index 1 |
 | `a take 3`, `a takeLast 3` | the first or last elements, or all of them if there are fewer |
 | `a skip 3`, `a skipLast 3` | the other ones |
@@ -887,6 +889,29 @@ grid[1][0] := 9
 | `a where @x => x > 1` | elements for which it is true |
 | `a sort '<'` | sorted list, the function telling if the first value goes before the second. Equal elements stay in the same order. |
 | `a reduce 0; '+'` | combines all the elements, starting with a value: `((0 + a) + b) + c` |
+
+### Indexes and slices
+
+An `int` counts from the beginning. An `#end int` counts from the last element. Both start at zero and require finite, nonnegative offsets. Brackets raise an exception for an invalid index. The two overloads of `at` give `#none` instead.
+
+```
+let a = [10, 20, 30, 40]
+let p = #end 1
+a[p]                  // 30
+a at p                // #ok 30
+a at #end 4           // #none
+a[1 ..= #end 1]       // [20, 30]
+a[1 ..< #end 1]       // [20]
+a[#end 1 ..< 4]       // [30, 40]
+"hello"[1]            // "e" (codepoint)
+"hello"[1 ..< #end 0] // "ell" (string)
+```
+
+Write the two bounds directly inside the brackets. The collection, start and end are evaluated once, in that order. Both bounds must identify elements for `..=`. With `..<`, the end is excluded and an absolute bound can equal the length. Thus `a[4..<4]` above is empty. Reversed or out-of-bounds slices raise an exception. String positions count Unicode code points in either direction.
+
+For a stored `range`, use `a slice r` or `s slice r` with the same bounds checks. A range still has integer bounds. A dictionary always interprets the bracket contents as its key, even when the key is a range.
+
+A single list element can be changed with either kind of index, as in `values[#end 0] := 5`. Slices and string positions are read-only.
 
 For `a slice start; count`, the start and count must be finite and nonnegative. The entire slice must fit in the list. An empty slice at the end is valid. An invalid slice raises a runtime exception.
 

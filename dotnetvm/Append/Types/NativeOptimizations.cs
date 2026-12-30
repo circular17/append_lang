@@ -41,6 +41,13 @@ namespace Append.Types
                     _ => null
                 };
 
+            if (name == "at" && args.Length == 2 && types.GetTypeDef(args[1]) is TagTypeDef
+                { IsChoice: false, Tags: [{ Name: "end", ContentType: TypeId.Int }] }
+                && types.GetTypeDef(result) is OutcomeTypeDef { CanFail: false } item
+                && (source is ListTypeDef values && values.ElementType == item.ValueType
+                    || first == TypeId.String && item.ValueType == TypeId.Codepoint))
+                return a => Indexing.AtEnd(a[0], a[1], item, result);
+
             if (name is "first" or "last" && args.Length == 1
                 && types.GetTypeDef(result) is OutcomeTypeDef { CanFail: false } optional)
             {

@@ -315,8 +315,17 @@ namespace Append
                     }
                     else
                     {
-                        node.Type = ElementTypeOf(indexedType, node.Position);
-                        CheckValue(node, 1, scope, context, TypeId.Int, "index");
+                        node.Type = indexedType == TypeId.String ? TypeId.Codepoint : ElementTypeOf(indexedType, node.Position);
+                        // Dictionary keys above keep their ordinary meaning, including ranges.
+                        if (node.GetSubNode(1) is ASTCall { FunctionName: RangeValue.Included or RangeValue.Excluded,
+                            Parameters.Length: 2, IsQuoted: false } range)
+                        {
+                            CheckIndexArgument(range, 0, scope, context);
+                            CheckIndexArgument(range, 1, scope, context);
+                            return new ASTIndexSlice(node.GetSubNode(0), range.FunctionName, range.Parameters)
+                                { Type = indexedType, Position = node.Position };
+                        }
+                        CheckIndexArgument(node, 1, scope, context);
                     }
                     if (IsPure(node.GetSubNode(1)))
                         Borrow(node.GetSubNode(0));
@@ -898,7 +907,19 @@ namespace Append
 
         private TypeId ElementTypeOf(TypeId type, int position)
             => FindList(type)?.ElementType ?? throw new CompileException(
-                $"An index applies to a list or a dictionary but the value is of type {NameOf(type)}.", position);
+                $"An index applies to a list, a string or a dictionary but the value is of type {NameOf(type)}.", position);
+
+        private TypeId CheckIndexArgument(ASTNode parent, int index, Scope scope, Context context)
+        {
+            var end = FindSingleTagType(Types.FindTag("end", TypeId.Int));
+            var type = CheckSubNode(parent, index, scope, context, used: true, tail: false, [TypeId.Int, end]);
+            if (type != TypeId.Int && type != end)
+                throw new CompileException(type == TypeId.Range
+                    ? "Use 'xs slice r' for a range or write the bounds directly, for example xs[1 ..< 3]."
+                    : $"An index must be an int or #end int. This value is of type {NameOf(type)}.",
+                    PositionOf(parent.GetSubNode(index), parent));
+            return type;
+        }
 
         private void CheckList(ASTList list, Scope scope, Context context, IReadOnlyCollection<TypeId>? expected)
         {
@@ -1078,9 +1099,13 @@ namespace Append
                 }
                 else
                 {
+                    if (type == TypeId.String)
+                        throw new CompileException("A string cannot be modified by index.", write.Position);
                     type = ElementTypeOf(type, write.Position);
-                    CheckValue(write, indexCount++, scope, context, TypeId.Int, "index");
-                    access.IndexVariable = context.Container.AddLocalVariable("", "", TypeId.Int);
+                    if (access.Index is ASTCall { FunctionName: RangeValue.Included or RangeValue.Excluded })
+                        throw new CompileException("A slice cannot be modified. Assign to a single element.", write.Position);
+                    var indexType = CheckIndexArgument(write, indexCount++, scope, context);
+                    access.IndexVariable = context.Container.AddLocalVariable("", "", indexType);
                 }
 
             var target = write.Path[^1].FieldName is string fieldName ? $"field '{fieldName}'" 

@@ -1,5 +1,9 @@
 # Change Log
 
+## 0.1.10
+
+- Highlight range operators in slices such as `xs[1 ..= #end 1]` and distinguish square brackets.
+
 ## 0.1.9
 
 - Highlight equality and inequality as comparison operators, including between function values.

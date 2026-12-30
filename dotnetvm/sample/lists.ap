@@ -30,6 +30,13 @@ found slice 0; size \ print
 // first and last come from stdlib/list.ap
 "{found count} primes, sum {found sum}, first {found first}, last {found last}" print
 
+// Count from the end or keep the bounds in a range.
+found[#end 1] print
+found at #end 10 \ default 0 \ print
+found[1 ..< #end 0] print
+let middle = 3..=6
+found slice middle \ print
+
 // A copy is independent
 var copy = found
 copy[0] := 100

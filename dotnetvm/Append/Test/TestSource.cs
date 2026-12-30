@@ -29,6 +29,7 @@ namespace Append.Test
             TestPipeAfterElse();
             TestStandardLibrary();
             TestLists();
+            TestIndexing();
             TestListCopies();
             TestLoopOnValues();
             TestListErrors();
@@ -456,6 +457,7 @@ namespace Append.Test
         {
             // Check dispatch as well as results, so two runs of the same path cannot pass unnoticed.
             string[] calls = [
+                "[1] at #end 0", "\"hi\" at #end 1",
                 "[1] isEmpty", "[1] first", "[1] last", "[1] has 1", "[1] without 1", "[1] dropAt 0",
                 "[1] take 1", "[1] skip 1", "[1] takeLast 1", "[1] skipLast 1",
                 "\"a\" isEmpty", "\"a\" first", "\"a\" last", "\"a\" takeLast 1", "\"a\" skipLast 1",
@@ -508,6 +510,42 @@ namespace Append.Test
             Reject("any T func xs: [T] 'count' -> bool native",
                 "No native implementation for any T func xs: [T] 'count' -> bool native.");
             Reject("func x: int 'unknown' native", "Declare the return type of the native function 'unknown'.");
+        }
+
+        private void TestIndexing()
+        {
+            Gives("let p = #end 1\nlet a = [10, 20, 30]\n(a[p], a at p, a[#end 0], a at #end 3)", "(20, #ok 20, 30, #none)");
+            Gives("var a: [int]\n(a at #end 0, a[0..<0])", "(#none, [])");
+            Gives("([1] at #end (-1), [1] at #end undef, [1] at #end inf)", "(#none, #none, #none)");
+            Gives("let f: ([int]; #end int => int?) = 'at'\n[5, 6] f #end 1", "#ok 5");
+            Gives("var a = [[1], [2]]\nvar b = a[#end 1..=#end 0]\nb[#end 0][#end 0] += 5\n(a, b)",
+                "([[1], [2]], [[1], [7]])");
+            Gives("let a = [1, 2, 3, 4]\n(a[1 ..= #end 1], a[1 ..< #end 1], a[#end 1 ..< 4], a[4..<4])",
+                "([2, 3], [2], [3, 4], [])");
+            Gives("let r = 1..=2\n([1, 2, 3] slice r, \"abc\" slice r)", "([2, 3], \"bc\")");
+            Gives("([1..=3 -> 4][1..=3], [#end 0 -> 9][#end 0])", "(#ok 4, #ok 9)");
+            Gives("var n = 0\nfunc () 'tick' -> int { n += 1\n n }\nlet a = [0, 1, 2, 3][() tick ..= () tick]\n(a, n)", "([1, 2], 2)");
+
+            const string text = "\"a\U0001F600b\"";
+            Gives(text + "[1] = #128512", "yes");
+            Gives(text + "[#end 1] = #128512", "yes");
+            Gives(text + " at #end 1", "#ok \"\U0001F600\"");
+            Gives(text + "[1 ..= #end 1]", "\"\U0001F600\"");
+            Gives(text + "[#end 1 ..< #end 0]", "\"\U0001F600\"");
+            Gives(text + " slice (1..<3)", "\"\U0001F600b\"");
+            Gives(text + "[3..<3]", "\"\"");
+            Gives("(\"\" at #end 0, \"x\" at #end (-1), " + text + " at #end 3)", "(#none, #none, #none)");
+            Gives("\"hello\"[1] except #63", "\"e\"");
+            Fails("\"abc\"[3]", "line 1, column 6: Index 3 is out of bounds for this string.");
+            Fails("\"abc\"[1..= #end 3]", "line 1, column 6: Index #end 3 is out of bounds for this string.");
+            Fails("[1,2][#end 3]", "line 1, column 6: Index #end 3 is out of bounds for a length of 2.");
+            Fails("[1,2][1..=0]", "line 1, column 6: The end of the slice is before its start.");
+            Fails("[1,2][0..=2]", "line 1, column 6: Index 2 is out of bounds for a length of 2.");
+            Fails("[1,2] slice (1..<0)", "line 1, column 7: The end of the slice is before its start.");
+            Fails("[1][#end 1.0]", "line 1, column 5: An index must be an int or #end int. This value is of type #end float.");
+            Fails("let r = 0..<1\n[1,2][r]", "line 2, column 7: Use 'xs slice r' for a range or write the bounds directly, for example xs[1 ..< 3].");
+            Fails("var a = [1]\na[0..=0] := [2]", "line 2, column 10: A slice cannot be modified. Assign to a single element.");
+            Fails("var line = \"hi\"\nline[0] := #35", "line 2, column 9: A string cannot be modified by index.");
         }
 
         private void TestLists()
@@ -635,8 +673,8 @@ namespace Append.Test
             Fails("[, ]", null);
             Fails("var a = [1]\na[]", "line 2, column 2: Expecting one index.");
             Fails("var a = [1]\na[0, 0]", "line 2, column 2: Expecting one index.");
-            Fails("var a = [1]\na[\"a\"]", "line 2, column 3: The index is of type int but the value is of type string.");
-            Fails("var a = 1\na[0]", "line 2, column 2: An index applies to a list or a dictionary but the value is of type int.");
+            Fails("var a = [1]\na[\"a\"]", "line 2, column 3: An index must be an int or #end int. This value is of type string.");
+            Fails("var a = 1\na[0]", "line 2, column 2: An index applies to a list, a string or a dictionary but the value is of type int.");
             Fails("var a = [1]\na[0][0] := 1", null);
             Fails("var a = [1]\na[0] := \"a\"", "line 2, column 9: The element of 'a' is of type int but the value is of type string.");
             Fails("[1][0] := 2", null);

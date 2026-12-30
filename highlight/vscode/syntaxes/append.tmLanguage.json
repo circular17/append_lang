@@ -15,6 +15,8 @@
 		{ "name": "support.variable.property.append", "match": "(?<![\\w.])app\\.(folder|culture|arguments|lineEnding)\\b" },
 		{ "include": "#keywords" },
 		{ "include": "#types" },
+		{ "name": "punctuation.section.brackets.append", "match": "\\[|\\]" },
+		{ "name": "keyword.operator.range.append", "match": "\\.\\.[=<]" },
 		{ "name": "punctuation.separator.append", "match": ";" },
 		{ "name": "keyword.operator.comparison.append", "match": "!=|(?<![<>:+*/\\\\-])=(?!>)" },
 		{ "include": "#operators" }

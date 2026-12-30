@@ -2,7 +2,9 @@ any T func xs: [T] 'count' -> int native
 any T func xs: [T] 'at' index: int -> T? native
 any T func xs: [T] '++' ys: [T] -> [T] native
 any T func xs: [T] 'slice' start: int; count: int -> [T] native
+any T func xs: [T] 'slice' bounds: range -> [T] native
 
+any T func xs: [T] 'at' index: #end int -> T? => (#ok xs[index]) except #none
 any T func xs: [T] 'isEmpty' -> bool => xs count = 0
 any T func xs: [T] 'first' -> T? => xs at 0
 any T func xs: [T] 'last' -> T? => xs at (xs count - 1)
