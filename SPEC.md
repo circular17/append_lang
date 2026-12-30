@@ -913,6 +913,7 @@ grid[1][0] := 9
 | `=`, `!=`, `string`, `print` | |
 | `a map @x => x * 2`, `a map @.name` | list of the results |
 | `a where @x => x > 1` | elements for which it is true |
+| `a while @x => x > 1` | elements before the first one for which it is false |
 | `a sort '<'` | sorted list, the function telling if the first value goes before the second. Equal elements stay in the same order. |
 | `a reduce 0; '+'` | combines all the elements, starting with a value: `((0 + a) + b) + c` |
 
@@ -1020,18 +1021,28 @@ func n: int 'multiples' -> int-flow
 }
 ```
 
+With a function, `flow` starts from any value, and the function gives the next one from the previous one:
+
+```
+1 flow @x => x * 2 \ while @x => x < 100 \ list      // [1, 2, 4, 8, 16, 32, 64]
+(0, 1) flow ((@a, @b) => (b, a + b)) \ map (@a, _) => a \ take 8 \ list
+                                      // [0, 1, 1, 2, 3, 5, 8, 13]
+```
+
 The type is written `int-flow`, like any [generic type](#generics).
 
 | Function | |
 |---|---|
 | `f map g`, `f where g`, `f take 3`, `f skip 3` | another flow. Nothing is calculated yet. |
+| `f while @x => x < 100` | another flow, that stops at the first value for which it is false, whereas `where` continues |
 | `f first` | optional value, calculating only what is needed to find it |
 | `f isEmpty` | whether there is no value, in the same way |
 | `f list`, `f count`, `f reduce 0; '+'` | go through all the values, so they never finish if the flow has no end |
 | `f loop ...` | goes through the values, until `break` or `return` |
 
 - **A flow describes how to obtain the values, and does not keep them.** It starts again each time it is used, so it is possible to count the values and then go through them. They are calculated twice, and a function using `print` or `random` is called twice. To calculate them only once, make a list.
-- Without `flow`, `map`, `where`, `sort` and `reduce` calculate all the values immediately, so they refuse a range without end.
+- Without `flow`, `map`, `where`, `sort` and `reduce` calculate all the values immediately, so they refuse a range without end. `while` gives a list as well, but stops by itself: `1..=inf \ while @x => x * x < 50`.
+- `while` is not a reserved word, and does not repeat instructions: write `x < 10 loop { ... }`.
 - To sort a flow or to read a value by its index, make a list first.
 - Flows are written in Append, in [flow.ap](stdlib/flow.ap).
 
