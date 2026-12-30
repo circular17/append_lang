@@ -270,9 +270,13 @@ a \= double        // a := a \ double
 
 let pi = 3.14      // cannot change
 let list = [1, 2]  // neither can its elements
+
+let x = 2, y = x * 3
 ```
 
 `=` defines a variable or compares, `:=` changes a variable. `\=` applies functions to the variable and stores the result, as `+=` does with an addition: `list \= where @x => x > 0 \ sort '<'`. A variable is visible from its definition to the end of its block. An inner block can define another variable with the same name.
+
+Several variables can be defined with one `let` or `var`, separated by commas. Each one has its own value or type, and can use the previous ones. There can be an end of line after a comma. To name the values that a value contains, as in `let (@a, @b) = point`, use a separate `let`.
 
 Only what is defined with `var` can be modified. This is not the case of `let`, of the parameters of functions, and of the values named with `@x` in a loop, a pattern or a lambda. As values are copied, it is always possible to have a variable with the same value:
 

@@ -79,6 +79,7 @@ namespace Append.Test
             TestProperties();
             TestDefaultFields();
             TestWith();
+            TestSeveralDeclarations();
             TestOwnText();
             TestSharedLists();
             TestAmbiguousCalls();
@@ -2974,6 +2975,30 @@ namespace Append.Test
             Fails("let n = 3\nlet x = 1.5\nlet d: decimal = 2.5\nn ^ d", null);
             Fails("var n = 1\nn += 1.5", null);
             Fails("func a: float 'f' b: float => a\nlet n = 1\nn f 2.5", "line 3, column 3: There is no function 'f' for (int, float). To convert the int, write 'float' after it: 'n float'.");
+        }
+
+        private void TestSeveralDeclarations()
+        {
+            Gives("let a = 2, b = a * 3\n(a, b)", "(2, 6)");
+            Gives("let x: float = 10, y: float = 7\n(x, y)", "(10.0, 7.0)");
+            Gives("let list = [1, 2], point = (3, 4), r = {. a = 1, b = 2 }\n(list, point, r.b)", "([1, 2], (3, 4), 2)");
+            Gives("var a: int, b: string, c = 5\na := 1\nb := \"x\"\nc += a\n(a, b, c)", "(1, \"x\", 6)");
+            Gives("let a = 1,\n  b = 2,\n\n  c = 3\na + b + c", "6");
+            Gives("func n: int 'f' -> int { let i = n, j = i + 1\ni * j }\n4 f", "20");
+            Gives("let f = @x: int => x + 1, b = 2\n5 f + b", "8");
+            Gives("let k = 5 > 3 ? 1 else 2, l = [1, 2] map @x => x * 2 \\ count, m = k | 1 -> \"one\" | _ -> \"other\"\n(k, l, m)", "(1, 2, \"one\")");
+            Fails("var a, b: int", "line 1, column 6: Each variable has its own value or type, for example 'a: int, ...'.");
+            Fails("let a, b = 1", "line 1, column 6: A constant needs a value: 'let a = ...'.");
+            Fails("let a = 1, b", "line 1, column 13: A constant needs a value: 'let b = ...'.");
+            Fails("let a = 1, let b = 2", "line 1, column 12: After a comma, write only the name: 'let' applies to all the variables.");
+            Fails("var a = 1, let b = 2", "line 1, column 12: After a comma, write only the name: 'var' applies to all the variables. To use 'let', write it on another line.");
+            Fails("let (@a, @b) = (1, 2), c = 3", "line 1, column 24: To name the values that a value contains, write a separate 'let' on its own line.");
+            Fails("let c = 3, (@a, @b) = (1, 2)", "line 1, column 12: To name the values that a value contains, write a separate 'let' on its own line.");
+            Fails("let c = 3, [@a] = [1]", "line 1, column 12: To name the values that a value contains, write a separate 'let' on its own line.");
+            Fails("let a = 1, a = 2", "line 1, column 12: The variable 'a' is already defined in this block.");
+            Fails("let a = b, b = 2", "line 1, column 9: There is no variable 'b' here.");
+            Fails("let a = 1, b = 2\nb := 5", "line 2, column 1: 'b' cannot be modified, as it is defined with 'let'.");
+            Fails("var a = 1, b = 2\na := 5, b := 3", "line 2, column 7: Unexpected token ','");
         }
 
         private void TestWith()

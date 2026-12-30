@@ -48,8 +48,7 @@ func budget: decimal? 'leftAfter' spent: decimal
 // without argument, it is the example beside the program
 let path = app.arguments first \ default ([app.folder, "expenses.txt"] combinePath)
 let lines = path readLines \ require
-var expenses: [expense]
-var errors: [string]
+var expenses: [expense], errors: [string]
 lines without "" \ map readExpense \ loop
 | #err @message -> errors ++= [message]
 | @expense -> expenses ++= [expense]
