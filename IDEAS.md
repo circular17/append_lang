@@ -41,10 +41,6 @@ Decide how programs could call external libraries, including .NET APIs, and how 
 - Keep the values that are already calculated, for example with `primes remember`, instead of calculating them again. In Haskell every list does this, but the memory can fill up without a visible reason.
 - Give the values from a loop with `yield`.
 
-## Records
-
-- Add options to `play`, such as the title of the window. They would have default values, so that existing programs do not change.
-
 ## Web server
 
 Like `play`, a server could keep a state. A function would receive the state and a request, and give a response and the new state.

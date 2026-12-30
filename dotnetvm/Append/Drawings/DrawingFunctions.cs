@@ -40,9 +40,12 @@ namespace Append.Drawings
         private static readonly Point _defaultSize = new(800, 600);
 
         /// <summary>
-        /// Opens a window of the given size, telling whether what it shows changes with time
+        /// Opens a window of the given size and title, telling whether what it shows changes with time
         /// </summary>
-        internal static Func<Point, bool, IDrawingWindow> Open { get; set; } = (size, isAnimated) => new DrawingWindow(size, isAnimated);
+        internal static Func<Point, string, bool, IDrawingWindow> Open { get; set; } 
+            = (size, title, isAnimated) => new DrawingWindow(size, title, isAnimated);
+
+        internal const string DefaultTitle = "append";
 
         /// <param name="pairs">Types of two numbers: an int and a float can be mixed</param>
         public static IEnumerable<BinaryIntrinsic> MakeBinary(TypeId list, TypeId color, TypeId[] pairs)
@@ -117,17 +120,17 @@ namespace Append.Drawings
         private static Value ShowAll(Drawing[] drawings, Point size)
         {
             CheckSize(size);
-            using var window = Open(size, false);
+            using var window = Open(size, DefaultTitle, false);
             while (!window.IsClosed)
                 window.Draw(drawings);
             return Value.Void;
         }
 
-        internal static IDrawingWindow OpenWindow(Value size, bool isAnimated)
+        internal static IDrawingWindow OpenWindow(Value size, bool isAnimated, string title = DefaultTitle)
         {
             var point = ToPoint(size);
             CheckSize(point);
-            return Open(point, isAnimated);
+            return Open(point, title, isAnimated);
         }
 
         /// <param name="value">A drawing or a list of them</param>

@@ -695,16 +695,43 @@ namespace Append
         }
 
         /// <summary>
+        /// Name for a free type, that is not the one of a type of the program
+        /// </summary>
+        private string FindUnusedTypeName()
+        {
+            var free = "T";
+            while (GlobalScope.TryFindType(free, out _) || _definitions.ContainsKey(free) || _genericDefinitions.ContainsKey(free))
+                free += "T";
+            return free;
+        }
+
+        /// <summary>
+        /// Defines the type of the options of "play" as if it was written in the program
+        /// </summary>
+        private void CreatePlayOptions()
+        {
+            if (_genericDefinitions.ContainsKey(GameFunctions.OptionsTypeName))
+                return;
+            var definition = (ASTTypeDef)new Parser(GameFunctions.OptionsDefinition(FindUnusedTypeName())).Parse().GetSubNode(0);
+            CheckFreeNames(definition.FreeNames, definition);
+            _genericDefinitions.Add(definition.Name, definition);
+            foreach (var function in definition.Defaults)
+            {
+                function.Depth = 1;
+                FindSignature(function);
+                CheckGenericFunction(function, GlobalScope);
+            }
+        }
+
+        /// <summary>
         /// Defines the function "play" as if it was written in the program, except its body
         /// </summary>
         private void CreatePlay()
         {
             if (GlobalScope.FindGenericFunctions(GameFunctions.Play).Any())
                 return;
-            var free = "T";
-            while (GlobalScope.TryFindType(free, out _) || _definitions.ContainsKey(free) || _genericDefinitions.ContainsKey(free))
-                free += "T";
-            var function = (ASTFunction)new Parser(GameFunctions.PlayHeader(free) + " => start").Parse().GetSubNode(0);
+            CreatePlayOptions();
+            var function = (ASTFunction)new Parser(GameFunctions.PlayHeader(FindUnusedTypeName()) + " => start").Parse().GetSubNode(0);
             var makeInput = GameFunctions.MakeConverter(Types, FindType(GameFunctions.InputTypeName, function));
             var header = function.Generic!;
             function.Generic = new GenericHeader(header.FreeTypes, choice =>
@@ -1560,6 +1587,7 @@ namespace Append
         {
             foreach (var definition in definitions)
                 if (GlobalScope.TryFindType(definition.Name, out _) || _definitions.ContainsKey(definition.Name) 
+                    || definition.Name == GameFunctions.OptionsTypeName
                     || !(definition.FreeNames.Length == 0 ? _definitions : _genericDefinitions).TryAdd(definition.Name, definition)
                     || definition.FreeNames.Length == 0 && _genericDefinitions.ContainsKey(definition.Name))
                     throw new CompileException($"The type '{definition.Name}' is already defined.", definition.Position);
@@ -2170,6 +2198,31 @@ namespace Append
                 return $" The field '{missing}' is missing.";
             if (absent.Length > 0)
                 return $" The field '{absent[0]}' is missing. A default value is only used where the record is written.";
+            return "";
+        }
+
+        /// <summary>
+        /// Tells which field of a record is not suitable, if there is only one function. The type of its fields can be free.
+        /// </summary>
+        private string DescribeFields(ASTFunction[] functions, TypeId[] types)
+        {
+            if (functions is not [var function] || function.ParameterCount != types.Length)
+                return "";
+            var choice = new Dictionary<string, TypeId>();
+            for (int i = 0; i < types.Length; i++)
+            {
+                if (Types.GetTypeDef(function.Variables[i].TypeId) is not RecordTypeDef expected || Types.GetTypeDef(types[i]) is not RecordTypeDef actual)
+                {
+                    Unify(function.Variables[i].TypeId, types[i], choice);
+                    continue;
+                }
+                var description = DescribeFieldDifference(expected, [.. actual.FieldNames, .. expected.Definition?.Defaults.Select(d => d.Name) ?? []]);
+                if (description != "")
+                    return description;
+                foreach (var (name, type) in expected.FieldNames.Zip(expected.FieldTypes))
+                    if (Array.IndexOf(actual.FieldNames, name) is >= 0 and var index && !Unify(type, actual.FieldTypes[index], choice))
+                        return $" The field '{name}' is of type {NameOf(type)}.";
+            }
             return "";
         }
 
@@ -3040,7 +3093,7 @@ namespace Append
                     message += $" To apply it to a range, write for example '1..=6 \\ {call.FunctionName}'.";
                 else if (functions.Length > 0)
                     message += $" It exists for {string.Join(" or ", functions.Take(MaxSignatures).Select(Signature))}"
-                        + (functions.Length > MaxSignatures ? " or other types." : ".");
+                        + (functions.Length > MaxSignatures ? " or other types." : ".") + DescribeFields(functions, types);
                 throw new CompileException(message, call.Position);
             }
             if (function.ReturnType == TypeId.None)
