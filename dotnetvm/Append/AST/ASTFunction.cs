@@ -40,6 +40,11 @@ namespace Append.AST
         internal bool IsCalculation { get; init; }
 
         /// <summary>
+        /// Whether it gives the default value of a field of a type, without parameter
+        /// </summary>
+        internal bool IsDefault { get; init; }
+
+        /// <summary>
         /// Free types if the function is generic, otherwise null
         /// </summary>
         internal GenericHeader? Generic { get; set; }
