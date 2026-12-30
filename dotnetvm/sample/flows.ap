@@ -20,7 +20,7 @@ primes take 10 \ list \ print
 
 // From a value, with a function giving the next one
 1 flow @x => x * 2 \ while @x => x < 100 \ list \ print
-let fibonacci = (0, 1) flow ((@a, @b) => (b, a + b)) \ map (@a, _) => a
+let fibonacci = (0, 1) flow (@a, @b) => (b, a + b) \ map (@a, _) => a
 fibonacci take 10 \ list \ print
 
 // It starts again each time it is used

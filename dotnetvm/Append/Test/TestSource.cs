@@ -2775,7 +2775,7 @@ namespace Append.Test
             // from a value and a function giving the next one
             Gives("1 flow @x => x * 2 \\ take 5 \\ list", "[1, 2, 4, 8, 16]");
             Gives("\"a\" flow @s => \"{s}b\" \\ take 3 \\ list", "[\"a\", \"ab\", \"abb\"]");
-            Gives("(0, 1) flow ((@a, @b) => (b, a + b)) \\ map (@a, _) => a \\ take 8 \\ list", "[0, 1, 1, 2, 3, 5, 8, 13]");
+            Gives("(0, 1) flow (@a, @b) => (b, a + b) \\ map (@a, _) => a \\ take 8 \\ list", "[0, 1, 1, 2, 3, 5, 8, 13]");
             Gives("func n: int 'double' => n * 2\n1 flow double \\ skip 3 \\ first", "#ok 8");
             Gives("1 flow @x => x + 1 \\ skip 20000 \\ first", "#ok 20001");
             Prints("1 flow @x => { \"after {x}\" print\nx + 1 } \\ take 2 \\ list \\ print", "after 1\n[1, 2]\n");

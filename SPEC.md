@@ -1025,7 +1025,7 @@ With a function, `flow` starts from any value, and the function gives the next o
 
 ```
 1 flow @x => x * 2 \ while @x => x < 100 \ list      // [1, 2, 4, 8, 16, 32, 64]
-(0, 1) flow ((@a, @b) => (b, a + b)) \ map (@a, _) => a \ take 8 \ list
+(0, 1) flow (@a, @b) => (b, a + b) \ map (@a, _) => a \ take 8 \ list
                                       // [0, 1, 1, 2, 3, 5, 8, 13]
 ```
 
