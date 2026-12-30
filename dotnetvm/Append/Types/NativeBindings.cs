@@ -26,9 +26,15 @@ namespace Append.Types
             if (name == "random" && args is [TypeId.Range] && result == TypeId.Int)
                 return Unary(RangeValue.Random);
 
-            if (name == "show" && args is [var drawings, _] && result == TypeId.Void
-                && types.GetTypeDef(drawings) is ListTypeDef { ElementType: TypeId.Drawing })
-                return Binary(DrawingFunctions.Show);
+            if (result == TypeId.Drawing && args is [var first, var second] && DrawingFunctions.Find(name, first, second, types) is { } draw)
+                return Binary(draw);
+            if (args is [var drawings, _] && types.GetTypeDef(drawings) is ListTypeDef { ElementType: TypeId.Drawing })
+            {
+                if (name == "show" && result == TypeId.Void)
+                    return Binary(DrawingFunctions.Show);
+                if (name == "svg" && result == TypeId.String)
+                    return Binary(DrawingFunctions.ToSvg);
+            }
             if (name == DrawingFunctions.Animate && args is [var scene, _] && result == TypeId.Void
                 && types.GetTypeDef(scene) is FunctionTypeDef { Parameters: [TypeId.Float, var sizeType] })
                 return p => new ASTAnimate(p[0], p[1], sizeType);

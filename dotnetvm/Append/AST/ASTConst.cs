@@ -8,6 +8,7 @@ namespace Append.AST
 
         /// <summary>
         /// Numeric or code point literal as written, preserving precision and control characters.
+        /// An integer too large to be an int is a decimal with a literal.
         /// </summary>
         public string? Literal { get; init; }
 
@@ -19,8 +20,6 @@ namespace Append.AST
 
         internal override string ToString(int surroundingPriority) 
             => Value.TypeId == TypeId.Codepoint && Literal != null ? Literal
-                : Value.TypeId == TypeId.Decimal && DecimalNumber.IsFinite(Value) && Value.ToString() is var number && !number.Contains('.') && !long.TryParse(number, out _)
-                ? number + ".0" // too large to be written as an integer
                 : Value.TypeId is TypeId.String or TypeId.Codepoint ? StringTypeDef.Escape(Value.ToString()) : Value.ToString();
     }
 }

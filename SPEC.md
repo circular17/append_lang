@@ -37,6 +37,8 @@ They are not needed either after `#` for a tag, or after `@` where a value takes
 
 An integer written in the program can be a `float` where an `int` is not suitable: `2.5 * 2`, `[1, 2.5]`, `var price: float = 5`. It must be exactly the same number, otherwise it is an error.
 
+An integer written in the program that is too large for an `int`, like `9223372036854775807`, is a [`decimal`](#decimal-numbers), up to `79228162514264337593543950335`. It can also be a `float` where a `decimal` is not suitable, if it is exactly the same number.
+
 In a calculation or a comparison, an `int` takes the type of the other number. With a variable `n` of type `int`, `2.5 * n` is a `float`. This applies to `+ - * / div mod ^ < <= = != >= >` and to `min` and `max`. An `int` beyond 9007199254740992 can then lose its last digits.
 
 There is no other implicit conversion. To give `n` where a `float` is expected, for a variable or a function, write `n float`. Similarly, `2 float`, `2.9 int` (which truncates) and `2 string` convert explicitly.
@@ -1256,7 +1258,8 @@ drawing svg (800, 400) \ writeText "drawing.svg" \ require
 | `start play {. draw, step }`, `start play {. draw, step }; options` | the same with the keyboard and the mouse, see [Games](#games) |
 | `a svg`, `a svg (width, height)` | vector image as a `string`, that a browser can show |
 
-- `(0, 0)` is the top left corner, and `y` goes down. The numbers can be `int` or `float`. The size is `(800, 600)` by default.
+- `(0, 0)` is the top left corner, and `y` goes down. The numbers are of type `float`. Integers written in the program are suitable, but a variable `n` of type `int` is converted with `n float`. The size is `(800, 600)` by default.
+- These functions are declared in [drawing.ap](stdlib/drawing.ap).
 - The type of these values is `drawing`. All the functions from `color` also apply to a `[drawing]`, where the last ones are drawn over the first ones.
 - The colors are `#black`, `#white`, `#gray`, `#red`, `#orange`, `#yellow`, `#green`, `#blue`, `#purple`, `#pink`, `#brown`, and `#rgb (red, green, blue)` with numbers from 0 to 255. Their type is `drawingColor`.
 - A function of the program with the same name replaces these ones for its own types.
