@@ -2689,7 +2689,7 @@ namespace Append.Test
             Fails("\"abc\" random", null);
             Fails("3..<3 \\ random", "line 1, column 9: There is no number to choose, as the range 3..<3 is empty.");
             Fails("1..=inf \\ random", "line 1, column 11: A random number cannot be chosen in the range 1..=inf, as it has no end.");
-            Fails("let e: [int] = []\ne random", "line 2, column 3: There is no element 0: the list is empty.");
+            Fails("let e: [int] = []\ne random", "line 2, column 3: There is no number to choose, as the range 0..<0 is empty.");
             Gives("let e: [int] = []\ne random except 5", "5");
             Gives("func n: int 'random' => n + 1\n5 random", "6");
         }
