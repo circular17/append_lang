@@ -3,7 +3,7 @@
 namespace Append.AST
 {
     /// <summary>
-    /// Loop on the values of a list or a range, or on the pairs of a dictionary: "a loop @x { }", "a loop function". 
+    /// Loop on the values of a list, a range or a flow, or on the pairs of a dictionary: "a loop @x { }", "a loop function". 
     /// The type checker creates it from an ASTLoop.
     /// </summary>
     internal class ASTEachLoop(ASTLoop Loop, Variable Item, Variable Source, Variable Index) : ASTNode
@@ -45,6 +45,12 @@ namespace Append.AST
                     return (ASTSignal.Continue, null);
 
                 case 3:
+                    if (context.ReadVariable(Source, 0).Object is TagValue { Content.Object: FunctionValue pull })
+                    {
+                        step = 5;
+                        context.EnterFunctionValue(this, pull, returnStep: step);
+                        return (ASTSignal.Enter, pull.Function);
+                    }
                     var index = context.ReadVariable(Index, 0).Data.Int;
                     if (!TryGetItem(context.ReadVariable(Source, 0), index, Item.TypeId, out var item))
                     {
@@ -53,6 +59,19 @@ namespace Append.AST
                     }
                     context.WriteVariable(Item, 0, item);
                     context.WriteVariable(Index, 0, Value.FromInt(index + 1));
+                    return (ASTSignal.Enter, Entry ?? GetSubNode(1));
+
+                case 5:
+                    // a flow gives its first value and the flow of the following ones, or #none
+                    context.ExitFunctionValue(this);
+                    if (((TagValue)context.Value.Object!).Content.Object is not TupleValue { Items: [var first, var rest] })
+                    {
+                        step = 4;
+                        return (ASTSignal.Continue, null);
+                    }
+                    context.WriteVariable(Item, 0, first.Share());
+                    context.WriteVariable(Source, 0, rest);
+                    step = 3;
                     return (ASTSignal.Enter, Entry ?? GetSubNode(1));
 
                 default:

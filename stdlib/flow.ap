@@ -1,0 +1,84 @@
+// A flow describes how to obtain its values one after the other. It starts again each time it is used.
+type T-flow = #flow (() => (T, T-flow)?)
+
+any T func xs: [T] 'flow' -> T-flow {
+  func i: int 'from' -> T-flow => #flow (() => {
+    let x = xs at i \ require
+    #ok (x, (i + 1) from)
+  })
+  0 from
+}
+
+func r: range 'flow' -> int-flow {
+  func i: int 'from' -> int-flow => #flow (() => {
+    let n = r at i \ require
+    #ok (n, (i + 1) from)
+  })
+  0 from
+}
+
+any T, U func xs: T-flow 'map' f: (T => U) -> U-flow => #flow (() => {
+  let #flow @pull = xs
+  let (@x, @rest) = () pull \ require
+  #ok (x f, rest map f)
+})
+
+any T func xs: T-flow 'where' test: (T => bool) -> T-flow => #flow (() => {
+  var left = xs
+  loop {
+    let #flow @pull = left
+    let (@x, @rest) = () pull \ require
+    x test ? return #ok (x, rest where test)
+    left := rest
+  }
+})
+
+any T func xs: T-flow 'take' n: int -> T-flow => #flow (() => {
+  // The value after the last one is not calculated.
+  n <= 0 ? return #none
+  let #flow @pull = xs
+  let (@x, @rest) = () pull \ require
+  #ok (x, rest take (n - 1))
+})
+
+any T func xs: T-flow 'skip' n: int -> T-flow => #flow (() => {
+  var left = xs
+  var remaining = n
+  remaining > 0 loop {
+    let #flow @pull = left
+    let (_, @rest) = () pull \ require
+    left := rest
+    remaining -= 1
+  }
+  let #flow @pull = left
+  () pull
+})
+
+any T func xs: T-flow 'first' -> T? {
+  let #flow @pull = xs
+  let (@x, _) = () pull \ require
+  #ok x
+}
+
+any T func xs: T-flow 'isEmpty' -> bool => xs first = #none
+
+any T, U func xs: T-flow 'reduce' initial: U; f: (U; T => U) -> U {
+  var result = initial
+  var left = xs
+  loop {
+    let #flow @pull = left
+    () pull
+    | #none -> return result
+    | #ok (@x, @rest) -> {
+      result := result f x
+      left := rest
+    }
+  }
+}
+
+any T func xs: T-flow 'list' -> [T] {
+  let empty: [T] = []
+  xs reduce empty; (@all; @x => all ++ [x])
+}
+
+any T func xs: T-flow 'count' -> int => xs reduce 0; (@n; _ => n + 1)

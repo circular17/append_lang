@@ -2,8 +2,8 @@
 func () 'random' -> float native
 func r: range 'random' -> int native
 
-// Indexing also checks that the list is not empty.
-any T func xs: [T] 'random' -> T => xs isEmpty ? xs[0] else xs[0..<(xs count) \ random]
+// An empty list gives an empty range, which raises an exception.
+any T func xs: [T] 'random' -> T => xs[(0..<xs count) \ random]
 
 any T func xs: [T] 'shuffle' -> [T] {
   var ys = xs

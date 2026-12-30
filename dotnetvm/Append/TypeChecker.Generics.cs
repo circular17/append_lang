@@ -65,6 +65,12 @@ namespace Append
         /// </summary>
         private void CheckGenericFunction(ASTFunction function, Scope scope)
         {
+            if (_isLibraryVerified && function.Parent == _library && function.Generic!.Pending.Count == 0)
+            {
+                // the source is always the same, so only the functions that are made for a program need to be checked
+                function.Generic.Scope = scope.WithCurrentVariables();
+                return;
+            }
             var generic = function.Generic!;
             var choice = generic.FreeTypes.ToDictionary(t => t.Name, 
                 t => FindType(t.Like ?? OpaqueTypeDef.NameFor(t.Name), function));

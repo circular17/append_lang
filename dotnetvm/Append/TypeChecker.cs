@@ -89,12 +89,18 @@ namespace Append
         internal void LoadStandardLibrary(ASTMain library)
         {
             foreach (var instruction in library.Instructions)
-                if (instruction is not ASTFunction)
-                    throw new CompileException("Only function declarations are supported in the standard library.", instruction.Position);
+                if (instruction is not (ASTFunction or ASTTypeDef))
+                    throw new CompileException("Only function and type declarations are supported in the standard library.", instruction.Position);
             _library = library;
             StandardLibrary.ClearPositions(library);
             Check(library, library, GlobalScope);
+            _isLibraryVerified = true;
         }
+
+        /// <summary>
+        /// Whether the generic functions of the standard library have already been checked for any type, by any type checker
+        /// </summary>
+        private static volatile bool _isLibraryVerified;
 
         public void Check(ASTMain main)
         {
@@ -867,6 +873,16 @@ namespace Append
                 : FindList(sourceType)?.ElementType ?? TypeId.None;
 
         /// <summary>
+        /// Type of the values of a flow, which is defined in stdlib as "#flow (() => (T, T-flow)?)", or None if it is something else
+        /// </summary>
+        private TypeId FindFlowItemType(TypeId sourceType)
+            => sourceType != TypeId.None && Types.GetTypeDef(sourceType) is TagTypeDef { Others: [], Tags: [{ Name: "flow", HasContent: true } tag] }
+                && Types.GetTypeDef(tag.ContentType) is FunctionTypeDef { Parameters: [] } pull
+                && Types.GetTypeDef(pull.ReturnType) is OutcomeTypeDef { CanFail: false } next
+                && Types.GetTypeDef(next.ValueType) is TupleTypeDef { ElementTypes: [var item, var rest] } && rest == sourceType
+                ? item : TypeId.None;
+
+        /// <summary>
         /// Checks a dictionary with keys and values. The first ones tell the types if they are not known.
         /// </summary>
         private void CheckDictionary(ASTDictionary node, Scope scope, Context context, IReadOnlyCollection<TypeId>? expected)
@@ -1155,7 +1171,9 @@ namespace Append
         {
             var itemType = FindItemType(sourceType);
             if (itemType == TypeId.None)
-                throw new CompileException("'loop' applies to a condition, a list, a range or a dictionary "
+                itemType = FindFlowItemType(sourceType);
+            if (itemType == TypeId.None)
+                throw new CompileException("'loop' applies to a condition, a list, a range, a dictionary or a flow "
                     + $"but the value is of type {NameOf(sourceType)}.", PositionOf(loop.GetSubNode(0), loop));
             var item = context.Container.AddLocalVariable(loop.Capture ?? "", "", itemType);
             item.Kind = VariableKind.Capture;
@@ -2808,7 +2826,8 @@ namespace Append
                 {
                     if (FindItemType(types[0]) == TypeId.None)
                         throw new CompileException($"'{call.FunctionName}' applies to a list, a range or a dictionary "
-                            + $"but the value is of type {NameOf(types[0])}.", call.Position);
+                            + $"but the value is of type {NameOf(types[0])}."
+                            + (FindFlowItemType(types[0]) == TypeId.None ? "" : " To use it, write '\\ list' first."), call.Position);
                     return CheckListOperation(call, types[0], scope, context);
                 }
             }

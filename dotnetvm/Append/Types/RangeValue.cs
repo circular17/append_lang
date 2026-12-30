@@ -21,6 +21,14 @@
 
         internal static RangeValue Of(Value value) => (RangeValue)value.Object!;
 
+        internal static Value At(Value range, long index, OutcomeTypeDef optional, TypeId result)
+        {
+            var values = Of(range);
+            return Value.FromObject(index >= 0 && index < values.Count && index < Number.Infinity - Math.Max(values.Start, 0)
+                ? new TagValue(optional.Ok, Value.FromInt(values.Start + index))
+                : new TagValue(optional.Missing, Value.Void), result);
+        }
+
         /// <summary>
         /// Any of the values, with the same probability
         /// </summary>
