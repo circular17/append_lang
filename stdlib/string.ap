@@ -1,0 +1,6 @@
+func s: string 'isEmpty' -> bool => s = ""
+func s: string 'first' -> codepoint? => s at 0
+func s: string 'last' -> codepoint? => s at (s count - 1)
+
+func s: string 'takeLast' n: int -> string => s skip (s count - n)
+func s: string 'skipLast' n: int -> string => s take (s count - n)

@@ -4,6 +4,7 @@
     {
         Unknown,
         Number,
+        Codepoint,        // #13
         String,           // "..."
         Operator,
         Identifier,

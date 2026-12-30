@@ -108,17 +108,6 @@ namespace Append.AST
                 new BinaryIntrinsic("round", TypeId.Angle, TypeId.Int, (l, r) => AngleNumber.FromDecimal(DecimalNumber.Round(l, r)), TypeId.Angle),
                 new BinaryIntrinsic("string", TypeId.Angle, TypeId.String, CultureFormat.ToText, TypeId.String),
 
-                new BinaryIntrinsic("min", TypeId.Int, TypeId.Int, (l, r) => Number.Choose(l, r, isMax: false), TypeId.Int),
-                new BinaryIntrinsic("max", TypeId.Int, TypeId.Int, (l, r) => Number.Choose(l, r, isMax: true), TypeId.Int),
-                new BinaryIntrinsic("min", TypeId.Float, TypeId.Float, (l, r) => Number.Choose(l, r, isMax: false), TypeId.Float),
-                new BinaryIntrinsic("max", TypeId.Float, TypeId.Float, (l, r) => Number.Choose(l, r, isMax: true), TypeId.Float),
-                new BinaryIntrinsic("min", TypeId.Decimal, TypeId.Decimal, (l, r) => Number.Choose(l, r, isMax: false), TypeId.Decimal),
-                new BinaryIntrinsic("max", TypeId.Decimal, TypeId.Decimal, (l, r) => Number.Choose(l, r, isMax: true), TypeId.Decimal),
-                new BinaryIntrinsic("min", TypeId.Percent, TypeId.Percent, (l, r) => Number.Choose(l, r, isMax: false), TypeId.Percent),
-                new BinaryIntrinsic("max", TypeId.Percent, TypeId.Percent, (l, r) => Number.Choose(l, r, isMax: true), TypeId.Percent),
-                new BinaryIntrinsic("min", TypeId.Angle, TypeId.Angle, (l, r) => Number.Choose(l, r, isMax: false), TypeId.Angle),
-                new BinaryIntrinsic("max", TypeId.Angle, TypeId.Angle, (l, r) => Number.Choose(l, r, isMax: true), TypeId.Angle),
-
                 new BinaryIntrinsic("^", TypeId.Int, TypeId.Int, (l, r) => Value.FromInt(Number.Power(l.Data.Int, r.Data.Int)), TypeId.Int),
                 new BinaryIntrinsic("^", TypeId.Float, TypeId.Float, (l, r) => Value.FromFloat(Number.Power(l.Data.Float, r.Data.Float)), TypeId.Float),
                 new BinaryIntrinsic("^", TypeId.Float, TypeId.Int, (l, r) => Value.FromFloat(Number.Power(l.Data.Float, Number.ToFloat(r.Data.Int))), TypeId.Float),
@@ -139,8 +128,6 @@ namespace Append.AST
                 new BinaryIntrinsic("right", TypeId.String, TypeId.Int, TextFunctions.AlignRight, TypeId.String),
                 new BinaryIntrinsic("take", TypeId.String, TypeId.Int, TextFunctions.Take, TypeId.String),
                 new BinaryIntrinsic("skip", TypeId.String, TypeId.Int, TextFunctions.Skip, TypeId.String),
-                new BinaryIntrinsic("takeLast", TypeId.String, TypeId.Int, TextFunctions.TakeLast, TypeId.String),
-                new BinaryIntrinsic("skipLast", TypeId.String, TypeId.Int, TextFunctions.SkipLast, TypeId.String),
 
                 new BinaryIntrinsic("=", TypeId.Bool, TypeId.Bool, (l, r) => Value.FromBool(l.Data.Bool == r.Data.Bool), TypeId.Bool),
                 new BinaryIntrinsic("!=", TypeId.Bool, TypeId.Bool, (l, r) => Value.FromBool(l.Data.Bool != r.Data.Bool), TypeId.Bool),

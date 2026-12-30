@@ -181,44 +181,22 @@
         }
 
         /// <summary>
-        /// Whether an element is equal to this value
+        /// Extracts exactly count elements. Check the remaining length instead
+        /// of adding start and count, which could overflow.
         /// </summary>
-        internal static Value Has(Value list, Value element)
-            => Value.FromBool(Of(list).Items.Any(i => NestedValue.AreEqual(i, element)));
-
-        /// <summary>
-        /// Same list without the elements equal to this value
-        /// </summary>
-        internal static Value Without(Value list, Value element)
-            => MakeList(Of(list).Items.Where(i => !NestedValue.AreEqual(i, element)), list.TypeId);
-
-        /// <summary>
-        /// Same list without the element at this index
-        /// </summary>
-        internal static Value DropAt(Value list, Value index)
+        internal static Value Slice(Value list, Value start, Value count)
         {
-            var source = Of(list);
-            var dropped = source.CheckIndex(index.Data.Int, -1);
-            return MakeList(source.Items.Where((_, i) => i != dropped), list.TypeId);
+            var available = Of(list)._count;
+            var index = start.Data.Int;
+            var length = count.Data.Int;
+            if (index == Number.Undefined || length == Number.Undefined)
+                throw new RunException("The number of elements cannot be undef.");
+            if (index < 0 || index > available)
+                throw new RunException($"The slice cannot start at {start}. Choose a start from 0 to {available}.");
+            if (length < 0 || length > available - index)
+                throw new RunException($"The slice cannot have {count} elements. Choose a count from 0 to {available - index}.");
+            return Part(list, (int)index, (int)length);
         }
-
-        internal static Value Take(Value list, Value count)
-            => Part(list, 0, LimitCount(count, Of(list)._count));
-
-        internal static Value Skip(Value list, Value count)
-        {
-            var skipped = LimitCount(count, Of(list)._count);
-            return Part(list, skipped, Of(list)._count - skipped);
-        }
-
-        internal static Value TakeLast(Value list, Value count)
-        {
-            var taken = LimitCount(count, Of(list)._count);
-            return Part(list, Of(list)._count - taken, taken);
-        }
-
-        internal static Value SkipLast(Value list, Value count)
-            => Part(list, 0, Of(list)._count - LimitCount(count, Of(list)._count));
 
         internal static Value Part(Value list, int index, int count)
             => Value.FromObject(Of(list).Slice(index, count), list.TypeId);
@@ -229,9 +207,6 @@
         internal static int LimitCount(Value count, int available)
             => count.Data.Int != Number.Undefined ? (int)Math.Clamp(count.Data.Int, 0, available)
                 : throw new RunException($"The number of elements cannot be {count}.");
-
-        private static Value MakeList(IEnumerable<Value> items, TypeId type)
-            => Value.FromObject(new ListValue([.. items.Select(i => i.Share())]), type);
 
         /// <summary>
         /// Verifies that there is an element at this index

@@ -9,10 +9,13 @@
 		{ "include": "#functionNames" },
 		{ "include": "#captures" },
 		{ "include": "#specialNumbers" },
+		{ "name": "constant.character.append", "match": "#[0-9]+\\b" },
 		{ "include": "#tags" },
 		{ "include": "#numbers" },
+		{ "name": "support.variable.property.append", "match": "(?<![\\w.])app\\.(folder|culture|arguments|lineEnding)\\b" },
 		{ "include": "#keywords" },
 		{ "include": "#types" },
+		{ "name": "punctuation.separator.append", "match": ";" },
 		{ "include": "#operators" }
 	],
 	"repository": {
@@ -103,7 +106,7 @@
 		},
 		"operators": {
 			"name": "keyword.operator.append",
-			"match": "->|=>|[-+*/\\\\!&=?^:;<>|]|\\.\\.[.=<]?"
+			"match": "->|=>|[-+*/\\\\!&=?^:<>|]|\\.\\.[.=<]?"
 		}
 	}
 }

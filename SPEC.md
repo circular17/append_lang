@@ -145,8 +145,9 @@ margin += 20%             // 30%
 | `x sqrt` | square root of an `int` or a `float`, which is a `float`. It is `undef` for a negative number. |
 | `x abs` | the number without its sign |
 | `a min b`, `a max b` | the least and the greatest of two numbers. They can be used on a list: `list reduce inf; min` |
+| `x clamp low; high` | `x` limited to the inclusive interval from `low` to `high`. An empty interval or an `undef` argument gives `undef`. |
 
-`abs`, `min` and `max` apply to all the types of numbers, including `percent` and `angle`.
+`abs`, `min`, `max` and `clamp` apply to all the types of numbers, including `percent` and `angle`.
 
 ### Special numbers
 
@@ -170,7 +171,7 @@ total / n \ finite                       // #ok 5.0, or #none if it is not a usu
 
 - They are kept by the following calculations: `inf + 1` is `inf`, and `undef + 1` is `undef`. However, `5 / inf` is `0.0`.
 - `undef = undef` is true, but it is neither less nor greater than another number. `sort` puts it at the end.
-- Their type comes from what is around: `5 + inf`, `1.5 < inf`, `var maximum: float = -inf`. Otherwise, write `inf float`.
+- Their type comes from what is around: `5 + inf`, `1.5 < inf`, `var maximum: float = -inf`, `let p: percent = undef`, `let a: angle = inf`. Otherwise, write `inf float`.
 - A usual number is needed for an index of a list and the start of a range. The end can be infinite: `1..=inf`.
 - Like `yes` and `no`, `inf` and `undef` are reserved. With a leading `#`, `#inf` and `#undef` are ordinary tags.
 
@@ -196,7 +197,7 @@ Any expression giving an `int`, `float`, `bool` or `string` can be in braces, in
 | `s first`, `s last`, `s at 5` | `codepoint?`, as there may be none |
 | `s codes` | `[codepoint]` |
 | `s chars` | `[string]`, what is seen as characters |
-| `["a", "b"] join ", "` | `"a, b"`, also with a `[codepoint]` |
+| `["a", "b"] join ", "` | `"a, b"`. The list can also be a `[codepoint]` and the separator a `codepoint`. |
 | `"a;;b" split ";"` | `["a", "", "b"]`, the empty strings being kept |
 | `s trim` | without the spaces around |
 | `s isEmpty` | whether it is `""` |
@@ -232,7 +233,8 @@ func c: codepoint 'digit' -> int?
 ```
 
 - `"a"` is a `string`, unless a `codepoint` is needed. If a function exists for both, it is a `codepoint`. A variable of type `string` is never converted: use `s first`.
-- `c ordinal` is its number, and `233 codepoint` gives a `codepoint?`, as some numbers do not correspond to a code point.
+- A `#` followed by decimal digits alone gives a `codepoint` directly. For example, `#13` is CR, `#10` is LF and `#65` is the letter A. The compiler checks that the value is a Unicode scalar (0 to 55295 or 57344 to 1114111). Names such as `#ok` and `#3d` remain tags.
+- `c ordinal` is its number, and `233 codepoint` gives a `codepoint?`, as some numbers do not correspond to a code point. This conversion always gives an optional value, even for a constant.
 - `s ++ c` and `c ++ s` give a string. `c string` converts it.
 - There is no default value, so a variable needs an initial value.
 
@@ -269,15 +271,14 @@ A function is defined the way it is called: the first parameter comes before the
 
 ```
 func a: int 'inc' => a + 1
-func a: int 'clamp' low: int; high: int {
-  a < low ? return low
-  a > high ? return high
-  a                            // the last value is returned
+func n: int 'between' low: int; high: int {
+  n < low ? return no
+  n <= high                     // the last value is returned
 }
 func () 'answer' => 42
 
 5 inc
-15 clamp 0; 10
+15 between 0; 10
 () answer
 ```
 
@@ -301,7 +302,7 @@ any T func xs: [T] 'first' -> T? => xs at 0
 
 Only a top-level function in the standard library can use `native` in place of its body. It must declare its return type. The backend must supply an implementation matching the signature, even if the program never calls it. Elsewhere `native` remains available as a name.
 
-The library currently defines list functions and declares primitives for lists and [files](stdlib/file.ap). Other built-in functions are still registered by the VM.
+The library includes [list](stdlib/list.ap), [string](stdlib/string.ap), [range](stdlib/range.ap), [dictionary](stdlib/dictionary.ap), [number](stdlib/number.ap) and [file](stdlib/file.ap) functions. For example, `readLines` uses `readText`, and `writeLines` uses `writeText`. The VM still registers other built-ins directly.
 
 ### Arguments
 
@@ -620,6 +621,15 @@ any T, U func (@a: T, @b: U) 'swap' => (b, a)
 (1, "a") swap             // ("a", 1)
 ```
 
+When several parameters have the same free type `T`, an `int` argument can be promoted to the `float` or `decimal` of another argument. This applies to the arguments themselves. It does not convert the elements of a list or mix a `float` variable with a `decimal` variable.
+
+```
+any T func a: T 'pair' b: T => (a, b)
+let n = 3
+let x = 1.5
+n pair x                   // (3.0, 1.5)
+```
+
 As a value of such a type can be anything, it can be given, stored, compared with `=` or written, but there is no `+` for example. With `like`, the function can do what is possible with the given type:
 
 ```
@@ -838,6 +848,7 @@ grid[1][0] := 9
 |---|---|
 | `a count`, `a isEmpty` | number of elements, whether there is none |
 | `a first`, `a last`, `a at 5` | optional value: `#ok` or `#none` |
+| `a slice 1; 3` | exactly three elements starting at index 1 |
 | `a take 3`, `a takeLast 3` | the first or last elements, or all of them if there are fewer |
 | `a skip 3`, `a skipLast 3` | the other ones |
 | `a has 5` | whether this value is in the list |
@@ -848,6 +859,19 @@ grid[1][0] := 9
 | `a where @x => x > 1` | elements for which it is true |
 | `a sort '<'` | sorted list, the function telling if the first value goes before the second. Equal elements stay in the same order. |
 | `a reduce 0; '+'` | combines all the elements, starting with a value: `((0 + a) + b) + c` |
+
+For `a slice start; count`, the start and count must be finite and nonnegative. The entire slice must fit in the list. An empty slice at the end is valid. An invalid slice raises a runtime exception.
+
+```
+let xs = [10, 20, 30]
+xs slice 1; 2            // [20, 30]
+xs slice 3; 0            // []
+xs slice 1; 3            // runtime exception
+```
+
+`take`, `skip`, `takeLast` and `skipLast` first limit the requested number to the available range. Negative numbers including `-inf` act as zero, and `inf` selects the full count. `undef` raises a runtime exception.
+
+`has` and `without` use equality and inequality. They cannot be applied to lists of functions.
 
 ## Dictionaries
 
@@ -971,6 +995,7 @@ The record `app` tells what is known about the program that runs. It does not ch
 |---|---|
 | `app.folder` | folder containing the program |
 | `app.culture` | culture of the system, for example `"fr-FR"` |
+| `app.lineEnding` | system line separator as a string (CRLF on Windows, LF on Linux and macOS) |
 | `app.arguments` | what is written after the name of the program when it is run, as a `[string]` |
 
 It is not a reserved word: a variable named `app` hides it.
@@ -1009,6 +1034,10 @@ lines where !isEmpty \ writeLines "copy.txt" \ require
 | `path readText` | `string \| err` | the whole content |
 | `lines writeLines path` | `#done \| err` | writes each line. The file is replaced if it already exists. |
 | `text writeText path` | `#done \| err` | the same with a string |
+
+`readLines` accepts LF, CRLF and CR, even in the same file. It keeps empty lines. A final separator ends the last line. An empty file gives an empty list.
+
+`writeLines` adds `app.lineEnding` after every line, including the last one. An empty list creates an empty file. To control the separators yourself, use `writeText`.
 
 A problem with a file is an error that must be handled, as there can be one even if the program is right. The files are in UTF-8.
 

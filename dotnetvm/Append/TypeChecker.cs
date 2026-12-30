@@ -80,11 +80,18 @@ namespace Append
         /// </summary>
         public List<CompileWarning> Warnings { get; } = [];
 
+        private ASTMain? _library;
+
+        private bool IsBuiltIn(ASTFunction function)
+            => function.IsIntrinsic || _library != null && function.Parent == _library;
+
         internal void LoadStandardLibrary(ASTMain library)
         {
             foreach (var instruction in library.Instructions)
                 if (instruction is not ASTFunction)
                     throw new CompileException("Only function declarations are supported in the standard library.", instruction.Position);
+            _library = library;
+            StandardLibrary.ClearPositions(library);
             Check(library, library, GlobalScope);
         }
 
@@ -103,14 +110,22 @@ namespace Append
         {
             Warnings.Clear();
             var restore = TakeSnapshot();
+            _newInstances = [];
             try
             {
                 Check(main, next, scope);
             }
             catch
             {
+                foreach (var (header, key) in _newInstances)
+                    header.Instances.Remove(key);
+                _genericDepth = 0;
                 restore();
                 throw;
+            }
+            finally
+            {
+                _newInstances = null;
             }
         }
 
@@ -465,6 +480,8 @@ namespace Append
             return node;
         }
 
+        private static bool AcceptsSpecialNumber(TypeId type) => IsNumber(type) || type is TypeId.Percent or TypeId.Angle;
+
         private static bool IsNumber(TypeId type) => type is TypeId.Int or TypeId.Float or TypeId.Decimal;
 
         /// <summary>
@@ -600,17 +617,22 @@ namespace Append
         }
 
         /// <summary>
-        /// Finds if "inf" or "undef" is an int, a float or a decimal
+        /// Finds the numeric type of a special value, preferring a plain number when possible.
         /// </summary>
         private TypeId FindNumberType(ASTSpecialNumber number, IReadOnlyCollection<TypeId>? expected)
         {
             // it is not necessary to look into choices when a number is directly possible
             foreach (var types in new[] { expected, WithPossibilities(expected) })
-                if ((types ?? []).Where(IsNumber).Distinct().ToArray() is [var type])
+            {
+                var possible = (types ?? []).Where(AcceptsSpecialNumber).Distinct().ToArray();
+                if (possible is [var type])
                     return type;
-            if (expected is { Count: 1 } && expected.First() is var other && other != TypeId.None && !WithPossibilities(expected)!.Any(IsNumber))
+                if (possible.Where(IsNumber).ToArray() is [var plain])
+                    return plain;
+            }
+            if (expected is { Count: 1 } && expected.First() is var other && other != TypeId.None && !WithPossibilities(expected)!.Any(AcceptsSpecialNumber))
                 throw new CompileException($"{number} is a number but a value of type {NameOf(other)} is needed.", number.Position);
-            throw new CompileException($"{number} can be an int or a float: write for example '{number} float', "
+            throw new CompileException($"The type of {number} is ambiguous: write for example '{number} float', "
                 + "or store it in a variable with a type.", number.Position);
         }
 
@@ -682,7 +704,7 @@ namespace Append
                 CreateDrawingFunctions();
             else if (functionName == GameFunctions.Play)
                 CreatePlay();
-            else if (functionName is "at" or "first" or "last" or "codepoint")
+            else if (functionName is "at" or "codepoint")
                 FindOutcomeType(TypeId.Codepoint, canFail: false);
             else if (functionName == "codes")
                 FindListType(TypeId.Codepoint);
@@ -1146,17 +1168,18 @@ namespace Append
         private static bool IsPure(ASTNode node)
             => node is ASTConst or ASTNativeValue or ASTReadVar or ASTMatchedValue or ASTCurrentElement or ASTMakeFunction
                 || node is ASTCallValue or ASTListOperation // functions used as values do not modify variables
-                    or ASTUnaryIntrinsic or ASTBinaryIntrinsic or ASTFallback or ASTLogical or ASTIndex or ASTField or ASTCalculatedField
+                    or ASTUnaryIntrinsic or ASTBinaryIntrinsic or ASTTernaryIntrinsic or ASTFallback or ASTLogical or ASTIndex or ASTField or ASTCalculatedField
                     or ASTInterpolation or ASTList or ASTDictionary or ASTTuple or ASTRecord or ASTTag or ASTConvert
                 && Enumerable.Range(0, node.SubNodeCount).All(i => IsPure(node.GetSubNode(i)));
 
         /// <summary>
         /// Whether the node only gives a value. Calling a function, even in a variable, may have an effect.
         /// </summary>
-        private static bool HasNoEffect(ASTNode node)
+        private bool HasNoEffect(ASTNode node)
             => node is ASTConst or ASTNativeValue or ASTReadVar or ASTMatchedValue or ASTCurrentElement or ASTMakeFunction
-                || node is ASTUnaryIntrinsic { Operation.Name: not "ask" } or ASTBinaryIntrinsic or ASTFallback or ASTLogical or ASTIndex or ASTField or ASTCalculatedField
-                    or ASTInterpolation or ASTList or ASTDictionary or ASTTuple or ASTRecord or ASTTag or ASTConvert
+                || (node is ASTResolvedCall call && IsBuiltIn(call.Function) && FindOutcome(call.Type)?.CanFail != true
+                    || node is ASTUnaryIntrinsic { Operation.Name: not "ask" } or ASTBinaryIntrinsic or ASTTernaryIntrinsic or ASTFallback or ASTLogical or ASTIndex or ASTField or ASTCalculatedField
+                    or ASTInterpolation or ASTList or ASTDictionary or ASTTuple or ASTRecord or ASTTag or ASTConvert)
                 && Enumerable.Range(0, node.SubNodeCount).All(i => HasNoEffect(node.GetSubNode(i)));
 
         private static string DescribeNoEffect(ASTNode node)
@@ -2058,7 +2081,7 @@ namespace Append
                     RecordPattern record => FindRecordWith(record, choice),
                     ListPattern list => FindListWith(list, choice),
                     ComparisonPattern { OperatorName: not "!=", Value: ASTSpecialNumber }
-                        when choice.Others.Where(IsNumber).ToArray() is [var number] => number,
+                        when choice.Others.Where(AcceptsSpecialNumber).ToArray() is [var number] => number,
                     ComparisonPattern { OperatorName: not "!=", Value: ASTConst constant } 
                         when choice.Others.Contains(constant.Value.TypeId) => constant.Value.TypeId,
                     ComparisonPattern { OperatorName: not "!=" } comparison when choice.Others.Contains(TypeId.Float)
@@ -2387,7 +2410,7 @@ namespace Append
                 // a function accepting more than what is needed
                 var accepting = functions.Where(f => AreAccepted(parameters, ParameterTypes(f))
                     && (returnType == TypeId.None || f.ReturnType == TypeId.None || AreAccepted([f.ReturnType], [returnType]))).ToArray();
-                var accepted = FindMostSpecific([.. accepting.Where(f => f.Intrinsic == null)], parameters) 
+                var accepted = FindMostSpecific([.. accepting.Where(f => !IsBuiltIn(f))], parameters)
                     ?? FindMostSpecific(accepting, parameters);
                 suitable = accepted == null ? [] : [accepted];
             }
@@ -2416,8 +2439,8 @@ namespace Append
             if (suitable.Length == 0)
                 throw new CompileException($"There is no function '{reference.FunctionName}' of type "
                     + string.Join(" or ", expected!.Select(e => FunctionTypeName(e.Parameters, e.ReturnType))) + ".", reference.Position);
-            // the one of the program replaces the native ones
-            if (expected is not { Length: 1 } && suitable.Where(f => f.Intrinsic == null).ToArray() is [var own])
+            // the one of the program replaces the built-in ones
+            if (expected is not { Length: 1 } && suitable.Where(f => !IsBuiltIn(f)).ToArray() is [var own])
                 suitable = [own];
             if (expected is not { Length: 1 } && suitable.Length > 1)
                 throw new CompileException($"There are several functions '{reference.FunctionName}': "
@@ -2592,7 +2615,7 @@ namespace Append
             var isSimple = type is TypeId.Int or TypeId.Float or TypeId.Decimal or TypeId.Percent or TypeId.Angle or TypeId.Bool or TypeId.String or TypeId.Codepoint;
             return node switch
             {
-                ASTConst when type == TypeId.Codepoint => IsCodepointLiteral(node, out _),
+                ASTConst constant when type == TypeId.Codepoint => constant.Value.TypeId == type || IsCodepointLiteral(node, out _),
                 ASTConst constant => constant.Value.TypeId == type || IsConvertible(constant.Value.TypeId, type)
                     || IsIntLiteral(node) && IsFloatExpected([type]) || IsNumberLiteral(node) && IsDecimalExpected(constant.Value.TypeId, [type]),
                 ASTList { SubNodeCount: > 0 } => FindList(type) is ListTypeDef list 
@@ -2713,6 +2736,10 @@ namespace Append
                 bool IsPossibleWith(TypeId type)
                     => FindCandidates().Any(f => f.Variables[i].TypeId == type
                         && Enumerable.Range(0, types.Length).All(j => types[j] != TypeId.None || CanBe(call.Parameters[j], f.Variables[j].TypeId)));
+                // The types already inspected (including library lambdas) say
+                // nothing about the type of the next value to inspect.
+                if (call.FunctionName is ASTDetails.Inspect or ASTDetails.Details && types.Length == 1)
+                    suitable = [];
                 // the functions of a type of list only exist once it has been used
                 if (generic.Count == 0 && FindCandidates().Any(f => f.Intrinsic != null) && !suitable.Any(t => CanBe(call.Parameters[i], t)))
                     suitable = [];
@@ -2722,7 +2749,7 @@ namespace Append
                 if (types[i] == TypeId.None)
                     throw new CompileException(
                         $"There is no value to give to '{call.FunctionName}'.", call.Position);
-                generic.RemoveAll(c => !Unify(c.Function.Variables[i].TypeId, types[i], c.Choice));
+                generic.RemoveAll(c => !UnifyArgument(c, i, types[i]));
 
                 if (i == 0 && ASTListOperation.ParameterCountOf(call.FunctionName) == types.Length && FindCandidates().Length == 0
                     && generic.Count == 0)
@@ -2736,19 +2763,17 @@ namespace Append
 
             // when calculating with an int and another number, the int takes the type of the other one
             if (types is [TypeId.Decimal or TypeId.Float, TypeId.Int] or [TypeId.Int, TypeId.Decimal or TypeId.Float] 
-                && (Operations.IsOperator(call.FunctionName) || call.FunctionName is "min" or "max")
+                && Operations.IsOperator(call.FunctionName)
                 && FindCandidates().Length == 0 && generic.Count == 0)
             {
                 var index = Array.IndexOf(types, TypeId.Int);
                 var other = types[1 - index];
-                if (scope.FindFunctions(call.FunctionName).Any(f => f.Intrinsic != null && f.SameParameterTypes([other, other])))
-                    call.Parameters[index] = new ASTUnaryIntrinsic(call.Parameters[index], 
-                        other == TypeId.Decimal ? UnaryIntrinsic.IntToDecimal : UnaryIntrinsic.IntToFloat) 
-                        { Type = types[index] = other, Position = call.Parameters[index].Position };
+                if (scope.FindFunctions(call.FunctionName).Any(f => IsBuiltIn(f) && f.SameParameterTypes([other, other])))
+                    call.Parameters[index] = PromoteInt(call.Parameters[index], types[index] = other);
             }
 
             var function = ChooseFunction(FindCandidates(), types, call)
-                ?? ChooseGeneric(generic, types, call.FunctionName, call.Position);
+                ?? ChooseGeneric(generic, types, call.FunctionName, call.Position, call);
             if (call.IsNegatedReference && function != null && IsNativeFallback(function))
                 throw FallbackAsValue(function.Name, call.Position, (types, TypeId.Bool), negated: true);
             if (function == null)
@@ -2893,19 +2918,19 @@ namespace Append
 
         /// <summary>
         /// Chooses between functions that accept these types, the innermost being first. 
-        /// The ones of the program replace the native ones.
+        /// The ones of the program replace the built-in ones.
         /// </summary>
         private ASTFunction? ChooseFunction(ASTFunction[] candidates, TypeId[] types, ASTCall call)
         {
             // for precise types, a native function is not replaced by the one of a choice.
             // Comparing values of two different types is not a comparison of choices.
-            candidates = [.. candidates.Where(f => f.Intrinsic == null || types.Length < 2 
+            candidates = [.. candidates.Where(f => !IsBuiltIn(f) || types.Length < 2
                 || types.Where((t, i) => f.Variables[i].TypeId == t).Any())];
             if (types.All(IsPrecise) && candidates.FirstOrDefault(f => f.SameParameterTypes(types)) is ASTFunction precise)
                 return precise;
-            foreach (var isNative in new[] { false, true })
+            foreach (var builtIn in new[] { false, true })
             {
-                var functions = candidates.Where(f => f.Intrinsic != null == isNative).ToArray();
+                var functions = candidates.Where(f => IsBuiltIn(f) == builtIn).ToArray();
                 if (functions.Length == 0)
                     continue;
                 return FindMostSpecific(functions, types) ?? throw new CompileException(

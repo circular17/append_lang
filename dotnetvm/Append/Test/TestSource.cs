@@ -41,6 +41,8 @@ namespace Append.Test
             TestTypesInChoices();
             TestRecords();
             TestPatternsOutsideOfCases();
+            TestNumericGenerics();
+            TestCodepointLiterals();
             TestGenerics();
             TestSpecialNumbers();
             TestFallback();
@@ -49,6 +51,7 @@ namespace Append.Test
             TestPipeAssignment();
             TestSeveralLines();
             TestMissingPipe();
+            TestSlice();
             TestTakeAndSkip();
             TestCodepoints();
             TestParsing();
@@ -417,6 +420,10 @@ namespace Append.Test
 
         private void TestStandardLibrary()
         {
+            Gives("([1, 2] takeLast inf, [1] skipLast (-inf), [1] takeLast (-1))", "([1, 2], [1], [])");
+            Gives("(\"abc\" takeLast inf, \"abc\" skipLast (-1))", "(\"abc\", \"abc\")");
+            Fails("[1] skipLast undef", "line 1, column 5: The number of elements cannot be undef.");
+            Fails("\"abc\" takeLast undef", "line 1, column 7: The number of elements cannot be undef.");
             Gives("var xs: [int]\n(xs isEmpty, xs first, xs last)", "(yes, #none, #none)");
             Gives("func xs: [int] 'count' => 99\n([1, 2] count, [1, 2] last)", "(99, #ok 2)");
             Gives("func xs: [int] 'at' i: int => 99\n([1] at 0, [1] first)", "(99, #ok 1)");
@@ -1206,6 +1213,41 @@ namespace Append.Test
             Fails("5 = _", null);
         }
 
+        private void TestNumericGenerics()
+        {
+            const string values = "let n = 3\nlet x = 1.5\nlet d: decimal = 2.5\n";
+            const string pair = "any T func a: T 'pair' b: T => (a, b)\n";
+            Gives(values + pair + "(n pair x, x pair n, n pair d, d pair n)",
+                "((3.0, 1.5), (1.5, 3.0), (3, 2.5), (2.5, 3))");
+            Gives(values + pair + "func a: int 'pair' b: float => 42\nn pair x", "42");
+            Gives(values + "any T func a: T 'three' b: T; c: T => [a, b, c]\nn three n; x", "[3.0, 3.0, 1.5]");
+            Fails(values + pair + "x pair d",
+                "line 5, column 3: There is no function 'pair' for (float, decimal). It exists for (any T, any T).");
+            Fails("let xs = [1]\nxs has 2.5", null);
+            Fails("5% min 2°", null);
+            Gives("let p: percent = undef\nlet a: angle = -inf\n(p = undef, a = -inf, 1° max inf, undef min 8%)",
+                "(yes, yes, inf, undef)");
+            Gives("let a: angle = undef\na\n| undef -> 1\n| _ -> 0", "1");
+            Gives("let p: percent = inf\np\n| inf -> 1\n| _ -> 0", "1");
+            Gives("([1°, 2°] reduce inf; min, [1%, 3%] reduce (-inf); max)", "(1°, 3%)");
+            Gives("let f: (int; int => int) = 'min'\n3 f 4", "3");
+        }
+
+        private void TestCodepointLiterals()
+        {
+            Gives("(#0 ordinal, #55295 ordinal, #57344 ordinal, #1114111 ordinal)", "(0, 55295, 57344, 1114111)");
+            Gives("(#65 = \"A\", #128512 ordinal, 13 codepoint = #ok #13)", "(yes, 128512, yes)");
+            Gives("#10\n| #13 -> 1\n| #10 -> 2\n| _ -> 0", "2");
+            Gives("let cr = #13\nlet lf = #10\n\"{cr}{lf}\" codes \\ map ordinal", "[13, 10]");
+            Gives("[\"a\", \"b\"] join #44", "\"a,b\"");
+            Gives("[#65, #66] join #44", "\"A,B\"");
+            Gives("\"a,b\" split #44", "[\"a\", \"b\"]");
+            Gives("#3d", "#3d");
+            IsFormatted("let lf = #10\nlf ordinal");
+            foreach (var literal in new[] { "#55296", "#57343", "#1114112", "#999999999999999999999" })
+                Fails("let c = " + literal, $"line 1, column 9: {literal} is not a valid Unicode scalar value. Use 0 to 55295 or 57344 to 1114111.");
+        }
+
         private void TestGenerics()
         {
             Gives("any T func list: [T] 'second' -> T? => list at 1\n([1, 2, 3] second, [\"a\"] second)", "(#ok 2, #none)");
@@ -1340,10 +1382,10 @@ namespace Append.Test
             Gives("{. x = 5 } = {. x = inf }", "no");
             IsFormatted("var x: int = undef\nx = (-inf) ? -inf else 5 - inf\nx f (-inf)");
             IsFormatted("func n: int 'g' -> string\n  | undef -> \"undef\"\n  | -inf -> \"small\"\n  | < 0 -> \"negative\"\n  | inf -> \"big\"\n  | _ -> \"number\"");
-            Fails("var m = inf", "line 1, column 9: inf can be an int or a float: write for example 'inf float', or store it in a variable with a type.");
-            Fails("inf print", "line 1, column 1: inf can be an int or a float: write for example 'inf float', or store it in a variable with a type.");
+            Fails("var m = inf", "line 1, column 9: The type of inf is ambiguous: write for example 'inf float', or store it in a variable with a type.");
+            Fails("inf print", "line 1, column 1: The type of inf is ambiguous: write for example 'inf float', or store it in a variable with a type.");
             Fails("let s: string = inf", "line 1, column 17: inf is a number but a value of type string is needed.");
-            Fails("type number = int | float\nfunc n: number 'h' -> int\n | inf -> 1\n | _ -> 2", "line 3, column 4: inf can be an int or a float: write for example 'inf float', or store it in a variable with a type.");
+            Fails("type number = int | float\nfunc n: number 'h' -> int\n | inf -> 1\n | _ -> 2", "line 3, column 4: The type of inf is ambiguous: write for example 'inf float', or store it in a variable with a type.");
             Gives("type t = #inf | #undef\nlet v: t = #inf\nv", "#inf");
             Gives("let `inf` = 7\n`inf`", "7");
             Gives("let p = {. `undef` = 3 }\np.undef", "3");
@@ -1567,6 +1609,35 @@ namespace Append.Test
             Fails(point + "{. x = 1, y = 2 } f", "line 3, column 19: There is no function 'f' for (point).");
             Fails(point + "var l: [line] = [5]", "line 3, column 18: The element of the list is of type line but the value is of type int.");
             Fails(point + "{. x = 1 } f", "line 3, column 12: There is no function 'f' for ({. x: int }).");
+        }
+
+        private void TestSlice()
+        {
+            const string xs = "let xs = [1, 2, 3]\n";
+            Gives(xs + "(xs slice 0; 3, xs slice 1; 2, xs slice 3; 0)", "([1, 2, 3], [2, 3], [])");
+            Gives("var a: [int]\na slice 0; 0", "[]");
+            Gives(xs + "let f: ([int]; int; int => [int]) = 'slice'\nxs f 1; 1", "[2]");
+            Gives("var a = [1, 2, 3]\na \\= slice 1; 2\na", "[2, 3]");
+            Gives("var n = 0\nfunc () 'advance' -> int { n += 1\n n }\n[1, 2, 3, 4] slice (() advance); (() advance)", "[2, 3]");
+            Gives("var a = [[1], [2], [3]]\nvar b = a slice 1; 2\nb[0][0] := 9\n(a, b)", "([[1], [2], [3]], [[9], [3]])");
+            Gives(xs + "(xs skip inf, xs take inf, xs skip (-inf), xs take (-inf))", "([], [1, 2, 3], [1, 2, 3], [])");
+            Gives(xs + "(xs skip 4, xs take (-2), xs skip (-2))", "([], [], [1, 2, 3])");
+            foreach (var start in new[] { "-1", "4", "inf", "-inf" })
+                Fails(xs + $"xs slice ({start}); 0", $"line 2, column 4: The slice cannot start at {start}. Choose a start from 0 to 3.");
+            foreach (var count in new[] { "-1", "2", "inf", "9223372036854775806" })
+                Fails(xs + $"xs slice 2; ({count})", $"line 2, column 4: The slice cannot have {count} elements. Choose a count from 0 to 1.");
+            foreach (var call in new[] { "slice undef; 1", "slice 0; undef", "skip undef" })
+                Fails(xs + "xs " + call, "line 2, column 4: The number of elements cannot be undef.");
+            foreach (var (name, comparison) in new[] { ("has", "="), ("without", "!=") })
+                Fails($"let f: (int => int) = @x => x\n[f] {name} f",
+                    $"line 2, column 5: '{name}' cannot be used with T = (int => int): There is no function '{comparison}' for ((int => int), (int => int)). "
+                    + "It exists for (int, int) or (float, float) or (decimal, decimal) or (percent, percent) or other types.");
+            Gives("var a: [int]\n(a has 1, a without 1)", "(no, [])");
+            Gives("var a = [[1], [2], [1]]\nvar b = a without [1]\nb[0][0] := 9\n(a, b)", "([[1], [2], [1]], [[9]])");
+            Gives("(15 clamp 0; 10, 5 clamp 0; 10, (-2) clamp 0; 10)", "(10, 5, 0)");
+            Gives("let x = 1.5\nlet n = 2\n(n clamp 0; x, 30% clamp 0%; 20%, 30° clamp 45°; 90°)", "(1.5, 20%, 45°)");
+            Gives("(5 clamp 10; 0, 5 clamp 2; 2, 1° clamp 2°; 0°)", "(undef, 2, undef)");
+            Gives("(undef clamp 0; 1, 0 clamp undef; 1, 0 clamp 1; undef)", "(undef, undef, undef)");
         }
 
         private void TestTakeAndSkip()
@@ -1812,7 +1883,16 @@ namespace Append.Test
             {
                 var file = $"\"{folder}/a.txt\"";
                 Gives($"[\"one\", \"\", \"\u00E9t\u00E9\"] writeLines {file} \\ require\n{file} readLines", "[\"one\", \"\", \"\u00E9t\u00E9\"]");
-                Gives($"{file} readText", "\"one\n\n\u00E9t\u00E9\n\"");
+                var ending = Environment.NewLine;
+                Gives("app.lineEnding", $"\"{ending}\"");
+                Gives($"{file} readText", $"\"one{ending}{ending}\u00E9t\u00E9{ending}\"");
+                Gives($"[\"\"] writeLines {file}", "#done");
+                Gives($"{file} readText", $"\"{ending}\"");
+                Gives($"{file} readLines", "[\"\"]");
+                File.WriteAllText($"{folder}/a.txt", "\r\none\rtwo\n\nthree\r\n\r", System.Text.Encoding.UTF8);
+                Gives($"{file} readLines", "[\"\", \"one\", \"two\", \"\", \"three\", \"\"]");
+                File.WriteAllText($"{folder}/a.txt", "a\r\r\nb\nc");
+                Gives($"{file} readLines", "[\"a\", \"\", \"b\", \"c\"]");
                 Gives($"\"a\" writeText {file}", "#done");
                 Gives($"{file} readText \\ require", "\"a\"");
                 Gives($"var none: [string]\nnone writeLines {file} \\ require\n{file} readLines \\ require", "[]");
@@ -1820,6 +1900,8 @@ namespace Append.Test
                 Gives($"{file} readLines \\ require \\ map count", "[1, 1]");
                 Gives($"func p: string 'load' -> [string] | err => p readLines \\ require \\ map trim\n{file} load", "[\"x\", \"y\"]");
                 File.WriteAllBytes($"{folder}/a.txt", [0xE9, 0x74]);
+                Gives($"{file} readLines", $"#err \"The file '{folder}/a.txt' is not a text in UTF-8.\"");
+                Gives($"[\"x\"] writeLines \"{folder}/c/b.txt\"", $"#err \"The folder of '{folder}/c/b.txt' does not exist.\"");
                 Gives($"{file} readText", $"#err \"The file '{folder}/a.txt' is not a text in UTF-8.\"");
                 Gives($"\"{folder}/b.txt\" readLines", $"#err \"There is no file '{folder}/b.txt'.\"");
                 Gives($"\"{folder}/c/b.txt\" readText", $"#err \"The folder of '{folder}/c/b.txt' does not exist.\"");
@@ -1838,7 +1920,7 @@ namespace Append.Test
                 Gives("var parts: [string]\nparts combinePath", "\"\"");
                 Gives("let a = app\na.folder = app.folder", "yes");
                 Fails("app.folder := \"x\"", "line 1, column 12: 'app' describes the program that runs, so it cannot be modified.");
-                Fails("app.size", "line 1, column 4: There is no field 'size' in {. folder: string, culture: string, arguments: [string] }.");
+                Fails("app.size", "line 1, column 4: There is no field 'size' in {. folder: string, culture: string, arguments: [string], lineEnding: string }.");
                 Warns("app\n1", "1", "line 1, column 1: This has no effect, as its value is not used.");
                 Gives("\"\" readText", "#err \"The name of the file is empty.\"");
                 Gives($"\"{folder}/b.txt\" readText \\ recover \"?\"", "\"?\"");
@@ -2293,6 +2375,10 @@ namespace Append.Test
                 }
             }
 
+            Check(("let f: (int => int) = @x => x", "()"),
+                ("[f] has f", null), ("[f] has f", null),
+                ("[f] without f", null), ("[f] without f", null),
+                ("[1, 2] without 1", "[2]"));
             Check(("[1] first", "#ok 1"),
                 ("func x: int 'bad' -> int native", null),
                 ("[\"hi\"] last", "#ok \"hi\""),
@@ -2600,6 +2686,10 @@ namespace Append.Test
             Gives("2 sqrt", "1.4142135623730951");
             Gives("2.25 sqrt", "1.5");
             Gives("-1.0 sqrt", "undef");
+            Gives("(-0.0) abs", "0.0");
+            Gives("((0% / 0) min 3%, 1° max (0° / 0))", "(undef, undef)");
+            Gives("let a: int = -inf\na abs", "inf");
+            Gives("[1, 2, 3] reduce 0; 'max'", "3");
             Gives("-5 abs", "5");
             Gives("-2.5 abs", "2.5");
             Gives("-5% abs", "5%");

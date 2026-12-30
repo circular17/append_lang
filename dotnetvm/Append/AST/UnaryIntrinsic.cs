@@ -48,11 +48,6 @@ namespace Append.AST
 
                 new UnaryIntrinsic("sqrt", TypeId.Float, v => Value.FromFloat(Math.Sqrt(v.Data.Float)), TypeId.Float),
                 new UnaryIntrinsic("sqrt", TypeId.Int, v => Value.FromFloat(Math.Sqrt(Number.ToFloat(v.Data.Int))), TypeId.Float),
-                new UnaryIntrinsic("abs", TypeId.Int, v => Value.FromInt(v.Data.Int < 0 ? Number.Negate(v.Data.Int) : v.Data.Int), TypeId.Int),
-                new UnaryIntrinsic("abs", TypeId.Float, v => Value.FromFloat(Math.Abs(v.Data.Float)), TypeId.Float),
-                new UnaryIntrinsic("abs", TypeId.Decimal, DecimalNumber.Abs, TypeId.Decimal),
-                new UnaryIntrinsic("abs", TypeId.Percent, v => PercentNumber.FromDecimal(DecimalNumber.Abs(v)), TypeId.Percent),
-                new UnaryIntrinsic("abs", TypeId.Angle, v => AngleNumber.FromDecimal(DecimalNumber.Abs(v)), TypeId.Angle),
 
                 new UnaryIntrinsic("string", TypeId.Decimal, ToText, TypeId.String),
                 new UnaryIntrinsic("print", TypeId.Decimal, Print, TypeId.Void),
@@ -66,7 +61,6 @@ namespace Append.AST
                 new UnaryIntrinsic("ordinal", TypeId.Codepoint, c => Value.FromInt(c.Data.Int), TypeId.Int),
 
                 new UnaryIntrinsic("count", TypeId.String, TextFunctions.Count, TypeId.Int),
-                new UnaryIntrinsic("isEmpty", TypeId.String, s => Value.FromBool(StringTypeDef.GetValue(s).Length == 0), TypeId.Bool),
                 new UnaryIntrinsic("trim", TypeId.String, s => Value.FromString(StringTypeDef.GetValue(s).Trim()), TypeId.String),
 
                 new UnaryIntrinsic("print", TypeId.Bool, Print, TypeId.Void),

@@ -13,7 +13,6 @@ namespace Append.Types
             var name = function.Name;
             TypeId[] args = [.. function.Parameters.Select(p => p.TypeId)];
             var result = function.ReturnType;
-            bool IsStrings(TypeId id) => types.GetTypeDef(id) is ListTypeDef { ElementType: TypeId.String };
 
             if (result == TypeId.None)
                 throw new CompileException($"Declare the return type of the native function '{name}'.", function.Position);
@@ -28,23 +27,14 @@ namespace Append.Types
                     case ("at", [_, TypeId.Int], _) when types.GetTypeDef(result) is OutcomeTypeDef { CanFail: false } optional
                         && optional.ValueType == element:
                         return Binary((value, i) => ListValue.At(value, i.Data.Int, optional, result));
-                    case ("has", [_, var item], TypeId.Bool) when item == element:
-                        return Binary(ListValue.Has);
                     case ("combinePath", [_], TypeId.String) when element == TypeId.String:
                         return Unary(TextFile.CombinePath);
                 }
 
-                if (result == xs)
-                    switch (name, args)
-                    {
-                        case ("without", [_, var item]) when item == element: return Binary(ListValue.Without);
-                        case ("++", [_, var other]) when other == xs: return Binary(ListValue.Concat);
-                        case ("dropAt", [_, TypeId.Int]): return Binary(ListValue.DropAt);
-                        case ("take", [_, TypeId.Int]): return Binary(ListValue.Take);
-                        case ("skip", [_, TypeId.Int]): return Binary(ListValue.Skip);
-                        case ("takeLast", [_, TypeId.Int]): return Binary(ListValue.TakeLast);
-                        case ("skipLast", [_, TypeId.Int]): return Binary(ListValue.SkipLast);
-                    }
+                if (result == xs && name == "++" && args is [_, var other] && other == xs)
+                    return Binary(ListValue.Concat);
+                if (result == xs && name == "slice" && args is [_, TypeId.Int, TypeId.Int])
+                    return p => new ASTTernaryIntrinsic(name, p, ListValue.Slice);
             }
 
             if (types.GetTypeDef(result) is OutcomeTypeDef { CanFail: true, Optional: false } outcome)
@@ -52,12 +42,8 @@ namespace Append.Types
                 var value = outcome.ValueType;
                 if (name == "readText" && args is [TypeId.String] && value == TypeId.String)
                     return Unary(path => TextFile.ReadText(path, outcome, result));
-                if (name == "readLines" && args is [TypeId.String] && IsStrings(value))
-                    return Unary(path => TextFile.ReadLines(path, outcome, result));
                 if (name == "writeText" && args is [TypeId.String, TypeId.String] && value == TypeId.Void)
                     return Binary((text, path) => TextFile.WriteText(text, path, outcome, result));
-                if (name == "writeLines" && args is [var lines, TypeId.String] && IsStrings(lines) && value == TypeId.Void)
-                    return Binary((text, path) => TextFile.WriteLines(text, path, outcome, result));
             }
 
             throw new CompileException($"No native implementation for {function}.", function.Position);

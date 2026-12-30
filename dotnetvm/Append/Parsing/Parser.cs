@@ -41,10 +41,20 @@ namespace Append.Parsing
         /// <param name="start">Position of the first instruction to parse</param>
         public ASTMain Parse(int start = 0) => ParseFrom(start, ParseProgram);
 
+        // Reuse the tokens of embedded sources. Each check needs a fresh tree.
+        internal static Func<ASTMain> PrepareProgram(string source)
+        {
+            var tokens = Tokenize(source, 0);
+            return () => new Parser(source) { Tokens = tokens }.ParseProgram();
+        }
+
+        private static List<Token> Tokenize(string source, int start)
+            => [.. Tokenizer.Tokenize(source, start).Where(t => t.Kind != TokenKind.Comment)];
+
         private T ParseFrom<T>(int start, Func<T> parse)
         {
             _index = 0;
-            Tokens = [.. Tokenizer.Tokenize(Text, start).Where(t => t.Kind != TokenKind.Comment)];
+            Tokens = Tokenize(Text, start);
             try
             {
                 return parse();
@@ -1649,7 +1659,7 @@ namespace Append.Parsing
         {
             if (arguments.Length == 0 && IsToken(TokenKind.Keyword) && Tokens[_index].ToString() == ASTRequire.Name)
                 throw MissingPipe(functionName, ASTRequire.Name, CurrentPosition);
-            if (arguments is [ASTReadVar next] && !Finished && (Tokens[_index].Kind is TokenKind.Number or TokenKind.String 
+            if (arguments is [ASTReadVar next] && !Finished && (Tokens[_index].Kind is TokenKind.Number or TokenKind.String or TokenKind.Codepoint
                 or TokenKind.Tag or TokenKind.Capture or TokenKind.AtSign or TokenKind.SingleQuote
                 or TokenKind.OpenBracket or TokenKind.OpenRecord or TokenKind.Void
                 || new[] { Types.Number.InfinityName, Types.Number.UndefinedName, "yes", "no" }.Any(IsKeyword)))
@@ -1930,6 +1940,13 @@ namespace Append.Parsing
             }
             else if (TryToken(TokenKind.Number, out string numberStr))
                 expr = NumberConstant(numberStr, position);
+            else if (TryToken(TokenKind.Codepoint, out string literal))
+            {
+                if (!int.TryParse(literal.AsSpan(1), NumberStyles.None, CultureInfo.InvariantCulture, out var code)
+                    || Types.TextFunctions.FromNumber(code) is not Value value)
+                    throw new ParsingException($"{literal} is not a valid Unicode scalar value. Use 0 to 55295 or 57344 to 1114111.", position);
+                expr = new ASTConst(value) { Literal = literal };
+            }
             else if (IsKeyword(Types.Number.InfinityName) || IsKeyword(Types.Number.UndefinedName))
                 expr = new ASTSpecialNumber(Tokens[_index++].ToString());
             else if (IsToken(TokenKind.String))

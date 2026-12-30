@@ -59,8 +59,7 @@ expenses loop {. day = @day, label = @label, price = @price } {
   "{day string \ right 3}  {label left 15}{price euros \ right 10}" print
 }
 
-"" print
-"By category" print
+"{app.lineEnding}By category" print
 categories loop (@name, @category) {
   let spent = expenses where @e => e.category = category \ total
   "  {name left 12}{spent euros \ right 10}   {budgets[category] leftAfter spent}" print

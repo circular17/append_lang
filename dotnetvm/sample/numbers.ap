@@ -5,6 +5,10 @@
 9000000000000000000 * 2 \ print
 1.0 / 0.0 \ print
 
+// The list supplies the type of the initial value.
+[15°, 45°, 30°] reduce inf; min \ print
+[20%, 15%, 50%] reduce (-inf); max \ print
+
 // Special numbers are kept until the result, where they can be handled
 func list: [int] 'average' => (list reduce 0; '+') div list count
 

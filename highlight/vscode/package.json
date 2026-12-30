@@ -3,7 +3,7 @@
   "displayName": "Append Lang",
   "description": "Syntax highlighting for the Append language",
   "publisher": "circular17",
-  "version": "0.1.5",
+  "version": "0.1.8",
   "repository": {
     "type": "git",
     "url": "https://github.com/circular17/append_lang.git"
