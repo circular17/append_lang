@@ -1253,7 +1253,7 @@ drawing svg (800, 400) \ writeText "drawing.svg" \ require
 | `a move (x, y)` | the same drawing somewhere else |
 | `a show`, `a show (width, height)` | opens a window and waits until it is closed, with the button or the Escape key |
 | `(width, height) animate f` | opens a window where the drawing changes with time |
-| `start play {. draw, step }` | the same with the keyboard and the mouse, see [Games](#games) |
+| `start play {. draw, step }`, `start play {. draw, step }; options` | the same with the keyboard and the mouse, see [Games](#games) |
 | `a svg`, `a svg (width, height)` | vector image as a `string`, that a browser can show |
 
 - `(0, 0)` is the top left corner, and `y` goes down. The numbers can be `int` or `float`. The size is `(800, 600)` by default.
@@ -1271,11 +1271,17 @@ drawing svg (800, 400) \ writeText "drawing.svg" \ require
 ]
 ```
 
+The function can have the size of the canvas as a second parameter, which is useful when it changes with the [window](#options-of-the-window):
+
+```
+{. canvas = #dpi 96 } animate @time; (@width, @height) => (width / 2, height / 2) circle (50 + 10 * time sin)
+```
+
 There is only one window at a time: `show`, `animate` and `play` cannot be used in a function given to `animate` or `play`.
 
 ### Games
 
-`play` keeps a state, that changes with time and with what the user does. It takes the initial state, and a record with two functions and some [options](#options-of-the-window):
+`play` keeps a state, that changes with time and with what the user does. It takes the initial state, a record with two functions, and optionally the [options](#options-of-the-window) of the window:
 
 ```
 func x: float 'drawState' => (x, 200) circle 20
@@ -1286,21 +1292,20 @@ func x: float 'stepState' i: input -> float {
   x
 }
 
-let end = 400.0 play {. title = "Move the circle", canvas = #fit (800, 400), draw = drawState, step = stepState }
+let end = 400.0 play {. draw = drawState, step = stepState }; {. title = "Move the circle", canvas = #fit (800, 400) }
 ```
 
 - The state can be of any type, for example a record. A function given as a value cannot modify the variables outside of it, so everything that changes is in the state.
 - For each image, `step` gives the new state from the previous one, then `draw` gives the drawing of it, or a list of them.
 - When the window is closed, the result is the last state.
-- The type of the record is `T-playOptions`, where `T` is the type of the state, for example `int-playOptions`. It is only needed to keep the options in a variable.
+- The type of the record is `T-playFunctions`, where `T` is the type of the state, for example `int-playFunctions`. It is only needed to keep the record in a variable.
 - The functions can also be lambdas:
 
 ```
 400.0 play {.
-  canvas = #fit (800, 400)
   draw = @x => (x, 200) circle 20
   step = @x; @i => i.held has #right ? x + 300 * i.seconds else x
-}
+}; {. canvas = #fit (800, 400) }
 ```
 
 The second parameter of `step` is of type `input`, which is a record:
@@ -1318,7 +1323,7 @@ The type `inputKey` has the tags `#left`, `#right`, `#up`, `#down`, `#space`, `#
 
 ### Options of the window
 
-`show`, `animate` and `play` accept these fields, which have a default value:
+The options that `show`, `animate` and `play` accept are a record of type `windowOptions`. All its fields have a default value:
 
 | Field | Default value | |
 |---|---|---|
@@ -1328,7 +1333,7 @@ The type `inputKey` has the tags `#left`, `#right`, `#up`, `#down`, `#space`, `#
 | `fullscreen` | `no` | whether it starts in full screen |
 
 - `#fit (width, height)` gives a canvas of a fixed size, that is enlarged to be as big as possible in the window. The proportions do not change, so there can be black bands around it. A simple game does not need to know the size of the window.
-- `#dpi number` gives the number of units per inch, so the canvas shows more when the window is bigger. With `#dpi 96`, a unit is a pixel on a screen that does not enlarge what it shows. `step` finds the size of the canvas in `i.canvas`, and can keep it in the state for `draw`.
+- `#dpi number` gives the number of units per inch, so the canvas shows more when the window is bigger. With `#dpi 96`, a unit is a pixel on a screen that does not enlarge what it shows. With `animate`, the function can have the size of the canvas as a second parameter. With `play`, `step` finds it in `i.canvas`, and can keep it in the state for `draw`.
 - `windowSize` is a percentage of the part of the screen that is available, or a size in units of 1/96 inch like `(400, 300)`. With a percentage and `#fit`, the window has the proportions of the canvas.
 - The user can change the size of the window. F11 or Alt+Enter changes to full screen and back.
 - Escape goes back from full screen to the window, then closes it.

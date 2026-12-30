@@ -4,7 +4,7 @@ using Append.Types;
 namespace Append.AST
 {
     /// <summary>
-    /// Body of the function "start play {. draw, step }". For each image, "step" gives the new state 
+    /// Body of the function "start play {. draw, step }; options". For each image, "step" gives the new state 
     /// and "draw" shows it. The result is the last state.
     /// </summary>
     internal class ASTPlay(ASTNode[] parameters, Func<double, WindowInput, Value> makeInput) : ASTNode
@@ -21,8 +21,8 @@ namespace Append.AST
             public double Time { get; set; } = window.Time;
         }
 
-        private const int StepDone = 3;
-        private const int DrawDone = 4;
+        private const int StepDone = 4;
+        private const int DrawDone = 5;
 
         internal override int SubNodeCount => parameters.Length;
         internal override ASTNode GetSubNode(int index) => parameters[index];
@@ -56,7 +56,8 @@ namespace Append.AST
 
                 default:
                     var options = context.Value;
-                    var game = RecordValue.Of(options);
+                    context.PopValue();
+                    var game = RecordValue.Of(context.Value);
                     context.PopValue();
                     var start = context.Value.Share();
                     var window = DrawingFunctions.Open(GameFunctions.ReadOptions(options, isAnimated: true));

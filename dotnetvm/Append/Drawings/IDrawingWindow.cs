@@ -16,6 +16,11 @@
         double Time { get; }
 
         /// <summary>
+        /// Size of what is visible, in units of the canvas
+        /// </summary>
+        Point CanvasSize { get; }
+
+        /// <summary>
         /// Tells what happened on the keyboard and the mouse since the last time something was drawn
         /// </summary>
         WindowInput ReadInput();

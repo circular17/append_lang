@@ -64,14 +64,14 @@ namespace Append.Types
         public const string Direction = "direction";
 
         public static void AddDrawingFunctions(TypeManager typeManager, Scope scope, TypeId list, TypeId color, TypeId[] pairs, 
-            TypeId[] animations, TypeId options, string title)
+            (TypeId Function, TypeId Size)[] animations, TypeId options, string title)
         {
-            foreach (var animation in animations)
+            foreach (var (animation, sizeType) in animations)
             {
                 AddIntrinsic(typeManager, scope, DrawingFunctions.Animate, [pairs[0], animation], TypeId.Void, 
-                    p => new ASTAnimate(p[0], p[1], size => new(title, DrawingFunctions.FitTo(size), IsAnimated: true)));
+                    p => new ASTAnimate(p[0], p[1], size => new(title, DrawingFunctions.FitTo(size), IsAnimated: true), sizeType));
                 AddIntrinsic(typeManager, scope, DrawingFunctions.Animate, [options, animation], TypeId.Void, 
-                    p => new ASTAnimate(p[0], p[1], given => GameFunctions.ReadOptions(given, isAnimated: true)));
+                    p => new ASTAnimate(p[0], p[1], given => GameFunctions.ReadOptions(given, isAnimated: true), sizeType));
             }
             foreach (var operation in DrawingFunctions.MakeBinary(list, color, pairs, options, title))
                 AddBinary(typeManager, scope, operation);

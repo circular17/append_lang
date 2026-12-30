@@ -1,22 +1,14 @@
-﻿using Append.Types;
+﻿using Append.AST;
+using Append.Types;
 
 namespace Append.Drawings
 {
     /// <summary>
-    /// Function "play" of the language. Its types are defined in stdlib/game.ap.
+    /// Function "play" of the language. It is declared in stdlib/game.ap, with its types.
     /// </summary>
     internal static class GameFunctions
     {
         public const string Play = "play";
-
-        /// <summary>
-        /// It is generic like a function of a program, except that its body is native
-        /// </summary>
-        /// <param name="free">Name of the type of the state, which must not be the one of another type</param>
-        public static string PlayHeader(string free) 
-            => $"any {free} func start: {free} '{Play}' options: {free}-{OptionsTypeName} -> {free}";
-
-        public const string OptionsTypeName = "playOptions";
 
         public const string Title = "title";
         public const string Canvas = "canvas";
@@ -26,12 +18,21 @@ namespace Append.Drawings
         public const string Draw = "draw";
         public const string Step = "step";
 
-        public const string InputTypeName = "input";
-
         public const string Letter = "letter";
         public const string Digit = "digit";
 
-        /// <param name="options">Value of type "windowOptions" or "T-playOptions"</param>
+        /// <summary>
+        /// Implementation of the native function
+        /// </summary>
+        /// <param name="functions">Type of the record with the functions "draw" and "step"</param>
+        public static Func<ASTNode[], ASTNode> Bind(TypeManager types, RecordTypeDef functions)
+        {
+            var step = (FunctionTypeDef)types.GetTypeDef(functions.FieldTypes[Array.IndexOf(functions.FieldNames, Step)]);
+            var makeInput = MakeConverter(types, step.Parameters[1]);
+            return parameters => new ASTPlay(parameters, makeInput);
+        }
+
+        /// <param name="options">Value of type "windowOptions"</param>
         public static WindowOptions ReadOptions(Value options, bool isAnimated)
         {
             var record = RecordValue.Of(options);
@@ -58,7 +59,7 @@ namespace Append.Drawings
         /// <summary>
         /// Function that makes the value given to the program
         /// </summary>
-        public static Func<double, WindowInput, Value> MakeConverter(TypeManager types, TypeId inputType)
+        private static Func<double, WindowInput, Value> MakeConverter(TypeManager types, TypeId inputType)
         {
             var record = (RecordTypeDef)types.GetTypeDef(inputType);
             var keyList = TypeOf("held");

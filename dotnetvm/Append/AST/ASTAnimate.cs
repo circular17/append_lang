@@ -5,9 +5,11 @@ using Append.Types;
 namespace Append.AST
 {
     /// <summary>
-    /// Shows in a window what a function gives according to the time: "size animate f" or "options animate f"
+    /// Shows in a window what a function gives according to the time: "size animate f" or "options animate f".
+    /// The function can also have the size of the canvas as a second parameter.
     /// </summary>
-    internal class ASTAnimate(ASTNode size, ASTNode function, Func<Value, WindowOptions> readOptions) : ASTNode
+    /// <param name="sizeType">Type of the second parameter of the function, or none if it only has the time</param>
+    internal class ASTAnimate(ASTNode size, ASTNode function, Func<Value, WindowOptions> readOptions, TypeId sizeType) : ASTNode
     {
         /// <summary>
         /// What is kept in the evaluation stack while the function is called
@@ -63,6 +65,12 @@ namespace Append.AST
             context.PushValue();
             context.Value = Value.FromFloat(progress.Window.Time);
             context.PushValue();
+            if (sizeType != TypeId.None)
+            {
+                var size = progress.Window.CanvasSize;
+                context.Value = Value.FromObject(new TupleValue([Value.FromFloat(size.X), Value.FromFloat(size.Y)]), sizeType);
+                context.PushValue();
+            }
             context.EnterFunctionValue(this, progress.Function, returnStep: step);
             return (ASTSignal.Enter, progress.Function.Function);
         }

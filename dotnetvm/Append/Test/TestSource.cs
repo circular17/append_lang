@@ -2026,7 +2026,7 @@ namespace Append.Test
                 Gives("app.name", "\"append\"");
                 Compare("app.name", "mygame", StringTypeDef.GetValue(new VMApplication(optimize) { ProgramName = "mygame" }.RunSource("app.name")));
                 Compare("app.name", "mygame", StringTypeDef.GetValue(new VMApplication(optimize) { ProgramName = "mygame" }
-                    .RunSource("let app = 5\nlet o: int-playOptions = {. draw = @n => [], step = @n; @_ => n }\no.title")));
+                    .RunSource("let app = 5\nlet o: windowOptions = {. }\no.title")));
                 Gives("let app = 5\napp + 1", "6");
                 application = new VMApplication(optimize) { ProgramFolder = folder };
                 Compare("combinePath", Path.Combine(folder, "b", "a.txt"), 
@@ -2645,6 +2645,10 @@ namespace Append.Test
                 // with options
                 ("{. title = \"a\" } animate @t => (t, 1) circle 4", "(0, 1) circle 4\n(0.5, 1) circle 4\n(1, 1) circle 4\nclosed\n"),
                 ("func t: float 'scene' => [(t, 0) circle 1]\nlet o: windowOptions = {. fullscreen = yes }\no animate scene", "(0, 0) circle 1\n(0.5, 0) circle 1\n(1, 0) circle 1\nclosed\n"),
+                // with the size of the canvas
+                ("(9, 7) animate @t; @size => size circle t", "(9, 7) circle 0\n(9, 7) circle 0.5\n(9, 7) circle 1\nclosed\n"),
+                ("{. canvas = #dpi 48 } animate @t; (@w, @h) => [(w, t) circle 1, (0, h) circle 2]", "(450, 0) circle 1, (0, 450) circle 2\n(450, 0.5) circle 1, (0, 450) circle 2\n(450, 1) circle 1, (0, 450) circle 2\nclosed\n"),
+                ("func t: float 'scene' size: float^2 -> drawing => size circle t\n(9, 7) animate scene", "(9, 7) circle 0\n(9, 7) circle 0.5\n(9, 7) circle 1\nclosed\n"),
                 ("(0, 0) circle 1 \\ show {. canvas = #dpi 96, windowSize = (300, 200) }", "(0, 0) circle 1\nclosed\n"),
                 ("[(0, 0) circle 1] show {. fullscreen = yes }", "(0, 0) circle 1\nclosed\n"),
             })
@@ -2654,7 +2658,7 @@ namespace Append.Test
             }
             Fails("(9, 9) animate @t => 5", null);
             Fails("{. fullscren = yes } animate @t => (t, 0) circle 1", "line 1, column 22: There is no function 'animate' for ({. fullscren: bool }, ...). It exists for "
-                + "((int, int), (float => [drawing])) or (windowOptions, (float => [drawing])) or ((int, int), (float => drawing)) or (windowOptions, (float => drawing)). There is no field 'fullscren'.");
+                + "((int, int), (float => [drawing])) or (windowOptions, (float => [drawing])) or ((int, int), (float => drawing)) or (windowOptions, (float => drawing)) or other types. There is no field 'fullscren'.");
             Fails("[] show {. title = 5 }", null);
             Fails("(0, 0) circle 1 \\ show {. title = 5 }", "line 1, column 19: There is no function 'show' for (drawing, {. title: int }). It exists for (drawing, (int, int)) or ([drawing], (int, int)) or (drawing, windowOptions) or ([drawing], windowOptions) or other types. The field 'title' is of type string.");
             Fails("(0, 0) circle 1 \\ show {. windowSize = 0% }", "line 1, column 19: The size of a window goes from 1% to 100% of the screen, but it is 0%.");
@@ -2735,50 +2739,51 @@ namespace Append.Test
             }
 
             foreach (var (source, expected) in new[] {
-                ("func t: float 'dot' => (t, 0) circle 1\n0.0 play {. canvas = #fit (9, 9), draw = dot, step = @t; @i => t + i.seconds } \\ print", "(0, 0) circle 1\n(0.5, 0) circle 1\n(1, 0) circle 1\nclosed\n1.0\n"),
-                ("0 play {. canvas = #fit (9, 9), draw = @n => (n, 0) circle 1, step = @n; @i => (i.held has #right ? n + 1 else n) } \\ print", "(0, 0) circle 1\n(1, 0) circle 1\n(2, 0) circle 1\nclosed\n2\n"),
-                ("0 play {.\n  step = @n; @i => i.held has #right ? n + 1 else n\n  draw = @n => (n, 0) circle 1\n  canvas = #fit (9, 9)\n} \\ print", "(0, 0) circle 1\n(1, 0) circle 1\n(2, 0) circle 1\nclosed\n2\n"),
-                ("0 play {. canvas = #fit (9, 9), draw = @n => [(n, 0) circle 1], step = @n; @i => n + (i.pressed count) } \\ print", "(0, 0) circle 1\n(2, 0) circle 1\n(2, 0) circle 1\nclosed\n2\n"),
-                ("func i: input 'step' n: int -> int {\ni print\nn }\n0 play {. canvas = #fit (9, 9), draw = @n => [], step = @n; @i => i step n }", "{. seconds = 0.0, held = [], pressed = [], mouse = (0.0, 0.0), clicked = no, canvas = (9.0, 9.0) }\n\n{. seconds = 0.5, held = [#right, #letter \"q\"], pressed = [#right, #digit 4], mouse = (3.0, 4.0), clicked = no, canvas = (9.0, 9.0) }\n\n{. seconds = 0.5, held = [#right], pressed = [], mouse = (5.0, 6.0), clicked = yes, canvas = (9.0, 9.0) }\n\nclosed\n"),
-                ("0 play {. canvas = #fit (9, 9), draw = @n => (n, 0) circle 1, step = @n; @i => (i.held has #letter \"q\" ? n + 1 else n) } \\ print", "(0, 0) circle 1\n(1, 0) circle 1\n(1, 0) circle 1\nclosed\n1\n"),
-                ("0 play {. canvas = #fit (9, 9), draw = @n => (n, 0) circle 1, step = @n; @i => (i.pressed has #digit 4 ? n + 1 else n) } \\ print", "(0, 0) circle 1\n(1, 0) circle 1\n(1, 0) circle 1\nclosed\n1\n"),
-                ("(0.0, no) play {. canvas = #fit (9, 9), draw = @p => ((0, 0) text \"{p}\"), step = @_; @i => { let (@x, _) = i.mouse\n(x, i.clicked) } } \\ print", "(0, 0) text \"(0.0, no)\"\n(0, 0) text \"(3.0, no)\"\n(0, 0) text \"(5.0, yes)\"\nclosed\n(5.0, yes)\n"),
-                ("[0] play {. canvas = #fit (9, 9), draw = @l => ((0, 0) text \"{l}\"), step = @l; @_ => { var m = l\nm ++= [m count]\nm } } \\ print", "(0, 0) text \"[0, 1]\"\n(0, 0) text \"[0, 1, 2]\"\n(0, 0) text \"[0, 1, 2, 3]\"\nclosed\n[0, 1, 2, 3]\n"),
-                ("0 play {. canvas = #fit (9, 9), draw = @n => (n, 0) circle 1, step = @n; @i => 1 div n } \\ print", "closed\nERROR line 1, column 53: A drawing cannot be drawn with inf."),
-                ("(0 play {. canvas = #fit (9, 9), draw = @n => (n, 0) circle 1, step = @n; @i => 1 div n }) except 7 \\ print", "closed\n7\n"),
-                ("func start: int 'game' { let k = 2\nreturn start play {. canvas = #fit (9, 9), draw = @n => ((n * k, 0) circle 1), step = @n; @i => n + k } }\n1 game \\ print\n2 game \\ print", "(6, 0) circle 1\n(10, 0) circle 1\n(14, 0) circle 1\nclosed\n7\n(8, 0) circle 1\n(12, 0) circle 1\n(16, 0) circle 1\nclosed\n8\n"),
-                ("let draw: (int => [drawing]) = @n => [(n, 0) circle 1]\nlet step: (int; input => int) = @n; @_ => n + 1\n0 play {. canvas = #fit (9, 9), draw = draw, step = step } \\ print", "(1, 0) circle 1\n(2, 0) circle 1\n(3, 0) circle 1\nclosed\n3\n"),
-                ("0 play {. canvas = #fit (9, 9), draw = @n => (n, 0) circle 1, step = @n; @i => 1.5 }", "ERROR line 1, column 80: The lambda returns int but the value is of type float."),
-                ("0 play {. canvas = #fit (9, 9), draw = @n => n, step = @n; @i => n }", "ERROR line 1, column 46: The lambda returns (drawing | [drawing]) but the value is of type int."),
-                ("0 play {. canvas = #fit (9, 9), draw = @n => (n, 0) circle 1, step = @n => n }", "ERROR line 1, column 70: The type of '@n' is not known here, write it: '@n: type'."),
-                ("0 play {. canvas = #fit (0, 9), draw = @n => (n, 0) circle 1, step = @n; @i => n }", "ERROR line 1, column 3: The width and the height go from 1 to 10000, but the size is (0, 9)."),
-                ("0 play {. canvas = 9, draw = @n => (n, 0) circle 1, step = @n; @i => n }", "ERROR line 1, column 3: There is no function 'play' for (int, {. canvas: int, draw: int => (drawing | [drawing]), step: int; input => int }). It exists for (any T, any T-playOptions). The field 'canvas' is of type (#fit (float, float) | #dpi float)."),
-                ("0 play (9, 9); @n => []; @n; @i => n", "ERROR line 1, column 3: There is no function 'play' for (int, (int, int), ...). It exists for (any T, any T-playOptions)."),
-                ("0 play {. canvas = #fit (9, 9), draw = @n => [] }", "ERROR line 1, column 3: There is no function 'play' for (int, {. canvas: #fit (float, float) | #dpi float, draw: int => (drawing | [drawing]) }). It exists for (any T, any T-playOptions). The field 'step' is missing."),
-                ("0 play {. canvas = #fit (9, 9), draw = @n => { (n, 0) circle 1 }, step = @n; @i => {\nn = 0 ? return 5\nn + 1 } } \\ print", "(5, 0) circle 1\n(6, 0) circle 1\n(7, 0) circle 1\nclosed\n7\n"),
-                ("0 play (9, 9)", "ERROR line 1, column 3: There is no function 'play' for (int, (int, int)). It exists for (any T, any T-playOptions)."),
-                ("type T = int\nlet n: T = 0\nn play {. canvas = #fit (9, 9), draw = @n => (n, 0) circle 1, step = @n; @i => n + 1 } \\ print", "(1, 0) circle 1\n(2, 0) circle 1\n(3, 0) circle 1\nclosed\n3\n"),
-                ("func a: int 'play' b: int => a + b\n1 play 2 \\ print\n0 play {. canvas = #fit (9, 9), draw = @n => (n, 0) circle 1, step = @n; @i => n + 1 } \\ print", "3\n(1, 0) circle 1\n(2, 0) circle 1\n(3, 0) circle 1\nclosed\n3\n"),
-                ("0 play {. canvas = #fit (9, 9), draw = @n => (n, 0) circle 1, step = @n; @i => (i.held has #lft ? n + 1 else n) } \\ print", "ERROR line 1, column 88: There is no function 'has' for ([inputKey], #lft). It exists for (string, string) or (string, codepoint) or ([any T], any T)."),
-                ("0 play {. canvas = #fit (9, 9), draw = @n => (n, 0) circle 1, step = @n; @i => (i.held has #letter \"ab\" ? n + 1 else n) } \\ print", "ERROR line 1, column 88: There is no function 'has' for ([inputKey], #letter string). It exists for (string, string) or (string, codepoint) or ([any T], any T)."),
+                ("func t: float 'dot' => (t, 0) circle 1\n0.0 play {. draw = dot, step = @t; @i => t + i.seconds }; {. canvas = #fit (9, 9) } \\ print", "(0, 0) circle 1\n(0.5, 0) circle 1\n(1, 0) circle 1\nclosed\n1.0\n"),
+                ("0 play {. draw = @n => (n, 0) circle 1, step = @n; @i => (i.held has #right ? n + 1 else n) }; {. canvas = #fit (9, 9) } \\ print", "(0, 0) circle 1\n(1, 0) circle 1\n(2, 0) circle 1\nclosed\n2\n"),
+                ("0 play {.\n  step = @n; @i => i.held has #right ? n + 1 else n\n  draw = @n => (n, 0) circle 1\n}; {.\n  canvas = #fit (9, 9)\n} \\ print", "(0, 0) circle 1\n(1, 0) circle 1\n(2, 0) circle 1\nclosed\n2\n"),
+                ("0 play {. draw = @n => [(n, 0) circle 1], step = @n; @i => n + (i.pressed count) }; {. canvas = #fit (9, 9) } \\ print", "(0, 0) circle 1\n(2, 0) circle 1\n(2, 0) circle 1\nclosed\n2\n"),
+                ("func i: input 'step' n: int -> int {\ni print\nn }\n0 play {. draw = @n => [], step = @n; @i => i step n }; {. canvas = #fit (9, 9) }", "{. seconds = 0.0, held = [], pressed = [], mouse = (0.0, 0.0), clicked = no, canvas = (9.0, 9.0) }\n\n{. seconds = 0.5, held = [#right, #letter \"q\"], pressed = [#right, #digit 4], mouse = (3.0, 4.0), clicked = no, canvas = (9.0, 9.0) }\n\n{. seconds = 0.5, held = [#right], pressed = [], mouse = (5.0, 6.0), clicked = yes, canvas = (9.0, 9.0) }\n\nclosed\n"),
+                ("0 play {. draw = @n => (n, 0) circle 1, step = @n; @i => (i.held has #letter \"q\" ? n + 1 else n) }; {. canvas = #fit (9, 9) } \\ print", "(0, 0) circle 1\n(1, 0) circle 1\n(1, 0) circle 1\nclosed\n1\n"),
+                ("0 play {. draw = @n => (n, 0) circle 1, step = @n; @i => (i.pressed has #digit 4 ? n + 1 else n) }; {. canvas = #fit (9, 9) } \\ print", "(0, 0) circle 1\n(1, 0) circle 1\n(1, 0) circle 1\nclosed\n1\n"),
+                ("(0.0, no) play {. draw = @p => ((0, 0) text \"{p}\"), step = @_; @i => { let (@x, _) = i.mouse\n(x, i.clicked) } }; {. canvas = #fit (9, 9) } \\ print", "(0, 0) text \"(0.0, no)\"\n(0, 0) text \"(3.0, no)\"\n(0, 0) text \"(5.0, yes)\"\nclosed\n(5.0, yes)\n"),
+                ("[0] play {. draw = @l => ((0, 0) text \"{l}\"), step = @l; @_ => { var m = l\nm ++= [m count]\nm } }; {. canvas = #fit (9, 9) } \\ print", "(0, 0) text \"[0, 1]\"\n(0, 0) text \"[0, 1, 2]\"\n(0, 0) text \"[0, 1, 2, 3]\"\nclosed\n[0, 1, 2, 3]\n"),
+                ("0 play {. draw = @n => (n, 0) circle 1, step = @n; @i => 1 div n }; {. canvas = #fit (9, 9) } \\ print", "closed\nERROR line 1, column 31: A drawing cannot be drawn with inf."),
+                ("(0 play {. draw = @n => (n, 0) circle 1, step = @n; @i => 1 div n }; {. canvas = #fit (9, 9) }) except 7 \\ print", "closed\n7\n"),
+                ("func start: int 'game' { let k = 2\nreturn start play {. draw = @n => ((n * k, 0) circle 1), step = @n; @i => n + k }; {. canvas = #fit (9, 9) } }\n1 game \\ print\n2 game \\ print", "(6, 0) circle 1\n(10, 0) circle 1\n(14, 0) circle 1\nclosed\n7\n(8, 0) circle 1\n(12, 0) circle 1\n(16, 0) circle 1\nclosed\n8\n"),
+                ("let draw: (int => [drawing]) = @n => [(n, 0) circle 1]\nlet step: (int; input => int) = @n; @_ => n + 1\n0 play {. draw = draw, step = step }; {. canvas = #fit (9, 9) } \\ print", "(1, 0) circle 1\n(2, 0) circle 1\n(3, 0) circle 1\nclosed\n3\n"),
+                ("0 play {. draw = @n => (n, 0) circle 1, step = @n; @i => 1.5 }; {. canvas = #fit (9, 9) }", "ERROR line 1, column 58: The lambda returns int but the value is of type float."),
+                ("0 play {. draw = @n => n, step = @n; @i => n }; {. canvas = #fit (9, 9) }", "ERROR line 1, column 24: The lambda returns (drawing | [drawing]) but the value is of type int."),
+                ("0 play {. draw = @n => (n, 0) circle 1, step = @n => n }; {. canvas = #fit (9, 9) }", "ERROR line 1, column 48: The type of '@n' is not known here, write it: '@n: type'."),
+                ("0 play {. draw = @n => (n, 0) circle 1, step = @n; @i => n }; {. canvas = #fit (0, 9) }", "ERROR line 1, column 3: The width and the height go from 1 to 10000, but the size is (0, 9)."),
+                ("0 play {. draw = @n => (n, 0) circle 1, step = @n; @i => n }; {. canvas = 9 }", "ERROR line 1, column 3: There is no function 'play' for (int, {. draw: int => (drawing | [drawing]), step: int; input => int }, {. canvas: int }). It exists for (any T, any T-playFunctions, windowOptions) or (any T, any T-playFunctions). The field 'canvas' is of type (#fit (float, float) | #dpi float)."),
+                ("0 play (9, 9); @n => []; @n; @i => n", "ERROR line 1, column 3: There is no function 'play' for (int, (int, int), ...). It exists for (any T, any T-playFunctions, windowOptions) or (any T, any T-playFunctions)."),
+                ("0 play {. draw = @n => [] }; {. canvas = #fit (9, 9) }", "ERROR line 1, column 3: There is no function 'play' for (int, {. draw: int => (drawing | [drawing]) }, {. canvas: #fit (int, int) }). It exists for (any T, any T-playFunctions, windowOptions) or (any T, any T-playFunctions). The field 'step' is missing."),
+                ("0 play {. draw = @n => { (n, 0) circle 1 }, step = @n; @i => {\nn = 0 ? return 5\nn + 1 } }; {. canvas = #fit (9, 9) } \\ print", "(5, 0) circle 1\n(6, 0) circle 1\n(7, 0) circle 1\nclosed\n7\n"),
+                ("0 play (9, 9)", "ERROR line 1, column 3: There is no function 'play' for (int, (int, int)). It exists for (any T, any T-playFunctions, windowOptions) or (any T, any T-playFunctions)."),
+                ("type T = int\nlet n: T = 0\nn play {. draw = @n => (n, 0) circle 1, step = @n; @i => n + 1 }; {. canvas = #fit (9, 9) } \\ print", "(1, 0) circle 1\n(2, 0) circle 1\n(3, 0) circle 1\nclosed\n3\n"),
+                ("func a: int 'play' b: int => a + b\n1 play 2 \\ print\n0 play {. draw = @n => (n, 0) circle 1, step = @n; @i => n + 1 }; {. canvas = #fit (9, 9) } \\ print", "3\n(1, 0) circle 1\n(2, 0) circle 1\n(3, 0) circle 1\nclosed\n3\n"),
+                ("0 play {. draw = @n => (n, 0) circle 1, step = @n; @i => (i.held has #lft ? n + 1 else n) }; {. canvas = #fit (9, 9) } \\ print", "ERROR line 1, column 66: There is no function 'has' for ([inputKey], #lft). It exists for (string, string) or (string, codepoint) or ([any T], any T)."),
+                ("0 play {. draw = @n => (n, 0) circle 1, step = @n; @i => (i.held has #letter \"ab\" ? n + 1 else n) }; {. canvas = #fit (9, 9) } \\ print", "ERROR line 1, column 66: There is no function 'has' for ([inputKey], #letter string). It exists for (string, string) or (string, codepoint) or ([any T], any T)."),
                 // options with default values
                 ("0 play {. draw = @n => (n, 0) circle 1, step = @n; @i => n + 1 } \\ print", "append, #fit (800, 600), 80%\n(1, 0) circle 1\n(2, 0) circle 1\n(3, 0) circle 1\nclosed\n3\n"),
-                ("0 play {. title = \"Apples\", draw = @n => (n, 0) circle 1, step = @n; @i => n + 1 } \\ print", "Apples, #fit (800, 600), 80%\n(1, 0) circle 1\n(2, 0) circle 1\n(3, 0) circle 1\nclosed\n3\n"),
-                ("0 play {. draw = @n => (n, 0) circle 1, step = @n; @i => n + 1, title = \"a\" ++ \"b\", canvas = #fit (9, 9) } \\ print", "ab, #fit (9, 9), 80%\n(1, 0) circle 1\n(2, 0) circle 1\n(3, 0) circle 1\nclosed\n3\n"),
-                ("let o: int-playOptions = {. draw = @n => (n, 0) circle 1, step = @n; @i => n + 1 }\n(o.title, o.canvas) print\n0 play (o with .title = \"New\") \\ print", "(\"append\", #fit (800.0, 600.0))\nNew, #fit (800, 600), 80%\n(1, 0) circle 1\n(2, 0) circle 1\n(3, 0) circle 1\nclosed\n3\n"),
-                ("type T = int\nlet o: T-playOptions = {. canvas = #fit (9, 9), draw = @n => (n, 0) circle 1, step = @n; @i => n + 1 }\n0 play o \\ print", "(1, 0) circle 1\n(2, 0) circle 1\n(3, 0) circle 1\nclosed\n3\n"),
-                ("0 play {. titel = \"a\", draw = @n => (n, 0) circle 1, step = @n; @i => n + 1 }", "ERROR line 1, column 3: There is no function 'play' for (int, {. titel: string, draw: int => (drawing | [drawing]), step: int; input => int }). It exists for (any T, any T-playOptions). There is no field 'titel'."),
-                ("0 play {. title = 5, draw = @n => (n, 0) circle 1, step = @n; @i => n + 1 }", "ERROR line 1, column 3: There is no function 'play' for (int, {. title: int, draw: int => (drawing | [drawing]), step: int; input => int }). It exists for (any T, any T-playOptions). The field 'title' is of type string."),
-                ("0 play {. canvas = #dpi 96, windowSize = (400, 300), fullscreen = yes, draw = @n => (n, 0) circle 1, step = @n; @i => n + 1 }", "append, #dpi 96, (400, 300), full screen\n(1, 0) circle 1\n(2, 0) circle 1\n(3, 0) circle 1\nclosed\n"),
-                ("0 play {. canvas = #fit (4.5, 3), windowSize = 50%, draw = @n => (n, 0) circle 1, step = @n; @i => n + 1 }", "append, #fit (4.5, 3), 50%\n(1, 0) circle 1\n(2, 0) circle 1\n(3, 0) circle 1\nclosed\n"),
-                ("(0, 0) play {. canvas = #dpi 48, draw = @p => [p circle 1], step = @_; @i => { let (@w, @h) = i.canvas\n(w int, h int) } } \\ print", "append, #dpi 48, 80%\n(450, 450) circle 1\n(450, 450) circle 1\n(450, 450) circle 1\nclosed\n(450, 450)\n"),
-                ("0 play {. windowSize = 150%, draw = @n => (n, 0) circle 1, step = @n; @i => n + 1 }", "ERROR line 1, column 3: The size of a window goes from 1% to 100% of the screen, but it is 150%."),
-                ("0 play {. windowSize = 0%, draw = @n => (n, 0) circle 1, step = @n; @i => n + 1 }", "ERROR line 1, column 3: The size of a window goes from 1% to 100% of the screen, but it is 0%."),
-                ("0 play {. windowSize = undef, draw = @n => (n, 0) circle 1, step = @n; @i => n + 1 }", "ERROR line 1, column 3: The size of a window goes from 1% to 100% of the screen, but it is undef."),
-                ("0 play {. windowSize = (0, 300), draw = @n => (n, 0) circle 1, step = @n; @i => n + 1 }", "ERROR line 1, column 3: The width and the height go from 1 to 10000, but the size is (0, 300)."),
-                ("0 play {. canvas = #dpi 0, draw = @n => (n, 0) circle 1, step = @n; @i => n + 1 }", "ERROR line 1, column 3: The number of units per inch goes from 1 to 10000, but it is 0.0."),
-                ("type T-playOptions = [T]", "ERROR line 1, column 1: The type 'playOptions' is already defined."),
-                ("0 play {. canvas = #fit (9, 9), draw = @n => (n, 0) circle 1, step = @n; @i => { i.pressed loop\n| #letter @c -> c print\n| #digit @d -> d print\n| _ -> \"other\" print\nn } }", "(0, 0) circle 1\nother\n4\n(0, 0) circle 1\n(0, 0) circle 1\nclosed\n"),
+                ("0 play {. draw = @n => (n, 0) circle 1, step = @n; @i => n + 1 }; {. title = \"Apples\" } \\ print", "Apples, #fit (800, 600), 80%\n(1, 0) circle 1\n(2, 0) circle 1\n(3, 0) circle 1\nclosed\n3\n"),
+                ("0 play {. draw = @n => (n, 0) circle 1, step = @n; @i => n + 1 }; {. title = \"a\" ++ \"b\", canvas = #fit (9, 9) } \\ print", "ab, #fit (9, 9), 80%\n(1, 0) circle 1\n(2, 0) circle 1\n(3, 0) circle 1\nclosed\n3\n"),
+                ("let o: windowOptions = {. }\n(o.title, o.canvas) print\n0 play {. draw = @n => (n, 0) circle 1, step = @n; @i => n + 1 }; (o with .title = \"New\") \\ print", "(\"append\", #fit (800.0, 600.0))\nNew, #fit (800, 600), 80%\n(1, 0) circle 1\n(2, 0) circle 1\n(3, 0) circle 1\nclosed\n3\n"),
+                ("type T = int\nlet f: T-playFunctions = {. draw = @n => (n, 0) circle 1, step = @n; @i => n + 1 }\n0 play f; {. canvas = #fit (9, 9) } \\ print", "(1, 0) circle 1\n(2, 0) circle 1\n(3, 0) circle 1\nclosed\n3\n"),
+                ("0 play {. draw = @n => (n, 0) circle 1, step = @n; @i => n + 1 }; {. titel = \"a\" }", "ERROR line 1, column 3: There is no function 'play' for (int, {. draw: int => (drawing | [drawing]), step: int; input => int }, {. titel: string }). It exists for (any T, any T-playFunctions, windowOptions) or (any T, any T-playFunctions). There is no field 'titel'."),
+                ("0 play {. draw = @n => (n, 0) circle 1, step = @n; @i => n + 1 }; {. title = 5 }", "ERROR line 1, column 3: There is no function 'play' for (int, {. draw: int => (drawing | [drawing]), step: int; input => int }, {. title: int }). It exists for (any T, any T-playFunctions, windowOptions) or (any T, any T-playFunctions). The field 'title' is of type string."),
+                ("0 play {. draw = @n => (n, 0) circle 1, step = @n; @i => n + 1 }; {. canvas = #dpi 96, windowSize = (400, 300), fullscreen = yes }", "append, #dpi 96, (400, 300), full screen\n(1, 0) circle 1\n(2, 0) circle 1\n(3, 0) circle 1\nclosed\n"),
+                ("0 play {. draw = @n => (n, 0) circle 1, step = @n; @i => n + 1 }; {. canvas = #fit (4.5, 3), windowSize = 50% }", "append, #fit (4.5, 3), 50%\n(1, 0) circle 1\n(2, 0) circle 1\n(3, 0) circle 1\nclosed\n"),
+                ("(0, 0) play {. draw = @p => [p circle 1], step = @_; @i => { let (@w, @h) = i.canvas\n(w int, h int) } }; {. canvas = #dpi 48 } \\ print", "append, #dpi 48, 80%\n(450, 450) circle 1\n(450, 450) circle 1\n(450, 450) circle 1\nclosed\n(450, 450)\n"),
+                ("0 play {. draw = @n => (n, 0) circle 1, step = @n; @i => n + 1 }; {. windowSize = 150% }", "ERROR line 1, column 3: The size of a window goes from 1% to 100% of the screen, but it is 150%."),
+                ("0 play {. draw = @n => (n, 0) circle 1, step = @n; @i => n + 1 }; {. windowSize = 0% }", "ERROR line 1, column 3: The size of a window goes from 1% to 100% of the screen, but it is 0%."),
+                ("0 play {. draw = @n => (n, 0) circle 1, step = @n; @i => n + 1 }; {. windowSize = undef }", "ERROR line 1, column 3: The size of a window goes from 1% to 100% of the screen, but it is undef."),
+                ("0 play {. draw = @n => (n, 0) circle 1, step = @n; @i => n + 1 }; {. windowSize = (0, 300) }", "ERROR line 1, column 3: The width and the height go from 1 to 10000, but the size is (0, 300)."),
+                ("0 play {. draw = @n => (n, 0) circle 1, step = @n; @i => n + 1 }; {. canvas = #dpi 0 }", "ERROR line 1, column 3: The number of units per inch goes from 1 to 10000, but it is 0.0."),
+                ("let f: float-playFunctions = {. draw = @x => [], step = @x; @i => x + i.seconds }\n0.5 play f \\ print", "append, #fit (800, 600), 80%\n\n\n\nclosed\n1.5\n"),
+                ("type T-playFunctions = [T]", "ERROR line 1, column 1: The type 'playFunctions' is already defined."),
+                ("0 play {. draw = @n => (n, 0) circle 1, step = @n; @i => { i.pressed loop\n| #letter @c -> c print\n| #digit @d -> d print\n| _ -> \"other\" print\nn } }; {. canvas = #fit (9, 9) }", "(0, 0) circle 1\nother\n4\n(0, 0) circle 1\n(0, 0) circle 1\nclosed\n"),
             })
             {
                 var played = Play(source, out var regenerated);

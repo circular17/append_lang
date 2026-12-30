@@ -685,38 +685,14 @@ namespace Append
             if (GlobalScope.FindFunctions("svg").Any())
                 return;
             var list = FindListType(TypeId.Drawing);
+            var size = FindTupleType([TypeId.Float, TypeId.Float]);
             NativeTypes.AddDrawingFunctions(Types, GlobalScope, list, 
                 FindType(DrawingFunctions.ColorTypeName, _definitions[DrawingFunctions.ColorTypeName]),
                 FindPairTypes(),
-                [FindFunctionType([TypeId.Float], list), FindFunctionType([TypeId.Float], TypeId.Drawing)],
+                [(FindFunctionType([TypeId.Float], list), TypeId.None), (FindFunctionType([TypeId.Float], TypeId.Drawing), TypeId.None),
+                    (FindFunctionType([TypeId.Float, size], list), size), (FindFunctionType([TypeId.Float, size], TypeId.Drawing), size)],
                 FindType(DrawingFunctions.OptionsTypeName, _definitions[DrawingFunctions.OptionsTypeName]),
                 (string)AppProperties.First(p => p.Name == AppProgramName).Value);
-        }
-
-        /// <summary>
-        /// Defines the function "play" as if it was written in the program, except its body
-        /// </summary>
-        private void CreatePlay()
-        {
-            if (GlobalScope.FindGenericFunctions(GameFunctions.Play).Any())
-                return;
-            var free = "T";
-            while (GlobalScope.TryFindType(free, out _) || _definitions.ContainsKey(free) || _genericDefinitions.ContainsKey(free))
-                free += "T";
-            var function = (ASTFunction)new Parser(GameFunctions.PlayHeader(free) + " => start").Parse().GetSubNode(0);
-            var makeInput = GameFunctions.MakeConverter(Types, FindType(GameFunctions.InputTypeName, function));
-            var header = function.Generic!;
-            function.Generic = new GenericHeader(header.FreeTypes, choice =>
-            {
-                var made = header.Instantiate(choice);
-                made.Body = new ASTPlay([.. made.Parameters.Select(p => new ASTReadVar(p.Name))], makeInput);
-                return made;
-            });
-            function.Depth = 1;
-            CheckFreeTypes(function);
-            FindSignature(function);
-            GlobalScope.AddFunction(function);
-            CheckGenericFunction(function, GlobalScope);
         }
 
         /// <summary>
@@ -734,8 +710,6 @@ namespace Append
             }
             else if (DrawingFunctions.Names.Contains(functionName))
                 CreateDrawingFunctions();
-            else if (functionName == GameFunctions.Play)
-                CreatePlay();
             else if (functionName is "at" or "codepoint")
                 FindOutcomeType(TypeId.Codepoint, canFail: false);
             else if (functionName == "codes")
