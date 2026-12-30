@@ -1973,6 +1973,8 @@ namespace Append.Parsing
             }
             else if (long.TryParse(text, CultureInfo.InvariantCulture, out var intValue) && Types.Number.IsFinite(intValue))
                 return new ASTConst(Value.FromInt(intValue));
+            else if (Types.DecimalNumber.FromLiteral(text) is Value largeValue)
+                return new ASTConst(largeValue) { Literal = text };
             throw new ParsingException($"Number out of range: {text}", position);
         }
 

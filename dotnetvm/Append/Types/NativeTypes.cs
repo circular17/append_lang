@@ -63,14 +63,6 @@ namespace Append.Types
 
         public const string Direction = "direction";
 
-        public static void AddDrawingFunctions(TypeManager typeManager, Scope scope, TypeId list, TypeId color, TypeId[] pairs)
-        {
-            foreach (var operation in DrawingFunctions.MakeBinary(list, color, pairs))
-                AddBinary(typeManager, scope, operation);
-            foreach (var operation in DrawingFunctions.MakeUnary(list))
-                AddUnary(typeManager, scope, operation);
-        }
-
         private static Value MakeRange(Value start, Value end, bool isEndIncluded)
         {
             var (first, last) = (start.Data.Int, end.Data.Int);

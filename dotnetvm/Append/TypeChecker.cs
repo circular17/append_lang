@@ -1,4 +1,6 @@
-﻿using Append.AST;
+﻿using System.Numerics;
+using System.Globalization;
+using Append.AST;
 using Append.Parsing;
 using Append.Drawings;
 using Append.Types;
@@ -238,7 +240,7 @@ namespace Append
                 case ASTConst when IsCodepointLiteral(node, out var codepoint) && IsCodepointExpected(expected):
                     return new ASTConst(codepoint) { Type = TypeId.Codepoint, Position = node.Position };
 
-                case ASTConst when IsIntLiteral(node) && IsFloatExpected(expected):
+                case ASTConst when IsIntLiteral(node) && IsFloatExpected(expected) || IsLargeLiteral(node) && IsFloatExpected(expected, TypeId.Decimal):
                     return ToFloatLiteral((ASTConst)node);
 
                 case ASTConst when IsNumberLiteral(node) && IsDecimalExpected(((ASTConst)node).Value.TypeId, expected):
@@ -534,6 +536,11 @@ namespace Append
         private static bool IsIntLiteral(ASTNode node) => node is ASTConst { Value.TypeId: TypeId.Int };
 
         /// <summary>
+        /// Whether it is an integer written in the program that is too large to be an int. It is a decimal, and it can also be a float.
+        /// </summary>
+        private static bool IsLargeLiteral(ASTNode node) => node is ASTConst { Value.TypeId: TypeId.Decimal, Literal: not null };
+
+        /// <summary>
         /// Whether it is a number written in the program. With decimals, it is preferably a float, and it can also be a decimal.
         /// </summary>
         private static bool IsNumberLiteral(ASTNode node) => node is ASTConst { Value.TypeId: TypeId.Int or TypeId.Float };
@@ -553,22 +560,21 @@ namespace Append
                 && !expected!.Any(t => Accepts(t, TypeId.Float) || Accepts(t, literalType));
 
         /// <summary>
-        /// Whether a float is suitable and an int is not
+        /// Whether a float is suitable, and the type that the literal has by itself is not
         /// </summary>
-        private bool IsFloatExpected(IReadOnlyCollection<TypeId>? expected)
-            => (expected ?? []).Any(t => Accepts(t, TypeId.Float)) && !expected!.Any(t => Accepts(t, TypeId.Int));
+        private bool IsFloatExpected(IReadOnlyCollection<TypeId>? expected, TypeId literalType = TypeId.Int)
+            => (expected ?? []).Any(t => Accepts(t, TypeId.Float)) && !expected!.Any(t => Accepts(t, literalType));
 
         private bool Accepts(TypeId type, TypeId simple)
             => type == simple || FindOutcome(type)?.ValueType == simple || FindTagType(type)?.Others.Contains(simple) == true;
 
         private static ASTConst ToFloatLiteral(ASTConst literal)
         {
-            var number = literal.Value.Data.Int;
-            // the conversion back is limited to the largest integers
-            if ((Int128)(double)number != number)
+            var number = BigInteger.Parse(literal.Literal ?? literal.Value.ToString(), CultureInfo.InvariantCulture);
+            if ((BigInteger)(double)number != number)
                 throw new CompileException($"The number {number} cannot be exactly a float. "
                     + $"To use the nearest one, write '{number}.0'.", literal.Position);
-            return new ASTConst(Value.FromFloat(number)) { Type = TypeId.Float, Position = literal.Position };
+            return new ASTConst(Value.FromFloat((double)number)) { Type = TypeId.Float, Position = literal.Position };
         }
 
         private static ASTConst ToDecimalLiteral(ASTConst literal)
@@ -618,16 +624,17 @@ namespace Append
 
         /// <summary>
         /// Tells how much the type of the value depends on what is around. It is 0 if it does not, 
-        /// 1 for a number like 2.5 which is preferably a float, 2 for an integer, and more for inf, "a" and [].
+        /// 1 for an integer too large to be an int, 2 for a number like 2.5 which is preferably a float, 3 for an integer,
+        /// and more for inf, "a" and [].
         /// </summary>
         private static int Flexibility(ASTNode node)
             => node switch
             {
-                ASTSpecialNumber => 3,
-                ASTList { SubNodeCount: 0 } => 4,
-                ASTRecord => 1, // it can take a type with calculated fields
+                ASTSpecialNumber => 4,
+                ASTList { SubNodeCount: 0 } => 5,
+                ASTRecord => 2, // it can take a type with calculated fields
                 ASTList list => Enumerable.Range(0, list.SubNodeCount).Min(i => Flexibility(list.GetSubNode(i))),
-                _ => IsCodepointLiteral(node, out _) ? 3 : IsIntLiteral(node) ? 2 : IsNumberLiteral(node) || IsFraction(node) ? 1 : 0
+                _ => IsCodepointLiteral(node, out _) ? 4 : IsIntLiteral(node) ? 3 : IsNumberLiteral(node) || IsFraction(node) ? 2 : IsLargeLiteral(node) ? 1 : 0
             };
 
         /// <summary>
@@ -680,16 +687,6 @@ namespace Append
         /// </summary>
         private static bool UsesRadians(string functionName) => functionName is "sin" or "cos" or "tan" or "angle";
 
-        private void CreateDrawingFunctions()
-        {
-            if (GlobalScope.FindFunctions("svg").Any())
-                return;
-            var list = FindListType(TypeId.Drawing);
-            NativeTypes.AddDrawingFunctions(Types, GlobalScope, list, 
-                FindType(DrawingFunctions.ColorTypeName, _definitions[DrawingFunctions.ColorTypeName]),
-                FindPairTypes());
-        }
-
         /// <summary>
         /// Creates the types that are needed for a native function to exist
         /// </summary>
@@ -703,8 +700,6 @@ namespace Append
                 if (!GlobalScope.FindFunctions(functionName).Any(f => f.Intrinsic != null))
                     NativeTypes.AddDirection(Types, GlobalScope, FindPairTypes());
             }
-            else if (DrawingFunctions.Names.Contains(functionName))
-                CreateDrawingFunctions();
             else if (functionName is "at" or "codepoint")
                 FindOutcomeType(TypeId.Codepoint, canFail: false);
             else if (functionName == "codes")
@@ -2151,6 +2146,37 @@ namespace Append
                     + (functions.Length > MaxSignatures ? " or other types." : ".") + DescribeFields(functions, types);
 
         /// <summary>
+        /// Tells which value to convert, if it is enough to have a function that is suitable
+        /// </summary>
+        private string DescribeIntToFloat(ASTCall call, TypeId[] types, ASTFunction[] functions)
+        {
+            foreach (var function in functions.Where(f => f.ParameterCount == types.Length))
+            {
+                var ints = new List<ASTNode>();
+                if (Enumerable.Range(0, types.Length).All(i => FindInts(call.Parameters[i], types[i], function.Variables[i].TypeId, ints)) && ints.Count > 0)
+                    return " To convert the int, write 'float' after it" 
+                        + (ints[0] is ASTReadVar { Type: TypeId.Int } read ? $": '{read.VarName} float'." : ".");
+            }
+            return "";
+
+            // false if the types have another difference
+            bool FindInts(ASTNode node, TypeId type, TypeId wanted, List<ASTNode> ints)
+            {
+                if (type == wanted || IsConvertible(type, wanted))
+                    return true;
+                if (type == TypeId.Int && wanted == TypeId.Float)
+                {
+                    ints.Add(node);
+                    return true;
+                }
+                return node is ASTTuple && Types.GetTypeDef(type) is TupleTypeDef given && Types.GetTypeDef(wanted) is TupleTypeDef tuple
+                    && given.ElementTypes.Length == tuple.ElementTypes.Length
+                    && Enumerable.Range(0, tuple.ElementTypes.Length).All(i => 
+                        FindInts(node.GetSubNode(i), given.ElementTypes[i], tuple.ElementTypes[i], ints));
+            }
+        }
+
+        /// <summary>
         /// Tells which field of a record is not suitable, if the functions only accept one type of record. 
         /// The type of its fields can be free.
         /// </summary>
@@ -2840,7 +2866,8 @@ namespace Append
             {
                 ASTConst constant when type == TypeId.Codepoint => constant.Value.TypeId == type || IsCodepointLiteral(node, out _),
                 ASTConst constant => constant.Value.TypeId == type || IsConvertible(constant.Value.TypeId, type)
-                    || IsIntLiteral(node) && IsFloatExpected([type]) || IsNumberLiteral(node) && IsDecimalExpected(constant.Value.TypeId, [type]),
+                    || IsIntLiteral(node) && IsFloatExpected([type]) || IsLargeLiteral(node) && IsFloatExpected([type], TypeId.Decimal)
+                    || IsNumberLiteral(node) && IsDecimalExpected(constant.Value.TypeId, [type]),
                 ASTList { SubNodeCount: > 0 } => FindList(type) is ListTypeDef list 
                     ? Enumerable.Range(0, node.SubNodeCount).All(i => CanBe(node.GetSubNode(i), list.ElementType))
                     : !isSimple && FindDictionary(type) == null,
@@ -2907,7 +2934,7 @@ namespace Append
                     call.Parameters[i] = ToFunction(call.Parameters[i], count, scope);
 
             // the number is directly a decimal, without being rounded to a float
-            if (call is { FunctionName: "decimal", Parameters: [var literal] } && (IsNumberLiteral(literal) || IsFraction(literal) || literal is ASTSpecialNumber)
+            if (call is { FunctionName: "decimal", Parameters: [var literal] } && (IsNumberLiteral(literal) || IsLargeLiteral(literal) || IsFraction(literal) || literal is ASTSpecialNumber)
                 && scope.FindFunctions("decimal").All(f => f.Intrinsic != null))
                 return new ASTUnaryIntrinsic(Check(literal, scope, context, used: true, tail: false, [TypeId.Decimal]), 
                     UnaryIntrinsic.DecimalLiteral) { Type = TypeId.Decimal, Position = call.Position };
@@ -3059,7 +3086,7 @@ namespace Append
                 else if (types is [TypeId.Int] && functions.Any(f => f.SameParameterTypes([TypeId.Range])))
                     message += $" To apply it to a range, write for example '1..=6 \\ {call.FunctionName}'.";
                 else
-                    message += DescribeSignatures(functions, types);
+                    message += DescribeSignatures(functions, types) + DescribeIntToFloat(call, types, functions);
                 throw new CompileException(message, call.Position);
             }
             if (function.ReturnType == TypeId.None)

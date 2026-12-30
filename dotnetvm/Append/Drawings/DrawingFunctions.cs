@@ -8,14 +8,7 @@ namespace Append.Drawings
     /// </summary>
     internal static class DrawingFunctions
     {
-        /// <summary>
-        /// The types of these functions are only created when one of them is used
-        /// </summary>
-        public static readonly HashSet<string> Names = ["circle", "rectangle", "line", "text", "color", "move", "svg"];
-
         public const string Animate = "animate";
-
-        public const string ColorTypeName = "drawingColor";
 
         private const string MadeColor = "rgb";
 
@@ -34,49 +27,30 @@ namespace Append.Drawings
             ["brown"] = (135, 85, 50)
         };
 
-        private static readonly Point _defaultSize = new(800, 600);
-
         /// <summary>
         /// Opens a window
         /// </summary>
         internal static Func<WindowOptions, IDrawingWindow> Open { get; set; } = options => new DrawingWindow(options);
 
-        /// <param name="pairs">Types of two numbers: an int and a float can be mixed</param>
-        public static IEnumerable<BinaryIntrinsic> MakeBinary(TypeId list, TypeId color, TypeId[] pairs)
+        /// <summary>
+        /// Finds the implementation of a function with two parameters that gives a drawing, or null if there is none
+        /// </summary>
+        internal static Func<Value, Value, Value>? Find(string name, TypeId first, TypeId second, TypeManager types)
         {
-            foreach (var pair in pairs)
+            return (name, first, second) switch
             {
-                foreach (var number in new[] { TypeId.Int, TypeId.Float })
-                    yield return Make("circle", number, (p, radius) => new Circle(p, ToDouble(radius)));
-                foreach (var other in pairs)
-                {
-                    yield return Make("rectangle", other, (p, size) => new Rectangle(p, ToPoint(size)));
-                    yield return Make("line", other, (p, end) => new Line(p, ToPoint(end)));
-                }
-                yield return Make("text", TypeId.String, (p, text) => new TextDrawing(p, StringTypeDef.GetValue(text)));
+                ("circle", _, TypeId.Float) when IsPair(first) => (center, radius) => ToValue(new Circle(ToPoint(center), ToDouble(radius))),
+                ("rectangle", _, _) when IsPair(first) && IsPair(second) => (corner, size) => ToValue(new Rectangle(ToPoint(corner), ToPoint(size))),
+                ("line", _, _) when IsPair(first) && IsPair(second) => (start, end) => ToValue(new Line(ToPoint(start), ToPoint(end))),
+                ("text", _, TypeId.String) when IsPair(first) => (corner, text) => ToValue(new TextDrawing(ToPoint(corner), StringTypeDef.GetValue(text))),
+                ("move", TypeId.Drawing, _) when IsPair(second) => (drawing, distance) => ToValue(Of(drawing).Move(ToPoint(distance))),
+                ("color", TypeId.Drawing, _) when types.GetTypeDef(second).Name == "drawingColor" 
+                    => (drawing, color) => ToValue(Of(drawing) with { Color = ToColor(color) }),
+                _ => null
+            };
 
-                foreach (var transformed in ForAll("move", pair, (p, distance) => p.Move(ToPoint(distance))))
-                    yield return transformed;
-
-                BinaryIntrinsic Make(string name, TypeId type, Func<Point, Value, Drawing> make)
-                    => new(name, pair, type, (p, v) => ToValue(make(ToPoint(p), v)), TypeId.Drawing);
-            }
-            foreach (var colored in ForAll("color", color, (p, c) => p with { Color = ToColor(c) }))
-                yield return colored;
-
-            var size = pairs[0]; // integers
-            yield return new("svg", TypeId.Drawing, size, (p, s) => ToSvg([Of(p)], ToPoint(s)), TypeId.String);
-            yield return new("svg", list, size, (l, s) => ToSvg(All(l), ToPoint(s)), TypeId.String);
-
-            // the same function applies to a drawing and to a list of them
-            IEnumerable<BinaryIntrinsic> ForAll(string name, TypeId type, Func<Drawing, Value, Drawing> change)
-                => [new(name, TypeId.Drawing, type, (p, v) => ToValue(change(Of(p), v)), TypeId.Drawing),
-                    new(name, list, type, (l, v) => Value.FromObject(new ListValue([.. All(l).Select(p => ToValue(change(p, v)))]), list), list)];
+            bool IsPair(TypeId type) => types.GetTypeDef(type) is TupleTypeDef { ElementTypes: [TypeId.Float, TypeId.Float] };
         }
-
-        public static UnaryIntrinsic[] MakeUnary(TypeId list)
-            => [new("svg", TypeId.Drawing, p => ToSvg([Of(p)], _defaultSize), TypeId.String),
-                new("svg", list, l => ToSvg(All(l), _defaultSize), TypeId.String)];
 
         private static Drawing Of(Value value) => (Drawing)value.Object!;
         private static Drawing[] All(Value list) => [.. ListValue.Of(list).Items.Select(Of)];
@@ -90,6 +64,7 @@ namespace Append.Drawings
 
         private static double ToDouble(Value value)
         {
+            // the size of a window is made of integers
             var number = value.TypeId == TypeId.Int ? Number.ToFloat(value.Data.Int) : value.Data.Float;
             return double.IsFinite(number) ? number : throw new RunException($"A drawing cannot be drawn with {value}.");
         }
@@ -132,11 +107,7 @@ namespace Append.Drawings
         /// <param name="value">A drawing or a list of them</param>
         internal static Drawing[] ToDrawings(Value value) => value.Object is Drawing drawing ? [drawing] : All(value);
 
-        private static Value ToSvg(Drawing[] drawings, Point size)
-        {
-            CheckSize(size);
-            return Value.FromString(SvgFormat.Write(drawings, size));
-        }
+        internal static Value ToSvg(Value list, Value size) => Value.FromString(SvgFormat.Write(All(list), ToSize(size)));
 
         private static void CheckSize(Point size)
         {

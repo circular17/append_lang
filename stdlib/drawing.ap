@@ -3,6 +3,23 @@ type drawingColor =
   #black | #white | #gray | #red | #orange | #yellow | #green | #blue | #purple | #pink | #brown
   | #rgb int^3
 
+func center: float^2 'circle' radius: float -> drawing native
+func corner: float^2 'rectangle' size: float^2 -> drawing native
+func start: float^2 'line' end: float^2 -> drawing native
+func corner: float^2 'text' content: string -> drawing native
+
+func single: drawing 'color' paint: drawingColor -> drawing native
+func drawings: [drawing] 'color' paint: drawingColor -> [drawing] => drawings map @single => single color paint
+
+func single: drawing 'move' distance: float^2 -> drawing native
+func drawings: [drawing] 'move' distance: float^2 -> [drawing] => drawings map @single => single move distance
+
+// Vector image that a browser can show.
+func drawings: [drawing] 'svg' size: float^2 -> string native
+func drawings: [drawing] 'svg' -> string => drawings svg (800, 600)
+func single: drawing 'svg' size: float^2 -> string => [single] svg size
+func single: drawing 'svg' -> string => [single] svg
+
 // Options of 'show' and 'animate'. The canvas has either a fixed size, enlarged to fit in the window, or a number of units
 // per inch. The size of the window is a part of the screen, or in units of 1/96 inch.
 type windowOptions = {.
@@ -15,22 +32,21 @@ type windowOptions = {.
 // Opens a window and waits until the user closes it.
 func drawings: [drawing] 'show' options: windowOptions -> void native
 func drawings: [drawing] 'show' -> void => drawings show {. }
-func drawings: [drawing] 'show' (@width: int, @height: int) -> void
-  => drawings show {. canvas = #fit (width float, height float) }
+func drawings: [drawing] 'show' size: float^2 -> void => drawings show {. canvas = #fit size }
 
 func single: drawing 'show' options: windowOptions -> void => [single] show options
 func single: drawing 'show' -> void => [single] show {. }
-func single: drawing 'show' size: int^2 -> void => [single] show size
+func single: drawing 'show' size: float^2 -> void => [single] show size
 
 // The same with a drawing that changes. The function is called for each image, with the number of seconds since the beginning
 // and the size of the canvas.
 func scene: (float; float^2 => (drawing | [drawing])) 'animate' options: windowOptions -> void native
 func scene: (float; float^2 => (drawing | [drawing])) 'animate' -> void => scene animate {. }
-func scene: (float; float^2 => (drawing | [drawing])) 'animate' (@width: int, @height: int) -> void
-  => scene animate {. canvas = #fit (width float, height float) }
+func scene: (float; float^2 => (drawing | [drawing])) 'animate' size: float^2 -> void
+  => scene animate {. canvas = #fit size }
 
 // It can also be a function that only needs the time.
 func scene: (float => (drawing | [drawing])) 'animate' options: windowOptions -> void
   => (@time; _ => time scene) animate options
 func scene: (float => (drawing | [drawing])) 'animate' -> void => scene animate {. }
-func scene: (float => (drawing | [drawing])) 'animate' size: int^2 -> void => (@time; _ => time scene) animate size
+func scene: (float => (drawing | [drawing])) 'animate' size: float^2 -> void => (@time; _ => time scene) animate size
