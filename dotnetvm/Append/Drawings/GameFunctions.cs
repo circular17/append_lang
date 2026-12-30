@@ -31,21 +31,24 @@ namespace Append.Drawings
         public const string Letter = "letter";
         public const string Digit = "digit";
 
-        /// <param name="find">Gives the value of a field of "T-playOptions"</param>
-        public static WindowOptions ReadOptions(Func<string, Value> find)
+        /// <param name="options">Value of type "windowOptions" or "T-playOptions"</param>
+        public static WindowOptions ReadOptions(Value options, bool isAnimated)
         {
-            var canvas = (TagValue)find(Canvas).Object!;
-            var size = find(WindowSize);
+            var record = RecordValue.Of(options);
+            var canvas = (TagValue)Find(Canvas).Object!;
+            var size = Find(WindowSize);
             var part = size.TypeId == TypeId.Percent ? PercentNumber.ToFloat(size) : (double?)null;
             if (part != null && part is not (>= 0.01 and <= 1))
                 throw new RunException($"The size of a window goes from 1% to 100% of the screen, but it is {size}.");
-            return new(StringTypeDef.GetValue(find(Title)), 
-                canvas.Tag.Name == Fit ? DrawingFunctions.FitTo(canvas.Content) : new DpiCanvas(ToDpi(canvas.Content.Data.Float)), IsAnimated: true)
+            return new(StringTypeDef.GetValue(Find(Title)), 
+                canvas.Tag.Name == Fit ? DrawingFunctions.FitTo(canvas.Content) : new DpiCanvas(ToDpi(canvas.Content.Data.Float)), isAnimated)
             {
                 WorkspacePart = part ?? 1,
                 WindowSize = part == null ? DrawingFunctions.ToSize(size) : null,
-                IsFullScreen = find(FullScreen).Data.Bool
+                IsFullScreen = Find(FullScreen).Data.Bool
             };
+
+            Value Find(string name) => record.Items[Array.IndexOf(record.FieldNames, name)];
         }
 
         private static double ToDpi(double value)

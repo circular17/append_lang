@@ -1260,6 +1260,7 @@ drawing svg (800, 400) \ writeText "drawing.svg" \ require
 - The type of these values is `drawing`. All the functions from `color` also apply to a `[drawing]`, where the last ones are drawn over the first ones.
 - The colors are `#black`, `#white`, `#gray`, `#red`, `#orange`, `#yellow`, `#green`, `#blue`, `#purple`, `#pink`, `#brown`, and `#rgb (red, green, blue)` with numbers from 0 to 255. Their type is `drawingColor`.
 - A function of the program with the same name replaces these ones for its own types.
+- Instead of a size, `show` and `animate` also accept some [options](#options-of-the-window), of type `windowOptions`: `drawing show {. title = "Hello", fullscreen = yes }`.
 
 `animate` needs a function that gives the drawing, or the list of drawings, from the number of seconds since the beginning, which is a `float`. It is called for each image, about 60 times per second, until the window is closed:
 
@@ -1317,7 +1318,7 @@ The type `inputKey` has the tags `#left`, `#right`, `#up`, `#down`, `#space`, `#
 
 ### Options of the window
 
-The other fields given to `play` have a default value:
+`show`, `animate` and `play` accept these fields, which have a default value:
 
 | Field | Default value | |
 |---|---|---|
@@ -1332,7 +1333,11 @@ The other fields given to `play` have a default value:
 - The user can change the size of the window. F11 or Alt+Enter changes to full screen and back.
 - Escape goes back from full screen to the window, then closes it.
 
-The windows of `show` and `animate` are the same as with `#fit` and the given size.
+```
+{. title = "Clock", canvas = #fit (400, 400) } animate clock
+```
+
+With only a size, as in `(400, 400) animate clock`, it is the one of a `#fit` canvas.
 
 ## Warnings
 

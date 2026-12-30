@@ -2,3 +2,12 @@
 type drawingColor =
   #black | #white | #gray | #red | #orange | #yellow | #green | #blue | #purple | #pink | #brown
   | #rgb int^3
+
+// Options of 'show' and 'animate'. The canvas has either a fixed size, enlarged to fit in the window, or a number of units
+// per inch. The size of the window is a part of the screen, or in units of 1/96 inch.
+type windowOptions = {.
+  title: string = app.name
+  canvas: #fit float^2 | #dpi float = #fit (800, 600)
+  windowSize: percent | int^2 = 80%
+  fullscreen: bool = no
+}

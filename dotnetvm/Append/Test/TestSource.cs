@@ -2642,12 +2642,23 @@ namespace Append.Test
                 ("let f: (float => [drawing]) = @t => []\n(9, 9) animate f", "\n\n\nclosed\n"),
                 ("(9, 9) animate @t => (0..<2 \\ map @i => ((i, t) circle 1))", "(0, 0) circle 1, (1, 0) circle 1\n(0, 0.5) circle 1, (1, 0.5) circle 1\n(0, 1) circle 1, (1, 1) circle 1\nclosed\n"),
                 ("(9, 9) animate @t => [(1 / t, 0) circle 1]", "closed\n"),
+                // with options
+                ("{. title = \"a\" } animate @t => (t, 1) circle 4", "(0, 1) circle 4\n(0.5, 1) circle 4\n(1, 1) circle 4\nclosed\n"),
+                ("func t: float 'scene' => [(t, 0) circle 1]\nlet o: windowOptions = {. fullscreen = yes }\no animate scene", "(0, 0) circle 1\n(0.5, 0) circle 1\n(1, 0) circle 1\nclosed\n"),
+                ("(0, 0) circle 1 \\ show {. canvas = #dpi 96, windowSize = (300, 200) }", "(0, 0) circle 1\nclosed\n"),
+                ("[(0, 0) circle 1] show {. fullscreen = yes }", "(0, 0) circle 1\nclosed\n"),
             })
             {
                 Compare(source, expected, FindShown(source, out var regenerated));
                 Compare("(regenerated) " + regenerated, expected, FindShown(regenerated, out _));
             }
             Fails("(9, 9) animate @t => 5", null);
+            Fails("{. fullscren = yes } animate @t => (t, 0) circle 1", "line 1, column 22: There is no function 'animate' for ({. fullscren: bool }, ...). It exists for "
+                + "((int, int), (float => [drawing])) or (windowOptions, (float => [drawing])) or ((int, int), (float => drawing)) or (windowOptions, (float => drawing)). There is no field 'fullscren'.");
+            Fails("[] show {. title = 5 }", null);
+            Fails("(0, 0) circle 1 \\ show {. title = 5 }", "line 1, column 19: There is no function 'show' for (drawing, {. title: int }). It exists for (drawing, (int, int)) or ([drawing], (int, int)) or (drawing, windowOptions) or ([drawing], windowOptions) or other types. The field 'title' is of type string.");
+            Fails("(0, 0) circle 1 \\ show {. windowSize = 0% }", "line 1, column 19: The size of a window goes from 1% to 100% of the screen, but it is 0%.");
+            Fails("func a: int 'apply' f: (int => int) => a f\n\"a\" apply @x => x", "line 2, column 5: There is no function 'apply' for (string, ...). It exists for (int, (int => int)).");
             Fails("(9, 9) animate @a; @b => [(a, b) circle 1]", null);
             Fails("(9, 9) animate", null);
             Fails("5 animate @t => (t, t) circle 1", null);
@@ -2742,7 +2753,7 @@ namespace Append.Test
                 ("0 play {. canvas = #fit (9, 9), draw = @n => (n, 0) circle 1, step = @n => n }", "ERROR line 1, column 70: The type of '@n' is not known here, write it: '@n: type'."),
                 ("0 play {. canvas = #fit (0, 9), draw = @n => (n, 0) circle 1, step = @n; @i => n }", "ERROR line 1, column 3: The width and the height go from 1 to 10000, but the size is (0, 9)."),
                 ("0 play {. canvas = 9, draw = @n => (n, 0) circle 1, step = @n; @i => n }", "ERROR line 1, column 3: There is no function 'play' for (int, {. canvas: int, draw: int => (drawing | [drawing]), step: int; input => int }). It exists for (any T, any T-playOptions). The field 'canvas' is of type (#fit (float, float) | #dpi float)."),
-                ("0 play (9, 9); @n => []; @n; @i => n", "ERROR line 1, column 16: The type of '@n' is not known here, write it: '@n: type'."),
+                ("0 play (9, 9); @n => []; @n; @i => n", "ERROR line 1, column 3: There is no function 'play' for (int, (int, int), ...). It exists for (any T, any T-playOptions)."),
                 ("0 play {. canvas = #fit (9, 9), draw = @n => [] }", "ERROR line 1, column 3: There is no function 'play' for (int, {. canvas: #fit (float, float) | #dpi float, draw: int => (drawing | [drawing]) }). It exists for (any T, any T-playOptions). The field 'step' is missing."),
                 ("0 play {. canvas = #fit (9, 9), draw = @n => { (n, 0) circle 1 }, step = @n; @i => {\nn = 0 ? return 5\nn + 1 } } \\ print", "(5, 0) circle 1\n(6, 0) circle 1\n(7, 0) circle 1\nclosed\n7\n"),
                 ("0 play (9, 9)", "ERROR line 1, column 3: There is no function 'play' for (int, (int, int)). It exists for (any T, any T-playOptions)."),

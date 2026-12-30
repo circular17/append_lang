@@ -13,8 +13,8 @@ type input = {.
   canvas: float^2
 }
 
-// Second parameter of 'play', where T is the type of the state. The canvas has either a fixed size, enlarged to fit in the window,
-// or a number of units per inch. The size of the window is a part of the screen, or in units of 1/96 inch.
+// Second parameter of 'play', where T is the type of the state.
+// The options of the window are the same as in the type windowOptions.
 type T-playOptions = {.
   title: string = app.name
   canvas: #fit float^2 | #dpi float = #fit (800, 600)

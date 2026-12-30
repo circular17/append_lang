@@ -16,6 +16,7 @@ namespace Append.Drawings
         public const string Animate = "animate";
 
         public const string ColorTypeName = "drawingColor";
+        public const string OptionsTypeName = "windowOptions";
 
         private const string MadeColor = "rgb";
 
@@ -42,8 +43,9 @@ namespace Append.Drawings
         internal static Func<WindowOptions, IDrawingWindow> Open { get; set; } = options => new DrawingWindow(options);
 
         /// <param name="pairs">Types of two numbers: an int and a float can be mixed</param>
+        /// <param name="options">Type of the options of a window</param>
         /// <param name="title">Title of the windows</param>
-        public static IEnumerable<BinaryIntrinsic> MakeBinary(TypeId list, TypeId color, TypeId[] pairs, string title)
+        public static IEnumerable<BinaryIntrinsic> MakeBinary(TypeId list, TypeId color, TypeId[] pairs, TypeId options, string title)
         {
             foreach (var pair in pairs)
             {
@@ -68,6 +70,8 @@ namespace Append.Drawings
             var size = pairs[0]; // integers
             yield return new("show", TypeId.Drawing, size, (p, s) => ShowAll([Of(p)], ToPoint(s), title), TypeId.Void);
             yield return new("show", list, size, (l, s) => ShowAll(All(l), ToPoint(s), title), TypeId.Void);
+            yield return new("show", TypeId.Drawing, options, (p, o) => ShowAll([Of(p)], GameFunctions.ReadOptions(o, isAnimated: false)), TypeId.Void);
+            yield return new("show", list, options, (l, o) => ShowAll(All(l), GameFunctions.ReadOptions(o, isAnimated: false)), TypeId.Void);
             yield return new("svg", TypeId.Drawing, size, (p, s) => ToSvg([Of(p)], ToPoint(s)), TypeId.String);
             yield return new("svg", list, size, (l, s) => ToSvg(All(l), ToPoint(s)), TypeId.String);
 
@@ -115,7 +119,12 @@ namespace Append.Drawings
         private static Value ShowAll(Drawing[] drawings, Point size, string title)
         {
             CheckSize(size);
-            using var window = Open(new(title, new FitCanvas(size), IsAnimated: false));
+            return ShowAll(drawings, new(title, new FitCanvas(size), IsAnimated: false));
+        }
+
+        private static Value ShowAll(Drawing[] drawings, WindowOptions options)
+        {
+            using var window = Open(options);
             while (!window.IsClosed)
                 window.Draw(drawings);
             return Value.Void;

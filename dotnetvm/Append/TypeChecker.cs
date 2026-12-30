@@ -689,6 +689,7 @@ namespace Append
                 FindType(DrawingFunctions.ColorTypeName, _definitions[DrawingFunctions.ColorTypeName]),
                 FindPairTypes(),
                 [FindFunctionType([TypeId.Float], list), FindFunctionType([TypeId.Float], TypeId.Drawing)],
+                FindType(DrawingFunctions.OptionsTypeName, _definitions[DrawingFunctions.OptionsTypeName]),
                 (string)AppProperties.First(p => p.Name == AppProgramName).Value);
         }
 
@@ -2172,12 +2173,26 @@ namespace Append
         }
 
         /// <summary>
-        /// Tells which field of a record is not suitable, if there is only one function. The type of its fields can be free.
+        /// Tells for which types a function exists, when it cannot be called
+        /// </summary>
+        /// <param name="types">Types of the given values, or none if it is not known</param>
+        private string DescribeSignatures(ASTFunction[] functions, TypeId[] types)
+            => functions.Length == 0 ? ""
+                : $" It exists for {string.Join(" or ", functions.Take(MaxSignatures).Select(Signature))}"
+                    + (functions.Length > MaxSignatures ? " or other types." : ".") + DescribeFields(functions, types);
+
+        /// <summary>
+        /// Tells which field of a record is not suitable, if the functions only accept one type of record. 
+        /// The type of its fields can be free.
         /// </summary>
         private string DescribeFields(ASTFunction[] functions, TypeId[] types)
         {
-            if (functions is not [var function] || function.ParameterCount != types.Length)
+            functions = [.. functions.Where(f => f.ParameterCount == types.Length && f.Variables.Take(types.Length).Zip(types)
+                .All(p => IsRecord(p.First.TypeId) == IsRecord(p.Second)))];
+            if (functions.Length == 0 || functions.Any(f => !functions[0].Variables.Take(types.Length).Zip(f.Variables)
+                .All(p => !IsRecord(p.First.TypeId) || p.First.TypeId == p.Second.TypeId)))
                 return "";
+            var function = functions[0];
             var choice = new Dictionary<string, TypeId>();
             for (int i = 0; i < types.Length; i++)
             {
@@ -2194,6 +2209,8 @@ namespace Append
                         return $" The field '{name}' is of type {NameOf(type)}.";
             }
             return "";
+
+            bool IsRecord(TypeId type) => type != TypeId.None && Types.GetTypeDef(type) is RecordTypeDef;
         }
 
         /// <summary>
@@ -2947,6 +2964,11 @@ namespace Append
             var generic = scope.FindGenericFunctions(call.FunctionName).Where(f => f.ParameterCount == types.Length)
                 .Select(f => new GenericCall(f)).ToList();
 
+            ASTFunction[] FindDescribed()
+                => [.. scope.FindFunctions(call.FunctionName)
+                    .Where(f => !f.Parameters.Any(p => TypeName.FindFreeNames(NameOf(p.TypeId)).Length > 0))
+                    .Concat(scope.FindGenericFunctions(call.FunctionName))];
+
             // in "inf - x", the second value tells the type
             IEnumerable<int> order = [.. Enumerable.Range(0, types.Length)];
             var equality = call.FunctionName is "=" or "!=" && types.Length == 2;
@@ -2956,6 +2978,12 @@ namespace Append
                 order = [.. order.OrderBy(i => Flexibility(call.Parameters[i]))];
             foreach (var i in order)
             {
+                // the type of a lambda cannot be found if no function accepts the values that are before
+                if (i > 0 && call.Parameters[i] is ASTLambda && types[0] != TypeId.None && generic.Count == 0 && FindCandidates().Length == 0)
+                    throw new CompileException($"There is no function '{call.FunctionName}' for ("
+                        + $"{string.Join(", ", types.TakeWhile(t => t != TypeId.None).Select(NameOf))}, ...)."
+                        + DescribeSignatures(FindDescribed(), types), call.Position);
+
                 TypeId[] suitable = [.. FindCandidates().Select(f => f.Variables[i].TypeId)
                     .Concat(generic.Select(c => FindExpectedType(c, i, call, scope))).Distinct()];
                 // Previously encountered function types must not constrain the
@@ -3021,9 +3049,7 @@ namespace Append
                 throw FallbackAsValue(function.Name, call.Position, (types, TypeId.Bool), negated: true);
             if (function == null)
             {
-                var functions = scope.FindFunctions(call.FunctionName)
-                    .Where(f => !f.Parameters.Any(p => TypeName.FindFreeNames(NameOf(p.TypeId)).Length > 0))
-                    .Concat(scope.FindGenericFunctions(call.FunctionName)).ToArray();
+                var functions = FindDescribed();
                 var message = $"There is no function '{call.FunctionName}' for ({string.Join(", ", types.Select(NameOf))}).";
                 if (types.SelectMany(t => TypeName.FindFreeNames(NameOf(t))).FirstOrDefault() is string freeName)
                     message += $" As {freeName} can be anything, write for example 'any {freeName} like int' to use what an int can do.";
@@ -3061,9 +3087,8 @@ namespace Append
                     message += " A float is not exact: to mix them, convert one of them with 'decimal' or 'float'.";
                 else if (types is [TypeId.Int] && functions.Any(f => f.SameParameterTypes([TypeId.Range])))
                     message += $" To apply it to a range, write for example '1..=6 \\ {call.FunctionName}'.";
-                else if (functions.Length > 0)
-                    message += $" It exists for {string.Join(" or ", functions.Take(MaxSignatures).Select(Signature))}"
-                        + (functions.Length > MaxSignatures ? " or other types." : ".") + DescribeFields(functions, types);
+                else
+                    message += DescribeSignatures(functions, types);
                 throw new CompileException(message, call.Position);
             }
             if (function.ReturnType == TypeId.None)

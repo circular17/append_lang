@@ -5,9 +5,9 @@ using Append.Types;
 namespace Append.AST
 {
     /// <summary>
-    /// Shows in a window what a function gives according to the time: "size animate f"
+    /// Shows in a window what a function gives according to the time: "size animate f" or "options animate f"
     /// </summary>
-    internal class ASTAnimate(ASTNode size, ASTNode function, string title) : ASTNode
+    internal class ASTAnimate(ASTNode size, ASTNode function, Func<Value, WindowOptions> readOptions) : ASTNode
     {
         /// <summary>
         /// What is kept in the evaluation stack while the function is called
@@ -36,7 +36,7 @@ namespace Append.AST
                 case 2:
                     var function = FunctionValue.Of(context.Value);
                     context.PopValue();
-                    var window = DrawingFunctions.Open(new(title, DrawingFunctions.FitTo(context.Value), IsAnimated: true));
+                    var window = DrawingFunctions.Open(readOptions(context.Value));
                     context.Own(window);
                     return NextImage(context, new Progress(window, function), ref step);
 

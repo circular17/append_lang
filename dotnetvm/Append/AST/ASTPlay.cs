@@ -55,10 +55,11 @@ namespace Append.AST
                     return NextImage(context, progress, ref step);
 
                 default:
-                    var game = RecordValue.Of(context.Value);
+                    var options = context.Value;
+                    var game = RecordValue.Of(options);
                     context.PopValue();
                     var start = context.Value.Share();
-                    var window = DrawingFunctions.Open(GameFunctions.ReadOptions(Field));
+                    var window = DrawingFunctions.Open(GameFunctions.ReadOptions(options, isAnimated: true));
                     context.Own(window);
                     return NextImage(context, new Progress(window, FunctionValue.Of(Field(GameFunctions.Draw)), 
                         FunctionValue.Of(Field(GameFunctions.Step)), start), ref step);
