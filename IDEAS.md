@@ -41,9 +41,8 @@ Decide how programs could call external libraries, including .NET APIs, and how 
 - Keep the values that are already calculated, for example with `primes remember`, instead of calculating them again. In Haskell every list does this, but the memory can fill up without a visible reason.
 - Give the values from a loop with `yield`.
 
-## Changes in records
+## Records
 
-- Copy a record with some changes: `ada with .age = 37` for one field, and `ada with {. age = 37, name = "Ada L." }` for several ones. `with` would be a keyword, as the fields depend on the type.
 - Add options to `play`, such as the title of the window. They would have default values, so that existing programs do not change.
 
 ## Web server

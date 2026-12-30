@@ -657,6 +657,20 @@ namespace Append.Parsing
 
         private ASTRecord ParseRecord()
         {
+            var fields = ParseFieldValues(() =>
+            {
+                ExpectOperator("=");
+                return "";
+            });
+            return new ASTRecord([.. fields.Select(f => f.Name)], [.. fields.Select(f => f.Field.Value)]);
+        }
+
+        /// <summary>
+        /// Fields with their value, which can be calculated from the current one when copying a record
+        /// </summary>
+        /// <param name="parseOperator">Parses what is between the name and the value, giving the operation to do or an empty string</param>
+        private List<(string Name, (string Operator, ASTNode Value) Field)> ParseFieldValues(Func<string> parseOperator)
+        {
             var allowed = (_casesAllowed, _pipeAllowed, _isElse);
             (_casesAllowed, _pipeAllowed, _isElse) = (true, true, false);
             var fields = ParseFields(_ =>
@@ -666,12 +680,12 @@ namespace Append.Parsing
                     throw new ParsingException(CalculatedFieldInType, position);
                 if (IsToken(TokenKind.Colon))
                     throw new ParsingException("The value of a field is written after '=', for example '{. age = 36 }'.");
-                ExpectOperator("=");
+                var operation = parseOperator();
                 SkipEOL();
-                return TryExpression(out var value) ? value : throw new ExpressionExpectedException();
+                return TryExpression(out var value) ? (operation, value) : throw new ExpressionExpectedException();
             }, canBeEmpty: true);
             (_casesAllowed, _pipeAllowed, _isElse) = allowed;
-            return new ASTRecord([.. fields.Select(f => f.Name)], [.. fields.Select(f => f.Field)]);
+            return fields;
         }
 
         private void ExpectOperator(string name)
@@ -1281,9 +1295,7 @@ namespace Append.Parsing
             {
                 // "a \= f" is "a := a \ f"
                 var pipeStart = new ASTPipeStart();
-                if (!TryCalledFunction(out var called))
-                    throw new FunctionNameExpected();
-                var result = ParsePipes(MakeCall(called, [path.Count == 0 ? read : pipeStart, .. ParseArguments(called.Name)]));
+                var result = ParsePipes(ParseFunctionAfterPipe(path.Count == 0 ? read : pipeStart));
                 expr = path.Count == 0 ? At(position, new ASTWriteVar(read.VarName, result))
                     : At(operatorPosition, new ASTWriteElement(read.VarName, [.. path], assignment, result) 
                         { Reading = reading, PipeStart = pipeStart });
@@ -1459,11 +1471,73 @@ namespace Append.Parsing
                     _index = beforePipe; // see TryLoopKeyword
                     return expr;
                 }
-                if (!TryCalledFunction(out var called))
-                    throw new FunctionNameExpected();
-                expr = MakeCall(called, [expr, .. ParseArguments(called.Name)]);
+                expr = ParseFunctionAfterPipe(expr);
             }
             return expr;
+        }
+
+        private ASTNode ParseFunctionAfterPipe(ASTNode value)
+        {
+            if (IsKeyword(ASTWith.Name))
+                return ParseWith(value);
+            if (!TryCalledFunction(out var called))
+                throw new FunctionNameExpected();
+            return MakeCall(called, [value, .. ParseArguments(called.Name)]);
+        }
+
+        private const string WithExample = "write for example 'a with .age = 37' or 'a with {. name = \"Ada\", age = 37 }'.";
+
+        /// <summary>
+        /// Changes to a copy of a record: "with .name = value" or "with {. name = value, name += value }". 
+        /// Without braces, the value stops before a pipe, as the body of a lambda.
+        /// </summary>
+        private ASTWith ParseWith(ASTNode record)
+        {
+            var position = CurrentPosition;
+            TryKeyword(ASTWith.Name);
+            if (IsToken(TokenKind.OpenRecord))
+            {
+                var changes = ParseFieldValues(ParseChange);
+                if (changes.Count == 0)
+                    throw new ParsingException($"There is no field to change: {WithExample}", position);
+                if (TryIdentifier(out var next))
+                    throw MissingPipe(ASTWith.Name, next, Tokens[_index - 1].Start);
+                return At(position, new ASTWith(record, [.. changes.Select(c => new[] { c.Name })], 
+                    [.. changes.Select(c => c.Field.Operator)], [.. changes.Select(c => c.Field.Value)], IsBetweenBraces: true));
+            }
+
+            List<string> path = [];
+            while (TryToken(TokenKind.Dot))
+                path.Add(ParseFieldAfterDot());
+            if (path.Count == 0)
+                throw new ParsingException($"The fields to change are expected after 'with': {WithExample}");
+            var operation = ParseChange();
+            SkipEOL();
+            var allowed = (_casesAllowed, _pipeAllowed, _isElse);
+            (_casesAllowed, _pipeAllowed) = (false, false);
+            if (!TryTernary(out var value))
+                throw new ExpressionExpectedException();
+            (_casesAllowed, _pipeAllowed, _isElse) = allowed;
+            if ((IsToken(TokenKind.Comma) || IsToken(TokenKind.Semicolon)) && IsToken(TokenKind.Dot, _index + 1))
+                throw new ParsingException("To change several fields, use braces, for example 'a with {. name = \"Ada\", age = 37 }'.");
+            return At(position, new ASTWith(record, [[.. path]], [operation], [value], IsBetweenBraces: false));
+        }
+
+        /// <summary>
+        /// What is before the new value of a field when copying a record: "=", or "+=" to calculate from the current value
+        /// </summary>
+        /// <returns>Operation, or an empty string</returns>
+        private string ParseChange()
+        {
+            if (TryToken(TokenKind.Operator, "="))
+                return "";
+            if (IsToken(TokenKind.Assignment) && Tokens[_index].ToString()[..^1] is var operation
+                && (operation == Operations.BitAnd || _definableOperators.Contains(operation)))
+            {
+                _index++;
+                return operation;
+            }
+            throw new ParsingException("The new value is written after '=', for example 'a with .age = 37', or after an operation such as '+='.");
         }
 
         /// <summary>
@@ -1597,7 +1671,9 @@ namespace Append.Parsing
                 {
                     // there is no argument, so the next name is another function: "() f g" is "(() f) g"
                     expr = MakeCall(function, []);
-                    if (TryCalledFunction(out var next))
+                    if (IsKeyword(ASTWith.Name))
+                        expr = ParseWithInside(outerFunction, expr);
+                    else if (TryCalledFunction(out var next))
                     {
                         var arguments = ParseArguments(next.Name);
                         CheckAmbiguousCall(outerFunction, next, arguments);
@@ -1621,7 +1697,9 @@ namespace Append.Parsing
 
             if (!TryUnary(out expr))
                 return false;
-            if (TryCalledFunction(out var called))
+            if (IsKeyword(ASTWith.Name))
+                expr = ParseWithInside(outerFunction, expr);
+            else if (TryCalledFunction(out var called))
             {
                 var arguments = ParseArguments(called.Name);
                 CheckAmbiguousCall(outerFunction, called, arguments);
@@ -1630,6 +1708,12 @@ namespace Append.Parsing
                 CheckPowerOfCall(called.Name);
             }
             return true;
+        }
+
+        private ASTWith ParseWithInside(string? outerFunction, ASTNode record)
+        {
+            CheckAmbiguousCall(outerFunction, (ASTWith.Name, CurrentPosition, false, null), []);
+            return ParseWith(record);
         }
 
         /// <summary>
@@ -1715,8 +1799,8 @@ namespace Append.Parsing
         /// </summary>
         private void CheckMissingPipe(string functionName, ASTNode[] arguments)
         {
-            if (arguments.Length == 0 && IsToken(TokenKind.Keyword) && Tokens[_index].ToString() == ASTRequire.Name)
-                throw MissingPipe(functionName, ASTRequire.Name, CurrentPosition);
+            if (arguments.Length == 0 && (IsKeyword(ASTRequire.Name) || IsKeyword(ASTWith.Name)))
+                throw MissingPipe(functionName, Tokens[_index].ToString(), CurrentPosition);
             if (arguments is [ASTReadVar next] && !Finished && (Tokens[_index].Kind is TokenKind.Number or TokenKind.String or TokenKind.Codepoint
                 or TokenKind.Tag or TokenKind.Capture or TokenKind.AtSign or TokenKind.SingleQuote
                 or TokenKind.OpenBracket or TokenKind.OpenRecord or TokenKind.Void

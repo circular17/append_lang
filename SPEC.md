@@ -10,7 +10,7 @@ A program is a sequence of instructions, one per line. Comments are `// ...` and
 
 A name is made of letters, digits and `_`, and does not start with a digit. These words are keywords, so they cannot be names:
 
-`type` `func` `var` `let` `loop` `else` `return` `break` `next` `require` `catch` `except` `yes` `no` `inf` `undef` `not` `or` `xor` `div` `mod`
+`type` `func` `var` `let` `loop` `else` `return` `break` `next` `require` `catch` `except` `with` `yes` `no` `inf` `undef` `not` `or` `xor` `div` `mod`
 
 To use one of them as a name, write it between backticks. They are not needed after a dot, as there can only be the name of a field:
 
@@ -512,6 +512,23 @@ let config = {.
 - Fields and indexes can be combined: `team[0].name := "Ada"`, `line.start.x += 1`.
 - A variable needs an initial value.
 - A keyword cannot be the name of a field, unless it is written between backticks: ``{. `next` = 2 }``. It is then read with `node.next`. See [Names](#names).
+
+### Copying with changes
+
+`with` gives a copy of a record, with other values in some fields:
+
+```
+let older = ada with .age = 37
+let other = ada with {. name = "Alan", age = 41 }
+
+func p: person 'birthday' -> person => p with .age += 1
+```
+
+- The original does not change. To store the copy in the same variable, write `ada \= with .age = 37`, or directly `ada.age := 37`.
+- For one field, write a dot before its name. It can be inside another field: `line with .start.x = 3.0`. The value stops before `\`, as the body of a lambda.
+- For several fields, use braces as in a record. Only the fields to change are written.
+- `+=` calculates from the value of the field in the original, as well as `-=`, `*=`, `/=`, `^=`, `++=` and `&=`: `game with {. x += 5.0, score += 1 }`. There is no `:=`, because no field is modified: `=` gives its value in the copy, as when writing a record.
+- The copy has the same type, so the fields must exist and keep their type. A calculated field follows the other ones and cannot be given.
 
 ### Default values
 

@@ -307,6 +307,10 @@ namespace Append
                     return CheckRecord(record, scope, context, tail && context.Container is ASTFunction { ReturnType: var returned } 
                         && FindOutcome(returned) is { Optional: true } optional ? [optional.ValueType] : expected);
 
+                case ASTWith changed:
+                    CheckWith(changed, scope, context, expected);
+                    break;
+
                 case ASTField field:
                     var recordType = CheckSubNode(node, 0, scope, context, used: true, tail: false);
                     (node.Type, field.FieldIndex, var calculated) = FindField(recordType, field.FieldName, node.Position, node.GetSubNode(0), scope);
@@ -1119,7 +1123,7 @@ namespace Append
                     (type, access.FieldIndex, var calculation) = FindField(type, access.FieldName, write.Position, new ASTReadVar(
                         write.VarName + string.Concat(write.Path.TakeWhile(p => p != access))), scope);
                     if (calculation != null)
-                        throw new CompileException($"The field '{access.FieldName}' cannot be modified, as it is calculated from the other ones.", write.Position);
+                        throw IsCalculatedField(access.FieldName, write.Position);
                 }
                 else if (FindDictionary(type) is DictionaryTypeDef dictionary)
                 {
@@ -1167,14 +1171,25 @@ namespace Append
             var operation = write.Assignment[..^1];
             if (write.PipeStart != null)
                 write.PipeStart.Current = current;
-            ASTNode combined = write.PipeStart != null ? newValue
+            write.Combined = CheckOperation(operation, write.PipeStart != null ? null : current, newValue, type, target, scope, context, write.Position);
+        }
+
+        /// <summary>
+        /// Checks an operation between what is in a field or a list and another value, which must give the same type
+        /// </summary>
+        /// <param name="current">What is there, or null if the new value already uses it</param>
+        private ASTNode CheckOperation(string operation, ASTNode? current, ASTNode newValue, TypeId type, string target, 
+            Scope scope, Context context, int position)
+        {
+            var combined = current == null ? newValue
                 : operation == Operations.BitAnd ? new ASTLogical(current, newValue, IsAnd: true) 
                 : new ASTCall(operation, [current, newValue]);
-            combined.Position = write.Position;
-            write.Combined = Check(combined, scope, context, used: true, tail: false);
-            if (write.Combined.Type != type)
+            combined.Position = position;
+            combined = Check(combined, scope, context, used: true, tail: false);
+            if (combined.Type != type)
                 throw new CompileException($"The {target} is of type {NameOf(type)} "
-                    + $"but the value is of type {NameOf(write.Combined.Type)}.", write.Position);
+                    + $"but the value is of type {NameOf(combined.Type)}.", position);
+            return combined;
         }
 
         /// <summary>
@@ -1245,7 +1260,7 @@ namespace Append
             => node is ASTConst or ASTNativeValue or ASTReadVar or ASTMatchedValue or ASTCurrentElement or ASTMakeFunction
                 || (node is ASTResolvedCall call && IsBuiltIn(call.Function) && FindOutcome(call.Type)?.CanFail != true
                     || node is ASTUnaryIntrinsic { Operation.Name: not "ask" } or ASTBinaryIntrinsic or ASTTernaryIntrinsic or ASTFallback or ASTLogical or ASTIndex or ASTField or ASTCalculatedField
-                    or ASTInterpolation or ASTList or ASTDictionary or ASTTuple or ASTRecord or ASTTag or ASTConvert)
+                    or ASTInterpolation or ASTList or ASTDictionary or ASTTuple or ASTRecord or ASTWith or ASTTag or ASTConvert)
                 && Enumerable.Range(0, node.SubNodeCount).All(i => HasNoEffect(node.GetSubNode(i)));
 
         private static string DescribeNoEffect(ASTNode node)
@@ -2008,6 +2023,46 @@ namespace Append
             node.Type = FindRecordType([.. target.FieldNames.Zip(target.FieldTypes)]);
             return Convert(node, completed);
         }
+
+        /// <summary>
+        /// Checks the copy of a record with some changes, which has the same type
+        /// </summary>
+        private void CheckWith(ASTWith node, Scope scope, Context context, IReadOnlyCollection<TypeId>? expected)
+        {
+            node.Type = CheckSubNode(node, 0, scope, context, used: true, tail: false, expected);
+            if (node.Type is TypeId.None or TypeId.Void)
+                throw new CompileException("There is no record before 'with'.", node.Position);
+            node.Indexes = new int[node.Paths.Length][];
+            for (int i = 0; i < node.Paths.Length; i++)
+            {
+                var type = node.Type;
+                var record = node.GetSubNode(0);
+                List<int> indexes = [];
+                foreach (var name in node.Paths[i])
+                {
+                    (type, var index, var calculation) = FindField(type, name, node.Position, record, scope);
+                    if (calculation != null)
+                        throw IsCalculatedField(name, node.Position);
+                    indexes.Add(index);
+                    record = new ASTField(record, name);
+                }
+                node.Indexes[i] = [.. indexes];
+                var target = $"field '{node.Paths[i][^1]}'";
+                if (node.Operators[i] == "")
+                {
+                    CheckValue(node, i + 1, scope, context, type, target);
+                    continue;
+                }
+                node.Original ??= context.Container.AddLocalVariable("", "", node.Type);
+                ASTNode current = new ASTMatchedValue(node.Original, [], node.Type);
+                foreach (var name in node.Paths[i])
+                    current = new ASTField(current, name) { Position = node.Position };
+                node.Combined[i] = CheckOperation(node.Operators[i], current, node.GetSubNode(i + 1), type, target, scope, context, node.Position);
+            }
+        }
+
+        private static CompileException IsCalculatedField(string name, int position)
+            => new($"The field '{name}' cannot be modified, as it is calculated from the other ones.", position);
 
         /// <summary>
         /// Type among the expected ones that gives a default value to all the fields that are not written, or None

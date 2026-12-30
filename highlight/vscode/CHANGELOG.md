@@ -1,5 +1,9 @@
 # Change Log
 
+## 0.1.12
+
+- Highlight the keyword `with`, which copies a record with some changes.
+
 ## 0.1.11
 
 - Highlight all six comparison operators together and keep assignment operators distinct.

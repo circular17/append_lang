@@ -6,6 +6,10 @@ let before = ada
 ada.age += 1
 "{ada.name} was {before.age}, now {ada.age}" print
 
+// A copy with some changes
+before with .name = "Ada L." \ print
+before with {. name = "Alan", age += 5 } \ print
+
 // Only the useful fields are written in a case
 func p: person 'describe' -> string
   | {. age < 18, name = @n } -> "{n} is a minor"
