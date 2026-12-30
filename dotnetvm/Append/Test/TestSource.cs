@@ -2635,20 +2635,20 @@ namespace Append.Test
             Compare("show", "(0, 0) circle 1\nclosed\n(1, 1) circle 2\nclosed\n",
                 FindShown("(0, 0) circle 1 \\ show\n[(1, 1) circle 2] show (30, 20)", out _));
             foreach (var (source, expected) in new[] {
-                ("(400, 200) animate @time => [(time * 50, 100) circle 40]", "(0, 100) circle 40\n(25, 100) circle 40\n(50, 100) circle 40\nclosed\n"),
-                ("(400, 200) animate @time => (time, 1) circle 4", "(0, 1) circle 4\n(0.5, 1) circle 4\n(1, 1) circle 4\nclosed\n"),
-                ("func t: float 'scene' => [(t, 0) circle 1, (0, 0) line (1, 1)]\n(9, 9) animate scene", "(0, 0) circle 1, (0, 0) line (1, 1)\n(0.5, 0) circle 1, (0, 0) line (1, 1)\n(1, 0) circle 1, (0, 0) line (1, 1)\nclosed\n"),
-                ("let r = 7\nfunc () 'go' { (9, 9) animate @t => { \nlet x = t * 2\nreturn [(x, 0) circle r] } }\n() go\n() go", "(0, 0) circle 7\n(1, 0) circle 7\n(2, 0) circle 7\nclosed\n(0, 0) circle 7\n(1, 0) circle 7\n(2, 0) circle 7\nclosed\n"),
-                ("let f: (float => [drawing]) = @t => []\n(9, 9) animate f", "\n\n\nclosed\n"),
-                ("(9, 9) animate @t => (0..<2 \\ map @i => ((i, t) circle 1))", "(0, 0) circle 1, (1, 0) circle 1\n(0, 0.5) circle 1, (1, 0.5) circle 1\n(0, 1) circle 1, (1, 1) circle 1\nclosed\n"),
-                ("(9, 9) animate @t => [(1 / t, 0) circle 1]", "closed\n"),
+                ("@time => [(time * 50, 100) circle 40] \\ animate (400, 200)", "(0, 100) circle 40\n(25, 100) circle 40\n(50, 100) circle 40\nclosed\n"),
+                ("(@time => (time, 1) circle 4) animate", "(0, 1) circle 4\n(0.5, 1) circle 4\n(1, 1) circle 4\nclosed\n"),
+                ("func t: float 'scene' => [(t, 0) circle 1, (0, 0) line (1, 1)]\nscene animate (9, 9)", "(0, 0) circle 1, (0, 0) line (1, 1)\n(0.5, 0) circle 1, (0, 0) line (1, 1)\n(1, 0) circle 1, (0, 0) line (1, 1)\nclosed\n"),
+                ("let r = 7\nfunc () 'go' { (@t => { \nlet x = t * 2\nreturn [(x, 0) circle r] }) animate (9, 9) }\n() go\n() go", "(0, 0) circle 7\n(1, 0) circle 7\n(2, 0) circle 7\nclosed\n(0, 0) circle 7\n(1, 0) circle 7\n(2, 0) circle 7\nclosed\n"),
+                ("let f: (float => [drawing]) = @t => []\nf animate (9, 9)", "\n\n\nclosed\n"),
+                ("(@t => (0..<2 \\ map @i => ((i, t) circle 1))) animate (9, 9)", "(0, 0) circle 1, (1, 0) circle 1\n(0, 0.5) circle 1, (1, 0.5) circle 1\n(0, 1) circle 1, (1, 1) circle 1\nclosed\n"),
+                ("(@t => [(1 / t, 0) circle 1]) animate (9, 9)", "closed\n"),
                 // with options
-                ("{. title = \"a\" } animate @t => (t, 1) circle 4", "(0, 1) circle 4\n(0.5, 1) circle 4\n(1, 1) circle 4\nclosed\n"),
-                ("func t: float 'scene' => [(t, 0) circle 1]\nlet o: windowOptions = {. fullscreen = yes }\no animate scene", "(0, 0) circle 1\n(0.5, 0) circle 1\n(1, 0) circle 1\nclosed\n"),
+                ("@t => (t, 1) circle 4 \\ animate {. title = \"a\" }", "(0, 1) circle 4\n(0.5, 1) circle 4\n(1, 1) circle 4\nclosed\n"),
+                ("func t: float 'scene' => [(t, 0) circle 1]\nlet o: windowOptions = {. fullscreen = yes }\n'scene' animate o", "(0, 0) circle 1\n(0.5, 0) circle 1\n(1, 0) circle 1\nclosed\n"),
                 // with the size of the canvas
-                ("(9, 7) animate @t; @size => size circle t", "(9, 7) circle 0\n(9, 7) circle 0.5\n(9, 7) circle 1\nclosed\n"),
-                ("{. canvas = #dpi 48 } animate @t; (@w, @h) => [(w, t) circle 1, (0, h) circle 2]", "(450, 0) circle 1, (0, 450) circle 2\n(450, 0.5) circle 1, (0, 450) circle 2\n(450, 1) circle 1, (0, 450) circle 2\nclosed\n"),
-                ("func t: float 'scene' size: float^2 -> drawing => size circle t\n(9, 7) animate scene", "(9, 7) circle 0\n(9, 7) circle 0.5\n(9, 7) circle 1\nclosed\n"),
+                ("(@t; @size => size circle t) animate (9, 7)", "(9, 7) circle 0\n(9, 7) circle 0.5\n(9, 7) circle 1\nclosed\n"),
+                ("(@t; (@w, @h) => [(w, t) circle 1, (0, h) circle 2]) animate {. canvas = #dpi 48 }", "(450, 0) circle 1, (0, 450) circle 2\n(450, 0.5) circle 1, (0, 450) circle 2\n(450, 1) circle 1, (0, 450) circle 2\nclosed\n"),
+                ("func t: float 'scene' size: float^2 -> drawing => size circle t\nscene animate (9, 7)", "(9, 7) circle 0\n(9, 7) circle 0.5\n(9, 7) circle 1\nclosed\n"),
                 ("(0, 0) circle 1 \\ show {. canvas = #dpi 96, windowSize = (300, 200) }", "(0, 0) circle 1\nclosed\n"),
                 ("[(0, 0) circle 1] show {. fullscreen = yes }", "(0, 0) circle 1\nclosed\n"),
             })
@@ -2656,16 +2656,17 @@ namespace Append.Test
                 Compare(source, expected, FindShown(source, out var regenerated));
                 Compare("(regenerated) " + regenerated, expected, FindShown(regenerated, out _));
             }
-            Fails("(9, 9) animate @t => 5", null);
-            Fails("{. fullscren = yes } animate @t => (t, 0) circle 1", "line 1, column 22: There is no function 'animate' for ({. fullscren: bool }, ...). It exists for "
-                + "((int, int), (float => [drawing])) or (windowOptions, (float => [drawing])) or ((int, int), (float => drawing)) or (windowOptions, (float => drawing)) or other types. There is no field 'fullscren'.");
+            Fails("(@t => 5) animate (9, 9)", null);
+            Fails("@t => (t, 0) circle 1 \\ animate {. fullscren = yes }", "line 1, column 25: There is no function 'animate' for ((float => (drawing | [drawing])), {. fullscren: bool }). It exists for "
+                + "((float; (float, float) => (drawing | [drawing])), windowOptions) or ((float; (float, float) => (drawing | [drawing]))) or ((float; (float, float) => (drawing | [drawing])), (int, int)) or ((float => (drawing | [drawing])), windowOptions) or other types. There is no field 'fullscren'.");
             Fails("[] show {. title = 5 }", null);
-            Fails("(0, 0) circle 1 \\ show {. title = 5 }", "line 1, column 19: There is no function 'show' for (drawing, {. title: int }). It exists for (drawing, (int, int)) or ([drawing], (int, int)) or (drawing, windowOptions) or ([drawing], windowOptions) or other types. The field 'title' is of type string.");
+            Fails("(0, 0) circle 1 \\ show {. title = 5 }", "line 1, column 19: There is no function 'show' for (drawing, {. title: int }). It exists for ([drawing], windowOptions) or ([drawing]) or ([drawing], (int, int)) or (drawing, windowOptions) or other types. The field 'title' is of type string.");
             Fails("(0, 0) circle 1 \\ show {. windowSize = 0% }", "line 1, column 19: The size of a window goes from 1% to 100% of the screen, but it is 0%.");
             Fails("func a: int 'apply' f: (int => int) => a f\n\"a\" apply @x => x", "line 2, column 5: There is no function 'apply' for (string, ...). It exists for (int, (int => int)).");
-            Fails("(9, 9) animate @a; @b => [(a, b) circle 1]", null);
+            Fails("(@a; @b => [(a, b) circle 1]) animate (9, 9)", null);
             Fails("(9, 9) animate", null);
-            Fails("5 animate @t => (t, t) circle 1", null);
+            Fails("5 animate", null);
+            Fails("func t: float 'scene' => t\nscene animate", null);
             Fails("(9, 9) animate \"a\"", null);
 
             string FindShown(string source, out string regenerated)

@@ -1252,7 +1252,7 @@ drawing svg (800, 400) \ writeText "drawing.svg" \ require
 | `a color #red` | black by default |
 | `a move (x, y)` | the same drawing somewhere else |
 | `a show`, `a show (width, height)` | opens a window and waits until it is closed, with the button or the Escape key |
-| `(width, height) animate f` | opens a window where the drawing changes with time |
+| `f animate`, `f animate (width, height)` | opens a window where the drawing changes with time |
 | `start play {. draw, step }`, `start play {. draw, step }; options` | the same with the keyboard and the mouse, see [Games](#games) |
 | `a svg`, `a svg (width, height)` | vector image as a `string`, that a browser can show |
 
@@ -1260,21 +1260,22 @@ drawing svg (800, 400) \ writeText "drawing.svg" \ require
 - The type of these values is `drawing`. All the functions from `color` also apply to a `[drawing]`, where the last ones are drawn over the first ones.
 - The colors are `#black`, `#white`, `#gray`, `#red`, `#orange`, `#yellow`, `#green`, `#blue`, `#purple`, `#pink`, `#brown`, and `#rgb (red, green, blue)` with numbers from 0 to 255. Their type is `drawingColor`.
 - A function of the program with the same name replaces these ones for its own types.
-- Instead of a size, `show` and `animate` also accept some [options](#options-of-the-window), of type `windowOptions`: `drawing show {. title = "Hello", fullscreen = yes }`.
+- Instead of a size, `show` and `animate` accept some [options](#options-of-the-window), of type `windowOptions`: `drawing show {. title = "Hello", fullscreen = yes }`.
 
-`animate` needs a function that gives the drawing, or the list of drawings, from the number of seconds since the beginning, which is a `float`. It is called for each image, about 60 times per second, until the window is closed:
+`animate` applies to a function that gives the drawing, or the list of drawings, from the number of seconds since the beginning, which is a `float`. It is called for each image, about 60 times per second, until the window is closed:
 
 ```
-(800, 400) animate @time => [
+@time => [
   (time * 50, 100) circle 40 \ color #red
   (20, 20) text "{time decimals 1} s"
-]
+] \ animate (800, 400)
 ```
 
 The function can have the size of the canvas as a second parameter, which is useful when it changes with the [window](#options-of-the-window):
 
 ```
-{. canvas = #dpi 96 } animate @time; (@width, @height) => (width / 2, height / 2) circle (50 + 10 * time sin)
+@time; (@width, @height) => (width / 2, height / 2) circle (50 + 10 * time sin)
+  \ animate {. canvas = #dpi 96 }
 ```
 
 There is only one window at a time: `show`, `animate` and `play` cannot be used in a function given to `animate` or `play`.
@@ -1339,10 +1340,10 @@ The options that `show`, `animate` and `play` accept are a record of type `windo
 - Escape goes back from full screen to the window, then closes it.
 
 ```
-{. title = "Clock", canvas = #fit (400, 400) } animate clock
+clock animate {. title = "Clock", canvas = #fit (400, 400) }
 ```
 
-With only a size, as in `(400, 400) animate clock`, it is the one of a `#fit` canvas.
+With only a size, as in `clock animate (400, 400)`, it is the one of a `#fit` canvas.
 
 ## Warnings
 

@@ -25,4 +25,4 @@ func time: float 'sea' (@width: float, @height: float) -> [drawing] {
   sky ++ ((middle, level + (middle wave time)) boat) ++ water
 }
 
-{. title = "The sea", canvas = #dpi 96, windowSize = 60% } animate sea
+sea animate {. title = "The sea", canvas = #dpi 96, windowSize = 60% }

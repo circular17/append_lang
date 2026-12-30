@@ -11,3 +11,26 @@ type windowOptions = {.
   windowSize: percent | int^2 = 80%
   fullscreen: bool = no
 }
+
+// Opens a window and waits until the user closes it.
+func drawings: [drawing] 'show' options: windowOptions -> void native
+func drawings: [drawing] 'show' -> void => drawings show {. }
+func drawings: [drawing] 'show' (@width: int, @height: int) -> void
+  => drawings show {. canvas = #fit (width float, height float) }
+
+func single: drawing 'show' options: windowOptions -> void => [single] show options
+func single: drawing 'show' -> void => [single] show {. }
+func single: drawing 'show' size: int^2 -> void => [single] show size
+
+// The same with a drawing that changes. The function is called for each image, with the number of seconds since the beginning
+// and the size of the canvas.
+func scene: (float; float^2 => (drawing | [drawing])) 'animate' options: windowOptions -> void native
+func scene: (float; float^2 => (drawing | [drawing])) 'animate' -> void => scene animate {. }
+func scene: (float; float^2 => (drawing | [drawing])) 'animate' (@width: int, @height: int) -> void
+  => scene animate {. canvas = #fit (width float, height float) }
+
+// It can also be a function that only needs the time.
+func scene: (float => (drawing | [drawing])) 'animate' options: windowOptions -> void
+  => (@time; _ => time scene) animate options
+func scene: (float => (drawing | [drawing])) 'animate' -> void => scene animate {. }
+func scene: (float => (drawing | [drawing])) 'animate' size: int^2 -> void => (@time; _ => time scene) animate size

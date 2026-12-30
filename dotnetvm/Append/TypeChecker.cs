@@ -685,14 +685,9 @@ namespace Append
             if (GlobalScope.FindFunctions("svg").Any())
                 return;
             var list = FindListType(TypeId.Drawing);
-            var size = FindTupleType([TypeId.Float, TypeId.Float]);
             NativeTypes.AddDrawingFunctions(Types, GlobalScope, list, 
                 FindType(DrawingFunctions.ColorTypeName, _definitions[DrawingFunctions.ColorTypeName]),
-                FindPairTypes(),
-                [(FindFunctionType([TypeId.Float], list), TypeId.None), (FindFunctionType([TypeId.Float], TypeId.Drawing), TypeId.None),
-                    (FindFunctionType([TypeId.Float, size], list), size), (FindFunctionType([TypeId.Float, size], TypeId.Drawing), size)],
-                FindType(DrawingFunctions.OptionsTypeName, _definitions[DrawingFunctions.OptionsTypeName]),
-                (string)AppProperties.First(p => p.Name == AppProgramName).Value);
+                FindPairTypes());
         }
 
         /// <summary>
@@ -2625,14 +2620,16 @@ namespace Append
             var suitable = expected == null || expected.Length == 0 ? functions 
                 : [.. functions.Where(f => expected.Any(e => f.SameParameterTypes(e.Parameters)
                     && (e.ReturnType == TypeId.None || f.ReturnType == TypeId.None || f.ReturnType == e.ReturnType)))];
-            if (suitable.Length == 0 && expected is [var (parameters, returnType)])
+            if (suitable.Length == 0)
+                suitable = [.. (expected ?? []).Select(e => FindAccepting(e.Parameters, e.ReturnType)).OfType<ASTFunction>().Distinct()];
+
+            // a function accepting more than what is needed
+            ASTFunction? FindAccepting(TypeId[] parameters, TypeId returnType)
             {
-                // a function accepting more than what is needed
                 var accepting = functions.Where(f => AreAccepted(parameters, ParameterTypes(f))
                     && (returnType == TypeId.None || f.ReturnType == TypeId.None || AreAccepted([f.ReturnType], [returnType]))).ToArray();
-                var accepted = FindMostSpecific([.. accepting.Where(f => !IsBuiltIn(f))], parameters)
+                return FindMostSpecific([.. accepting.Where(f => !IsBuiltIn(f))], parameters)
                     ?? FindMostSpecific(accepting, parameters);
-                suitable = accepted == null ? [] : [accepted];
             }
             if (suitable.Length == 0 && generic.Length > 0)
             {

@@ -19,4 +19,4 @@ func time: float 'scene' -> [drawing] {
   ]
 }
 
-(800, 400) animate scene
+scene animate (800, 400)

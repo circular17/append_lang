@@ -11,12 +11,11 @@ namespace Append.Drawings
         /// <summary>
         /// The types of these functions are only created when one of them is used
         /// </summary>
-        public static readonly HashSet<string> Names = ["circle", "rectangle", "line", "text", "color", "move", "show", "svg", Animate];
+        public static readonly HashSet<string> Names = ["circle", "rectangle", "line", "text", "color", "move", "svg"];
 
         public const string Animate = "animate";
 
         public const string ColorTypeName = "drawingColor";
-        public const string OptionsTypeName = "windowOptions";
 
         private const string MadeColor = "rgb";
 
@@ -43,9 +42,7 @@ namespace Append.Drawings
         internal static Func<WindowOptions, IDrawingWindow> Open { get; set; } = options => new DrawingWindow(options);
 
         /// <param name="pairs">Types of two numbers: an int and a float can be mixed</param>
-        /// <param name="options">Type of the options of a window</param>
-        /// <param name="title">Title of the windows</param>
-        public static IEnumerable<BinaryIntrinsic> MakeBinary(TypeId list, TypeId color, TypeId[] pairs, TypeId options, string title)
+        public static IEnumerable<BinaryIntrinsic> MakeBinary(TypeId list, TypeId color, TypeId[] pairs)
         {
             foreach (var pair in pairs)
             {
@@ -68,10 +65,6 @@ namespace Append.Drawings
                 yield return colored;
 
             var size = pairs[0]; // integers
-            yield return new("show", TypeId.Drawing, size, (p, s) => ShowAll([Of(p)], ToPoint(s), title), TypeId.Void);
-            yield return new("show", list, size, (l, s) => ShowAll(All(l), ToPoint(s), title), TypeId.Void);
-            yield return new("show", TypeId.Drawing, options, (p, o) => ShowAll([Of(p)], GameFunctions.ReadOptions(o, isAnimated: false)), TypeId.Void);
-            yield return new("show", list, options, (l, o) => ShowAll(All(l), GameFunctions.ReadOptions(o, isAnimated: false)), TypeId.Void);
             yield return new("svg", TypeId.Drawing, size, (p, s) => ToSvg([Of(p)], ToPoint(s)), TypeId.String);
             yield return new("svg", list, size, (l, s) => ToSvg(All(l), ToPoint(s)), TypeId.String);
 
@@ -81,10 +74,8 @@ namespace Append.Drawings
                     new(name, list, type, (l, v) => Value.FromObject(new ListValue([.. All(l).Select(p => ToValue(change(p, v)))]), list), list)];
         }
 
-        public static UnaryIntrinsic[] MakeUnary(TypeId list, string title)
-            => [new("show", TypeId.Drawing, p => ShowAll([Of(p)], _defaultSize, title), TypeId.Void),
-                new("show", list, l => ShowAll(All(l), _defaultSize, title), TypeId.Void),
-                new("svg", TypeId.Drawing, p => ToSvg([Of(p)], _defaultSize), TypeId.String),
+        public static UnaryIntrinsic[] MakeUnary(TypeId list)
+            => [new("svg", TypeId.Drawing, p => ToSvg([Of(p)], _defaultSize), TypeId.String),
                 new("svg", list, l => ToSvg(All(l), _defaultSize), TypeId.String)];
 
         private static Drawing Of(Value value) => (Drawing)value.Object!;
@@ -116,15 +107,14 @@ namespace Append.Drawings
             return new(parts[0], parts[1], parts[2], value.ToString());
         }
 
-        private static Value ShowAll(Drawing[] drawings, Point size, string title)
+        /// <summary>
+        /// Shows a list of drawings until the window is closed
+        /// </summary>
+        /// <param name="options">Value of type "windowOptions"</param>
+        internal static Value Show(Value list, Value options)
         {
-            CheckSize(size);
-            return ShowAll(drawings, new(title, new FitCanvas(size), IsAnimated: false));
-        }
-
-        private static Value ShowAll(Drawing[] drawings, WindowOptions options)
-        {
-            using var window = Open(options);
+            var drawings = All(list);
+            using var window = Open(GameFunctions.ReadOptions(options, isAnimated: false));
             while (!window.IsClosed)
                 window.Draw(drawings);
             return Value.Void;
