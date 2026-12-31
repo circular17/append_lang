@@ -41,6 +41,7 @@
         {
             if (string.IsNullOrWhiteSpace(name)) return false;
 
+            name = ModuleName.Split(name).Name;
             if (IsOperatorChar(name[0]))
                 return true;
 
@@ -76,6 +77,7 @@
 
         public static int Priorty(string operation)
         {
+            operation = ModuleName.Split(operation).Name;
             if (IsOperator(operation))
             {
                 var operationSpace = operation + " ";

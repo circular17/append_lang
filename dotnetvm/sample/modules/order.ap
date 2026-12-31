@@ -1,0 +1,16 @@
+// Program in several files, that are in the same folder
+use "product"                    // everything that it exports is visible
+use receipt = "tools/receipt"    // here the names begin with receipt::
+
+let apple: product = {. name = "Apple", price = 0.40 }
+let bread: product = {. name = "Bread", price = 2.10 }
+let basket = apple * 5 + bread * 1
+
+// the module has another function 'write', that is not confused with this one
+func o: order 'write' {
+  o.lines loop (@p, @n) { "{n} x {p.name}" receipt::write (p.price * n) }
+  "Total" receipt::write o.total
+}
+
+basket write
+"{() receipt::getCount} lines written" print

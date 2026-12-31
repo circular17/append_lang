@@ -78,7 +78,18 @@ solids seen {. from = (5, 5, 5), to = (0, 0, 0) }
 - `loop` giving the index with the element
 - parameters that a function can modify (`mut`)
 - something to do when leaving a block (`defer`)
-- effects, to know what a function can do besides giving a value
+
+- finding the type that a function returns when it is called before its definition. Today it must be declared with `->`. The function could be checked when it is first needed. The type would then only be necessary when functions call each other.
+
+## Pure functions
+
+A pure function only gives a value: it does not write, read a file or change a variable outside of it. The compiler could find by itself which functions and modules are pure. It would also be useful to write it, as a promise that is verified, for example for what a module exports. The word is to be chosen, as `with` is already used for records.
+
+## Modules
+
+- Files that use each other. It would be simple if they only contain types and functions, as there is no order to run them. But then, adding a variable to one of them could prevent another file from working. For now, what is shared can be in a third file.
+- Another symbol than `::` between the name of a module and what comes from it.
+- A file describing a project, with its dependencies.
 
 ## Tools
 

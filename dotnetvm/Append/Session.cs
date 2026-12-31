@@ -19,10 +19,10 @@ namespace Append
         private Variable? _previous;
 
         /// <summary>
-        /// All the parts. Positions are relative to it, as an error can happen in a function of a previous part.
+        /// All the parts and the modules. Positions are relative to them, as an error can happen in a function of a previous part.
         /// </summary>
-        private string _text = "";
-        private readonly List<(int Start, string Source)> _parts = [];
+        private readonly SourceFiles _files;
+        private SourceFile? _file;
 
         public Session() : this(true) { }
 
@@ -31,6 +31,7 @@ namespace Append
             _main = new ASTMain([]);
             _checker = MakeChecker();
             _thread = InitThread();
+            _files = new SourceFiles(path => ReadFile(path));
             _scope = new Scope("main", _globalScope);
         }
 
@@ -43,18 +44,16 @@ namespace Append
             var prefix = FindPrefix(source);
             if (prefix != "" && !HasVariable(PreviousName))
                 throw new CompileException("There is no previous value.", source.Length - source.TrimStart().Length);
-            _text += prefix;
-            var start = _text.Length;
-            _parts.Add((start, source));
-            _text += source;
+            _file ??= new SourceFile { Folder = ProgramFolder ?? Environment.CurrentDirectory, IsConsole = true };
+            var (uses, types) = (_file.Uses.ToArray(), _file.Types.ToArray());
             try
             {
-                var next = new Parsing.Parser(_text).Parse(start - prefix.Length);
-                var scope = new Scope("next", _scope);
-                _checker.CheckNext(_main!, next, scope);
+                var next = _files.Parse(source, _file, prefix);
+                var scope = _checker.CheckNext(_main!, next, _scope);
                 foreach (var warning in _checker.Warnings)
-                    OnWarning?.Invoke(new CompileWarning(warning.Message, Math.Max(0, warning.Position - start)));
-                _thread.RunNext(_main!, new ASTBlock(next.Instructions));
+                    OnWarning?.Invoke(_files.Locate(warning));
+                _thread.RunNext(_main!, new ASTBlock([.. next.Modules.Select(m => new ASTBlock(m.Instructions)), 
+                    next.Instructions.Length == 0 ? new ASTConst(Value.Void) : new ASTBlock(next.Instructions)]));
                 _scope = scope;
                 KeepValue(next.Type);
                 var value = _thread.Value;
@@ -68,21 +67,17 @@ namespace Append
                 }
                 return value;
             }
-            catch (AppendException e) when (e.Position >= start || e is not RunException && e.Position >= 0)
+            catch (AppendException e)
             {
-                e.Position = Math.Max(0, e.Position - start);
+                _files.ForgetLoaded();
+                _file.Uses.Clear();
+                _file.Uses.AddRange(uses);
+                _file.Types.Clear();
+                _file.Types.UnionWith(types);
+                var text = _files.Locate(e);
+                if (e is RunException && e.FileName == null && !ReferenceEquals(text, source) && e.Position >= 0)
+                    throw new RunException($"{e.Message} It happened in: {text.Trim().Split('\n')[0].TrimEnd()}");
                 throw;
-            }
-            catch (RunException e) when (e.Position >= 0)
-            {
-                var part = _parts.FindLast(p => p.Start <= e.Position);
-                if (part.Source == null) // implied value at the beginning
-                    throw;
-                throw new RunException($"{e.Message} It happened in: {part.Source.Trim().Split('\n')[0].TrimEnd()}");
-            }
-            finally
-            {
-                _text += "\n";
             }
         }
 

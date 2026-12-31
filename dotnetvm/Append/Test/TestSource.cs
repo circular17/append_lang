@@ -2878,8 +2878,8 @@ namespace Append.Test
         private void TestTagContent()
         {
             // the first value tells the type of the parameter of the lambda, even if it is inside a record or a tuple
-            Gives("any T func x: T 'use' r: {. f: (T => T) } -> T { let f = r.f\nreturn x f }\n5 use {. f = @n => n + 1 }", "6");
-            Gives("any T func x: T 'use' (@f: (T => T), @n: int) -> T => x f\n5 use (@a => a + 1, 2)", "6");
+            Gives("any T func x: T 'apply' r: {. f: (T => T) } -> T { let f = r.f\nreturn x f }\n5 apply {. f = @n => n + 1 }", "6");
+            Gives("any T func x: T 'apply' (@f: (T => T), @n: int) -> T => x f\n5 apply (@a => a + 1, 2)", "6");
             Fails("type msg = #none | #some int\nfunc m: msg 'send' => \"sent {m}\"\n#none send", "line 3, column 7: What follows a tag is its content. To apply 'send' to #none, write '#none \\ send'. To use it as a value, write it between quotes.");
             Fails("type msg = #none | #some int\nfunc m: msg 'send' => \"sent {m}\"\n#some 5 send", null);
             Fails("#none print", "line 1, column 7: What follows a tag is its content. To apply 'print' to #none, write '#none \\ print'. To use it as a value, write it between quotes.");

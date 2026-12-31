@@ -39,6 +39,12 @@ namespace Append.AST
         internal virtual IEnumerable<Pattern> Items => [];
 
         /// <summary>
+        /// Names that are given to values, inside this pattern or by itself
+        /// </summary>
+        internal IEnumerable<string> CapturedNames => new[] { OwnName }.OfType<string>().Concat(Items.SelectMany(i => i.CapturedNames));
+        private protected virtual string? OwnName => null;
+
+        /// <summary>
         /// Name of the type of the values, or null if the pattern does not tell it
         /// </summary>
         internal virtual string? FindTypeName() => null;
@@ -64,6 +70,7 @@ namespace Append.AST
     public class CapturePattern(string name) : Pattern
     {
         public string Name { get; } = name;
+        private protected override string? OwnName => Name;
         public override bool IsAny => true;
         public override string ToString() => "@" + Name;
     }
@@ -74,6 +81,7 @@ namespace Append.AST
     public class TypePattern(string? name, string typeName) : Pattern
     {
         public string? Name { get; } = name;
+        private protected override string? OwnName => Name;
         public string TypeName { get; } = typeName;
 
         /// <summary>
@@ -139,6 +147,7 @@ namespace Append.AST
         /// Name of the list of the other elements, or null if they are not used
         /// </summary>
         public string? RestName { get; } = restName;
+        private protected override string? OwnName => RestName;
         public bool HasRest => RestIndex >= 0;
 
         public override string ToString()

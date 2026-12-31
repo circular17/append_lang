@@ -10,7 +10,7 @@ A program is a sequence of instructions, one per line. Comments are `// ...` and
 
 A name is made of letters, digits and `_`, and does not start with a digit. These words are keywords, so they cannot be names:
 
-`type` `func` `var` `let` `loop` `else` `return` `break` `next` `require` `catch` `except` `with` `yes` `no` `inf` `undef` `not` `or` `xor` `div` `mod`
+`export` `use` `type` `func` `var` `let` `loop` `else` `return` `break` `next` `require` `catch` `except` `with` `yes` `no` `inf` `undef` `not` `or` `xor` `div` `mod`
 
 To use one of them as a name, write it between backticks. They are not needed after a dot, as there can only be the name of a field:
 
@@ -1173,6 +1173,69 @@ app.arguments
 | [@from, @to] -> "from {from} to {to}" print
 | _ -> "Write two names after the program." print
 ```
+
+## Modules
+
+A program can use what is defined in other files, called modules. A module begins with the names that it exports:
+
+```
+// tools/counter.ap
+export getCount, increment, limit
+
+var count = 0
+let limit = 3
+
+func () 'getCount' => count
+
+func () 'increment' -> int {
+  count += 1
+  return count
+}
+```
+
+Another file then writes `use` with the path of the module:
+
+```
+use "tools/counter"
+
+() increment \ print
+limit print
+```
+
+### Exporting
+
+- `export area, house, '+'` exports everything that has one of these names: a type, a constant and all the functions, whatever their parameters. Only operators are between quotes. The names can continue on the next line after a comma.
+- `export ()` tells that the file is a module, without anything to use. A file without `export` cannot be used by other ones.
+- What is not exported only exists in the module. Another file can use the same name for something else.
+- A `var` cannot be exported, as it would not be clear where it changes. A function can give its value, like `getCount` here. A `let` can be exported.
+
+### Using
+
+- The path starts from the folder of the file containing `use`. It is always written with `/` and without `.ap`. It can go to the parent folder: `use "../common"`.
+- `export` is at the beginning of the file, followed by the `use`, and then by everything else.
+- A file only sees the modules that it uses itself, and not the ones that they use.
+- The instructions of a module run only once, even if several files use it. They run before the ones of the files that use it.
+- Two files cannot use each other, directly or through other ones. What they share can be in a third one.
+
+If a type, a constant or a function with the same parameters is defined in two modules that are used, or in a module and in the file itself, it is an error.
+
+### Giving a name to a module
+
+`use name = "path"` gives a name to the module. It is then written with `::` before everything that comes from it, including operators:
+
+```
+use c = "tools/counter"
+use v = "vector"
+
+() c::increment \ print
+let start: v::vec = {. x = 1, y = 2 }
+let end = start v::+ {. x = 3, y = 4 }
+[start, end] map v::length \ print
+```
+
+There is no space around `::`. An operator keeps its usual priority. This makes it possible to use two modules having the same names.
+
+In the [console](#console), `use` can be written at any time, and the path starts from the current folder.
 
 ## Asking the user
 

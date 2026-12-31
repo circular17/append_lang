@@ -1,0 +1,12 @@
+export product, order, '*', '+'
+
+type product = {. name: string, price: decimal }
+
+type order = {.
+  lines: [(product, int)]
+  total -> decimal => lines map (@p, @n) => p.price * n \ reduce 0; '+'
+}
+
+func p: product '*' count: int -> order => {. lines = [(p, count)] }
+
+func a: order '+' b: order -> order => {. lines = a.lines ++ b.lines }

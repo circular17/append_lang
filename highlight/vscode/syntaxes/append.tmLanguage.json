@@ -7,6 +7,7 @@
 		{ "include": "#strings" },
 		{ "include": "#quotedNames" },
 		{ "include": "#functionNames" },
+		{ "include": "#modules" },
 		{ "include": "#captures" },
 		{ "include": "#specialNumbers" },
 		{ "name": "constant.character.append", "match": "#[0-9]+\\b" },
@@ -67,6 +68,13 @@
 			"name": "entity.name.function.append",
 			"match": "'[^'\\n]*'"
 		},
+		"modules": {
+			"match": "(`\\w+`|(?<![\\w@#])[\\p{L}_]\\w*)(::)(?:(?=[-+*/^=<>!])|(`\\w+`|(?!(?:div|mod)\\b)\\w+))",
+			"captures": {
+				"1": { "name": "entity.name.namespace.append" },
+				"2": { "name": "punctuation.separator.namespace.append" }
+			}
+		},
 		"captures": {
 			"name": "variable.parameter.append",
 			"match": "@(`\\w+`|\\w*)"
@@ -91,7 +99,7 @@
 				},
 				{
 					"name": "keyword.control.append",
-					"match": "(?<!\\.)\\b(loop|else|return|break|next|require|catch|except|with)\\b"
+					"match": "(?<!\\.)\\b(export|use|loop|else|return|break|next|require|catch|except|with)\\b"
 				},
 				{
 					"name": "constant.language.append",

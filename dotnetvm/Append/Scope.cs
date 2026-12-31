@@ -23,6 +23,11 @@ namespace Append
         private Dictionary<string, AST.Variable> _variables = [];
 
         /// <summary>
+        /// For what is defined in a file, scope of what comes from the modules, which cannot be defined again
+        /// </summary>
+        internal Scope? Imported { get; init; }
+
+        /// <summary>
         /// Whether the variables that are outside of it are not visible, contrary to the functions
         /// </summary>
         internal bool HidesVariables { get; init; }
@@ -89,6 +94,8 @@ namespace Append
             }
         }
 
+        internal IEnumerable<string> TypeNames => _types.Keys;
+
         public void AddFunction(AST.ASTFunction function)
         {
             var functions = function.Generic == null ? _functions : _genericFunctions;
@@ -107,6 +114,40 @@ namespace Append
         /// </summary>
         public bool TryAddVariable(AST.Variable variable)
             => _variables.TryAdd(variable.Name, variable);
+
+        /// <summary>
+        /// Adds everything that has a name in another scope, possibly under another name
+        /// </summary>
+        /// <returns>False if there is already something else</returns>
+        internal bool TryImport(Scope source, string name, string newName, out AST.ASTFunction? conflict)
+        {
+            conflict = null;
+            foreach (var (from, to) in new[] { (source._functions, _functions), (source._genericFunctions, _genericFunctions) })
+                if (from.TryGetValue(name, out var functions))
+                {
+                    if (!to.TryGetValue(newName, out var known))
+                        to.Add(newName, known = []);
+                    foreach (var function in functions.Except(known).ToArray())
+                    {
+                        if (known.Any(f => f.SameParameterTypes(function.Parameters.Select(p => p.TypeId))))
+                        {
+                            conflict = function;
+                            return false;
+                        }
+                        known.Add(function);
+                    }
+                }
+            return !source._variables.TryGetValue(name, out var variable) || _variables.TryAdd(newName, variable) || _variables[newName] == variable;
+        }
+
+        /// <summary>
+        /// Whether there is, in this very scope, a function with the same name and parameters
+        /// </summary>
+        internal bool HasSame(AST.ASTFunction function)
+            => (function.Generic == null ? _functions : _genericFunctions).TryGetValue(function.Name, out var known)
+                && known.Any(f => f.SameParameterTypes(function.Parameters.Select(p => p.TypeId)));
+
+        internal bool HasVariable(string name) => _variables.ContainsKey(name);
 
         /// <summary>
         /// All visible functions with this name, from the innermost scope

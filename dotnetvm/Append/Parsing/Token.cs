@@ -8,7 +8,7 @@
         public override string ToString()
         {
             var text = Code.Substring(Start, Length);
-            return Kind is TokenKind.Identifier or TokenKind.Capture ? text.Replace("`", "") : text;
+            return Kind is TokenKind.Identifier or TokenKind.Capture || Kind == TokenKind.Operator && ModuleName.IsQualified(text) ? text.Replace("`", "") : text;
         }
     }
 }
