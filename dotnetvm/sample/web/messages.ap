@@ -1,0 +1,17 @@
+// A server that keeps a state: run it, and open http://localhost:8080/ in a browser
+type board = {. messages: [string] = [], visits: int = 0 }
+
+// The text of the visitors is shown as it is, and not as HTML
+func b: board 'show' -> string => "{b.visits} visits{#10}" ++ (b.messages join "{#10}")
+
+// The function receives the state with the request, and gives the response and the new state
+func b: board 'answer' r: request -> (response, board) => r
+  | {. method = #get, path = [] } -> {
+      let seen = b with .visits += 1
+      (#text (seen show), seen)
+    }
+  | {. method = #get, path = ["add", @message] } -> (#redirect "/", b with .messages ++= [message])
+  | _ -> (#notFound, b)
+
+let start: board = {. }
+start serve 'answer'; 8080 | #err @message -> message print | #done -> ()

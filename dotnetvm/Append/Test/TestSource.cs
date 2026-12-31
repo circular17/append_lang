@@ -2020,6 +2020,28 @@ namespace Append.Test
             Compare("used port", "200 text/plain a\nstarted\n#err \"The port PORT is already used.\"\n",
                 Serve("(@r => { (@q => #text \"b\") serve PORT \\ print\n#text \"a\" }) serve PORT \\ require", "GET /"));
 
+            // with a state, which stays as it was after an exception
+            Compare("state", "200 text/plain 0a\n200 text/plain 1b\n500 text/plain The server could not answer.\n500 text/plain The server could not answer.\n"
+                + "404 text/plain Not found.\n200 text/plain 3c\nstarted\nGET /fail: There is no element 9: the list goes from 0 to 2.\n"
+                + "GET /wrong: The number of an error goes from 400 to 599, but it is 1.\n",
+                Serve("""
+                    func n: [string] 'answer' r: request -> (response, [string]) => r
+                      | {. path = ["add", @x] } -> (#text "{n count}{x}", n ++ [x])
+                      | {. path = ["fail"] } -> { 
+                          var m = n
+                          m ++= ["z"]
+                          (#text m[9], m)
+                        }
+                      | {. path = ["wrong"] } -> (#error (1, ""), [])
+                      | _ -> (#notFound, n ++ ["?"])
+                    let start: [string] = []
+                    start serve 'answer'; PORT \ require
+                    """.ReplaceLineEndings("\n"), "GET /add/a", "GET /add/b", "GET /fail", "GET /wrong", "GET /", "GET /add/c"));
+            Compare("state in a lambda", "200 text/plain 5\n200 text/plain 6\nstarted\n", 
+                Serve("5 serve (@n; @r => (#text \"{n}\", n + 1)); PORT \\ require", "GET /", "GET /"));
+            Fails("5 serve (@n; @r => (#notFound, \"a\")); 80 \\ require", "line 1, column 20: The lambda returns (response, int) but the value is of type (response, string).");
+            Gives("5 serve (@n; @r => (#notFound, n)); 0", "#err \"A port goes from 1 to 65535, but it is 0.\"");
+
             Gives("func r: request 'answer' -> response => #text r.body\n{. path = [] } answer", "#text \"\"");
             Gives("func r: request 'answer' -> response => #notFound\n'answer' serve 0", "#err \"A port goes from 1 to 65535, but it is 0.\"");
             Fails("func r: request 'answer' -> response => #notFound\n'answer' serve 0 \\ require", null);

@@ -1424,7 +1424,20 @@ func r: request 'answer' -> response
 - `serve` waits for requests until the program is interrupted with Ctrl+C. It gives an error if the port is already used.
 - The server only accepts requests from the same computer, at the address `localhost`.
 - What is in a request can come from anyone. In particular, compare the name of a file with the ones that are allowed before reading it, and do not put a text from a request directly in `#html`. A path with `..` is refused.
-- As any function given as a value, it cannot modify the variables of the program. It can write files.
+
+As any function given as a value, `answer` cannot modify the variables of the program. To keep something between the requests, `serve` can start with a state. The function then receives it before the request, and gives the response and the new state:
+
+```
+func visits: int 'answer' r: request -> (response, int) => r
+  | {. path = [] } -> (#text "Visit {visits + 1}", visits + 1)
+  | _ -> (#notFound, visits)
+
+0 serve 'answer'; 8080 \ require
+```
+
+- The state can be of any type, for example a record. It is lost when the program stops, so write a file to keep it.
+- If an exception happens, the state stays as it was before the request.
+- [messages.ap](dotnetvm/sample/web/messages.ap) keeps the messages of the visitors.
 
 ## Console
 

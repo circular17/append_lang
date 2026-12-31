@@ -45,7 +45,6 @@ Decide how programs could call external libraries, including .NET APIs, and how 
 
 `answer serve port` handles one request at a time. It could be extended:
 
-- **Keep a state between the requests.** A function given as a value cannot modify the variables of the program. Like with `play`, the function could receive the state and give the new one. If an exception happens, the state would stay as it was.
 - Accept requests from other computers, headers and cookies, and send files such as images.
 - Read the fields of a form, which are written like a query.
 - Insert a text in HTML without risk.

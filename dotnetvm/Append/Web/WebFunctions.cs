@@ -16,11 +16,10 @@ namespace Append.Web
         /// <summary>
         /// Implementation of the native function
         /// </summary>
-        /// <param name="answer">Type of the function that gives the response</param>
-        public static Func<ASTNode[], ASTNode> Bind(TypeManager types, FunctionTypeDef answer, OutcomeTypeDef result, TypeId resultType)
+        public static Func<ASTNode[], ASTNode> Bind(TypeManager types, TypeId requestType, OutcomeTypeDef result, TypeId resultType)
         {
-            var makeRequest = MakeConverter(types, answer.Parameters[0]);
-            return p => new ASTServe(p[0], p[1], makeRequest, result, resultType);
+            var makeRequest = MakeConverter(types, requestType);
+            return p => new ASTServe(p, makeRequest, result, resultType);
         }
 
         /// <summary>

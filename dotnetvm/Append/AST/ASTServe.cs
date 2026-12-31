@@ -4,56 +4,54 @@ using Append.Web;
 namespace Append.AST
 {
     /// <summary>
-    /// Body of the function "answer serve port". The function is called for each request, one after the other. 
-    /// If it is stopped by an exception, only this request fails.
+    /// Body of the functions "answer serve port" and "start serve answer; port". The function is called for each request, 
+    /// one after the other. If it is stopped by an exception, only this request fails and the state stays as it was.
     /// </summary>
-    internal class ASTServe(ASTNode function, ASTNode port, Func<WebRequest, Value> makeRequest, OutcomeTypeDef result, TypeId resultType) : ASTNode
+    internal class ASTServe(ASTNode[] parameters, Func<WebRequest, Value> makeRequest, OutcomeTypeDef result, TypeId resultType) : ASTNode
     {
         /// <summary>
         /// What is kept in the evaluation stack while the function is called
         /// </summary>
-        private class Progress(WebServer server, FunctionValue function)
+        private class Progress(WebServer server, FunctionValue function, Value state)
         {
             public WebServer Server { get; } = server;
             public FunctionValue Function { get; } = function;
+            public Value State { get; set; } = state;
             public WebRequest? Request { get; set; }
         }
 
-        private const int Open = 2;
-        private const int Wait = 3;
-        private const int Answered = 4;
-        private const int Failed = 5;
+        private const int Wait = 4;
+        private const int Answered = 5;
+        private const int Failed = 6;
         private const int WaitingTime = 100;
 
+        private bool HasState => parameters.Length == 3;
         public TypeId ResultType => resultType;
 
-        internal override int SubNodeCount => 2;
-        internal override ASTNode GetSubNode(int index) => index == 0 ? function : port;
-        internal override void SetSubNode(int index, ASTNode node)
-        {
-            if (index == 0)
-                function = node;
-            else
-                port = node;
-        }
+        internal override int SubNodeCount => parameters.Length;
+        internal override ASTNode GetSubNode(int index) => parameters[index];
+        internal override void SetSubNode(int index, ASTNode node) => parameters[index] = node;
 
         internal override (ASTSignal, ASTNode?) Step(VMThread context, ref int step)
         {
+            if (step < parameters.Length)
+            {
+                if (step > 0)
+                    context.PushValue();
+                return (ASTSignal.Enter, parameters[step++]);
+            }
             switch (step)
             {
-                case 0:
-                    step++;
-                    return (ASTSignal.Enter, function);
-
-                case 1:
-                    context.PushValue();
-                    step = Open;
-                    return (ASTSignal.Enter, port);
-
-                case Open:
+                default:
                     var number = context.Value;
                     context.PopValue();
                     var answer = FunctionValue.Of(context.Value);
+                    var start = Value.Void;
+                    if (HasState)
+                    {
+                        context.PopValue();
+                        start = context.Value.Share();
+                    }
                     var server = WebFunctions.Open(number, out var error);
                     if (server == null)
                     {
@@ -61,7 +59,7 @@ namespace Append.AST
                         return (ASTSignal.Done, null);
                     }
                     context.Own(server);
-                    context.Value = new Value(TypeId.Void, default, new Progress(server, answer));
+                    context.Value = new Value(TypeId.Void, default, new Progress(server, answer, start));
                     step = Wait;
                     return (ASTSignal.Continue, null);
 
@@ -79,6 +77,11 @@ namespace Append.AST
                         return (ASTSignal.Continue, null);
                     context.PushValue();
                     context.PushUnwind(this, exceptionStep: Failed);
+                    if (HasState)
+                    {
+                        context.Value = progress.State;
+                        context.PushValue();
+                    }
                     context.Value = makeRequest(progress.Request);
                     context.PushValue();
                     context.EnterFunctionValue(this, progress.Function, step = Answered);
@@ -87,12 +90,16 @@ namespace Append.AST
                 case Answered:
                     context.ExitFunctionValue(this);
                     context.PopUnwind(this);
-                    var response = context.Value;
+                    var returned = context.Value;
                     context.PopValue();
-                    var answered = ((Progress)context.Value.Object!).Request!;
+                    progress = (Progress)context.Value.Object!;
+                    var answered = progress.Request!;
                     try
                     {
-                        WebServer.Answer(answered, WebFunctions.ReadResponse(response));
+                        var items = HasState ? ((TupleValue)returned.Object!).Items : [returned];
+                        WebServer.Answer(answered, WebFunctions.ReadResponse(items[0]));
+                        if (HasState)
+                            progress.State = items[1].Share();
                     }
                     catch (RunException e)
                     {
@@ -108,9 +115,6 @@ namespace Append.AST
                     Fail(((Progress)context.Value.Object!).Request!, message);
                     step = Wait;
                     return (ASTSignal.Continue, null);
-
-                default:
-                    throw new Exceptions.InvalidStepException();
             }
         }
 
@@ -124,6 +128,6 @@ namespace Append.AST
         }
 
         internal override string ToString(int surroundingPriority)
-            => Parsing.Operations.CallToString(WebFunctions.Serve, [function, port], surroundingPriority);
+            => Parsing.Operations.CallToString(WebFunctions.Serve, parameters, surroundingPriority);
     }
 }
