@@ -4,7 +4,7 @@ type product = {. name: string, price: decimal }
 
 type order = {.
   lines: [(product, int)]
-  total -> decimal => lines map (@p, @n) => p.price * n \ reduce 0; '+'
+  total -> decimal => lines map (@p, @n) => p.price * n \ sum
 }
 
 func p: product '*' count: int -> order => {. lines = [(p, count)] }

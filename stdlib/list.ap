@@ -32,3 +32,22 @@ any T func xs: [T] 'dropAt' index: int -> [T] {
   let removed = xs[index]
   (xs take index) ++ (xs skip (index + 1))
 }
+
+// The element that a sort would put first or last, without making the whole sorted list.
+any T func xs: [T] 'first' isBefore: (T; T => bool) -> T? {
+  xs isEmpty ? return #none
+  #ok (xs reduce xs[0]; (@best; @x => ([best, x] sort isBefore)[0]))
+}
+any T func xs: [T] 'last' isBefore: (T; T => bool) -> T? {
+  xs isEmpty ? return #none
+  #ok (xs reduce xs[0]; (@best; @x => ([best, x] sort isBefore)[1]))
+}
+
+// A calculation without result is undef, whereas an element that may be missing is optional.
+any T like int func xs: [T] 'sum' -> T => xs reduce 0; '+'
+func xs: [percent] 'sum' -> percent => xs reduce 0%; '+'
+func xs: [angle] 'sum' -> angle => xs reduce 0°; '+'
+any T like int func xs: [T] 'min' -> T => xs isEmpty ? undef else (xs reduce inf; 'min')
+any T like int func xs: [T] 'max' -> T => xs isEmpty ? undef else (xs reduce (-inf); 'max')
+any T like float func xs: [T] 'average' -> T => xs sum / xs count
+func xs: [int] 'average' -> float => xs sum / xs count

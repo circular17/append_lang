@@ -112,6 +112,10 @@ namespace Append
 
         private void CheckMadeFunction(ASTFunction function, ASTFunction made, Dictionary<string, TypeId> choice, int position)
         {
+            if (function.Parent == _library && function.Name is "sum" or "average" or "min" or "max" && function.ParameterCount == 1
+                && choice.Values.FirstOrDefault(t => Types.GetTypeDef(t) is not OpaqueTypeDef && !AcceptsSpecialNumber(t)) is var other and not TypeId.None)
+                throw new CompileException($"'{function.Name}' applies to numbers but the elements are of type {NameOf(other)}."
+                    + (function.Name is "min" or "max" ? $" To find the {(function.Name == "min" ? "first" : "last")} one in order, write for example: a {(function.Name == "min" ? "first" : "last")} '<'." : ""), position);
             if (_genericDepth == MaxGenericDepth)
                 throw new CompileException($"The function '{function.Name}' always needs to call itself with other types.", position);
             _genericDepth++;

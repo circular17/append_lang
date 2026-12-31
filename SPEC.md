@@ -146,7 +146,7 @@ margin += 20%             // 30%
 |---|---|
 | `x sqrt` | square root of an `int` or a `float`, which is a `float`. It is `undef` for a negative number. |
 | `x abs` | the number without its sign |
-| `a min b`, `a max b` | the least and the greatest of two numbers. They can be used on a list: `list reduce inf; min` |
+| `a min b`, `a max b` | the least and the greatest of two numbers. For a list, see [calculations](#calculations-on-a-list). |
 | `x clamp low; high` | `x` limited to the inclusive interval from `low` to `high`. An empty interval or an `undef` argument gives `undef`. |
 
 `abs`, `min`, `max` and `clamp` apply to all the types of numbers, including `percent` and `angle`.
@@ -958,8 +958,37 @@ grid[1][0] := 9
 | `a map @x => x * 2`, `a map @.name` | list of the results |
 | `a where @x => x > 1` | elements for which it is true |
 | `a while @x => x > 1` | elements before the first one for which it is false |
+| `a first '<'`, `a last '<'` | optional value: the element that `a sort '<'` would put first or last |
 | `a sort '<'` | sorted list, the function telling if the first value goes before the second. Equal elements stay in the same order. |
 | `a reduce 0; '+'` | combines all the elements, starting with a value: `((0 + a) + b) + c` |
+
+### Calculations on a list
+
+These functions apply to a list of numbers, or to a range:
+
+| Function | | Empty list |
+|---|---|---|
+| `a sum` | sum of the elements | `0` |
+| `a average` | average, which is a `float` for a list of `int` | `undef` |
+| `a min`, `a max` | the least and the greatest | `undef` |
+
+```
+let prices = [2.5, 4, 1]
+prices sum \ print                    // 7.5
+prices max \ finite \ default 0       // if the list can be empty
+1..=10 \ sum                          // 55
+```
+
+The result has the same type as the elements, except the average of a list of `int`. If an element is `undef`, so is the result. See [special numbers](#special-numbers).
+
+For something else than numbers, or to have the whole element, `first` and `last` accept the same function as `sort`. The value is optional, as for `a first`:
+
+```
+["b", "a"] first '<'                              // #ok "a"
+people last (@a; @b => a.age < b.age)             // the oldest person
+people where (@p => p.age > 18) \ first           // to have a condition instead
+people \ flow \ where @p => p.age > 18 \ first   // the same, stopping as soon as it is found
+```
 
 ### Indexes and slices
 
@@ -1045,7 +1074,7 @@ stock[item] require "unknown item" -= 1
 
 ## Ranges
 
-`1..=10` goes from 1 to 10 included, `0..<10` from 0 to 9. The type is `range`. If the end is before the start, it is empty. `r count` is the number of values, `r isEmpty` tells if there is none, `r at 2` gives an optional value and `r list` makes a list of them. `map`, `where`, `sort` and `reduce` can be used directly and give a list.
+`1..=10` goes from 1 to 10 included, `0..<10` from 0 to 9. The type is `range`. If the end is before the start, it is empty. `r count` is the number of values, `r isEmpty` tells if there is none, `r at 2` gives an optional value and `r list` makes a list of them. `map`, `where` and `sort` can be used directly and give a list, and `reduce`, `sum`, `average`, `min` and `max` calculate a result.
 
 A range has a lower priority than calculations, so `0..<n + 1` is `0..<(n + 1)` but `(1..=3) list` needs brackets, or `1..=3 \ list`.
 

@@ -35,7 +35,7 @@ func price: decimal 'euros' => "{price decimals 2} €"
 
 // Calculations
 
-func expenses: [expense] 'total' => expenses map @e => e.price \ reduce 0; '+'
+func expenses: [expense] 'total' => expenses map @e => e.price \ sum
 
 func expenses: [expense] 'largest' => expenses sort @a; @b => a.price > b.price \ first
 

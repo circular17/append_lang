@@ -10,8 +10,6 @@
 [20%, 15%, 50%] reduce (-inf); max \ print
 
 // Special numbers are kept until the result, where they can be handled
-func list: [int] 'average' => (list reduce 0; '+') div list count
-
 func list: [int] 'report' => list average
   | undef -> "no value"
   | inf, -inf -> "too large"
@@ -19,6 +17,11 @@ func list: [int] 'report' => list average
 
 [1, 2, 3] report \ print
 [] report \ print
+
+// Other calculations on a list
+[3, 1, 2] sum \ print
+[15°, 45°, 30°] max \ print
+1..=100 \ average \ print
 
 // "finite" gives an optional value
 [1, 2, 3] average \ finite \ print
