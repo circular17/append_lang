@@ -94,7 +94,13 @@ namespace Append
             StandardLibrary.ClearPositions(library);
             Check(library, library, GlobalScope);
             _isLibraryVerified = true;
+            _libraryTypes.UnionWith([.. GlobalScope.TypeNames, .. _definitions.Keys, .. _genericDefinitions.Keys]);
         }
+
+        /// <summary>
+        /// Names of the types that exist in any file
+        /// </summary>
+        private readonly HashSet<string> _libraryTypes = [];
 
         /// <summary>
         /// Whether the generic functions of the standard library have already been checked for any type, by any type checker
@@ -104,22 +110,73 @@ namespace Append
         public void Check(ASTMain main)
         {
             main.Depth = 0;
-            Check(main, main, new Scope("main", GlobalScope));
+            CheckModules(main, main);
+            var imported = Import(main, GlobalScope);
+            Check(main, main, new Scope("main", imported) { Imported = imported == GlobalScope ? null : imported });
         }
+
+        /// <summary>
+        /// Checks the modules that a program or a part of it needs. Their variables are in the frame of the program.
+        /// </summary>
+        private void CheckModules(ASTMain main, ASTMain program)
+        {
+            foreach (var module in program.Modules)
+            {
+                var imported = Import(module, GlobalScope);
+                module.File!.Scope = new Scope("module", imported) { Imported = imported == GlobalScope ? null : imported };
+                Check(main, module, module.File.Scope, used: false);
+            }
+        }
+
+        /// <summary>
+        /// Makes a scope with what is exported by the modules that are used
+        /// </summary>
+        private Scope Import(ASTMain program, Scope parent)
+        {
+            if (program.Uses.Length == 0)
+                return parent;
+            var scope = new Scope("use", parent);
+            for (int i = 0; i < program.Uses.Length; i++)
+            {
+                var (path, alias, file) = program.Uses[i];
+                if (file?.Scope == null)
+                    continue;
+                foreach (var name in file.Exports!)
+                    if (!scope.TryImport(file.Scope, name, alias == null ? name : alias + ModuleName.Separator + name, out var conflict))
+                    {
+                        var other = program.Uses.Take(i).First(u => u.Alias == null && (conflict == null ? u.File!.Exports!.Contains(name) && u.File.Scope!.HasVariable(name) 
+                            : u.File!.Exports!.Contains(name) && u.File.Scope!.HasSame(conflict)));
+                        throw new CompileException((conflict == null ? $"'{name}'" : $"The function '{name}' for {Signature(conflict)}") 
+                            + $" is defined in \"{other.Path}\" and in \"{path}\". {Parser.DescribeAlias(path)}", program.Uses[i].Position);
+                    }
+            }
+            return scope;
+        }
+
+        /// <summary>
+        /// Error when something that comes from a module is defined again
+        /// </summary>
+        private static CompileException AlreadyInModule(string description, string name, int position)
+            => new($"{description} is already defined in a module that is used here. Choose another name, or give a name to the module: "
+                + $"'use name = \"path\"', and then write 'name::{name}'.", position);
 
         /// <summary>
         /// Checks what is added to a program that is already running. In case of an error, the types are as before.
         /// </summary>
         /// <param name="main">Program having the variables</param>
-        /// <param name="scope">New scope for the names that are defined</param>
-        internal void CheckNext(ASTMain main, ASTMain next, Scope scope)
+        /// <param name="known">Scope of what is already defined, which can be defined again</param>
+        /// <returns>Scope containing also the new names</returns>
+        internal Scope CheckNext(ASTMain main, ASTMain next, Scope known)
         {
             Warnings.Clear();
             var restore = TakeSnapshot();
             _newInstances = [];
             try
             {
+                CheckModules(main, next);
+                var scope = new Scope("next", Import(next, known));
                 Check(main, next, scope);
+                return scope;
             }
             catch
             {
@@ -162,7 +219,7 @@ namespace Append
             }
         }
 
-        private void Check(ASTMain main, ASTMain instructions, Scope scope)
+        private void Check(ASTMain main, ASTMain instructions, Scope scope, bool used = true)
         {
             _functionValues.Clear();
             _calculations.Clear();
@@ -170,7 +227,7 @@ namespace Append
             DefineTypes(definitions, main);
             try
             {
-                CheckInstructions(instructions, scope, new Context(main), used: true, tail: false);
+                CheckInstructions(instructions, scope, new Context(main), used, tail: false);
                 foreach (var function in _functionValues)
                     function.Captured = FindCapturedVariables(function.Function, function.IsLambda ? "A lambda" : null, function.Position);
                 foreach (var function in _calculations)
@@ -791,6 +848,8 @@ namespace Append
             if (!scope.TryAddVariable(definition.Variable))
                 throw new CompileException(
                     $"The variable '{definition.Name}' is already defined in this block.", definition.Position);
+            if (scope.Imported?.HasVariable(definition.Name) == true)
+                throw AlreadyInModule($"'{definition.Name}'", definition.Name, definition.Position);
         }
 
         /// <summary>
@@ -808,6 +867,8 @@ namespace Append
             foreach (var captured in captures.Select(c => c.Variable!))
                 if (!scope.TryAddVariable(captured))
                     throw new CompileException($"The variable '{captured.Name}' is already defined in this block.", definition.Position);
+                else if (scope.Imported?.HasVariable(captured.Name) == true)
+                    throw AlreadyInModule($"'{captured.Name}'", captured.Name, definition.Position);
             definition.Translation = new ASTBlock([new ASTWriteVar("", definition.GetSubNode(0)) { Variable = subject }, 
                 .. captures, new ASTConst(Value.Void)]) { Type = TypeId.Void };
         }
@@ -1269,6 +1330,8 @@ namespace Append
                 throw new CompileException(
                     $"The function '{function.Name}' is already defined for {Signature(function)}.", function.Position);
             }
+            if (scope.Imported?.HasSame(function) == true)
+                throw AlreadyInModule($"The function '{function.Name}' for {Signature(function)}", function.Name, function.Position);
         }
 
         /// <summary>
@@ -1522,7 +1585,7 @@ namespace Append
         private void DefineTypes(ASTTypeDef[] definitions, ASTMain main)
         {
             foreach (var definition in definitions)
-                if (GlobalScope.TryFindType(definition.Name, out _) || _definitions.ContainsKey(definition.Name) 
+                if (_libraryTypes.Contains(ModuleName.RemovePrefixes(definition.Name)) || GlobalScope.TryFindType(definition.Name, out _) || _definitions.ContainsKey(definition.Name) 
                     || !(definition.FreeNames.Length == 0 ? _definitions : _genericDefinitions).TryAdd(definition.Name, definition)
                     || definition.FreeNames.Length == 0 && _genericDefinitions.ContainsKey(definition.Name))
                     throw new CompileException($"The type '{definition.Name}' is already defined.", definition.Position);

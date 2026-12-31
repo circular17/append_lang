@@ -10,6 +10,7 @@ if (args is ["--test"])
 {
     Console.WriteLine(optimize ? "Optimized standard library" : "Reference standard library");
     new Append.Test.TestAST(optimize).DoTest();
+    new Append.Test.TestModules(optimize).DoTest();
     new Append.Test.TestSource(optimize).DoTest();
     return 0;
 }
@@ -45,7 +46,8 @@ try
         ProgramName = Path.GetFileNameWithoutExtension(args[0]),
         ProgramFolder = Path.GetDirectoryName(Path.GetFullPath(args[0])),
         Arguments = args[1..],
-        OnWarning = warning => Console.Error.WriteLine($"{args[0]}: warning: {warning.Describe(source)}")
+        OnWarning = warning => Console.Error.WriteLine(warning.FileName == null ? $"{args[0]}: warning: {warning.Describe(source)}" 
+            : $"warning: {Path.Join(Path.GetDirectoryName(args[0]), warning.Describe(source))}")
     };
     var error = application.FindError(application.RunSource(source));
     if (error != null)
@@ -57,6 +59,7 @@ try
 }
 catch (Append.AppendException e)
 {
-    Console.Error.WriteLine($"{args[0]}: {e.Describe(source)}");
+    // an error in a module already tells its file
+    Console.Error.WriteLine(e.FileName == null ? $"{args[0]}: {e.Describe(source)}" : Path.Join(Path.GetDirectoryName(args[0]), e.Describe(source)));
     return 1;
 }

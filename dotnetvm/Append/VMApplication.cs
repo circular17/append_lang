@@ -30,6 +30,13 @@ namespace Append
         /// </summary>
         public string[] Arguments { get; set; } = [];
 
+        /// <summary>
+        /// Gives the content of a file from its full path, for the modules
+        /// </summary>
+        internal Func<string, string> ReadFile { get; init; } = File.ReadAllText;
+
+        private SourceFiles? _files;
+
         public bool UseNativeOptimizations { get; }
 
         public VMApplication() : this(true) { }
@@ -53,8 +60,19 @@ namespace Append
         public Value RunSource(string source, bool verbose = false)
         {
             Reset();
-            SetMain(new Parsing.Parser(source).Parse());
-            return CompileAndRun(verbose);
+            var folder = ProgramFolder ?? Environment.CurrentDirectory;
+            _files = new SourceFiles(ReadFile);
+            try
+            {
+                SetMain(_files.Parse(source, new SourceFile { Folder = folder, 
+                    FullPath = ProgramName == null ? null : Path.GetFullPath(Path.Combine(folder, ProgramName + SourceFiles.Extension)) }));
+                return CompileAndRun(verbose);
+            }
+            catch (AppendException e)
+            {
+                _files.Locate(e);
+                throw;
+            }
         }
 
         /// <summary>
@@ -84,7 +102,7 @@ namespace Append
 
         public string ProgramToString()
         {
-            return _main?.ToString() ?? "";
+            return _main == null ? "" : _main.File == null ? _main.ToString() : SourceFiles.Describe(_main.ToString(), _main.File);
         }
 
         public Value CompileAndRun(bool verbose = false)
@@ -98,7 +116,7 @@ namespace Append
             var checker = MakeChecker();
             checker.Check(_main);
             foreach (var warning in checker.Warnings)
-                OnWarning?.Invoke(warning);
+                OnWarning?.Invoke(_files?.Locate(warning) ?? warning);
             if (verbose)
                 Console.WriteLine(ProgramToString());
             return Run(verbose);

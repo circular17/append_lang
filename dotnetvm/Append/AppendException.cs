@@ -11,11 +11,24 @@
         public int Position { get; internal set; } = position;
 
         /// <summary>
-        /// Message prefixed with the line and column (starting from 1)
+        /// Path of the module containing the error, from the folder of the program. It is null if the error is in the program itself.
         /// </summary>
-        public string Describe(string source) => Describe(Message, Position, source);
+        public string? FileName { get; private set; }
+        private string? _fileText;
 
-        internal static string Describe(string message, int position, string source)
+        private string? _message;
+        public override string Message => _message ?? base.Message;
+
+        /// <param name="position">Position in the text of the file</param>
+        internal void SetFile(int position, string? name, string text, string message)
+            => (Position, FileName, _fileText, _message) = (position, name, name == null ? null : text, message);
+
+        /// <summary>
+        /// Message prefixed with the line and column (starting from 1), and with the file if it is not the program
+        /// </summary>
+        public string Describe(string source) => Describe(Message, Position, _fileText ?? source, FileName);
+
+        internal static string Describe(string message, int position, string source, string? fileName)
         {
             if (position < 0)
                 return message;
@@ -30,7 +43,7 @@
                 else
                     column++;
             }
-            return $"line {line}, column {column}: {message}";
+            return $"{(fileName == null ? "" : fileName + ": ")}line {line}, column {column}: {message}";
         }
     }
 }

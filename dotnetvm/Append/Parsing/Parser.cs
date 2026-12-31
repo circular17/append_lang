@@ -15,6 +15,22 @@ namespace Append.Parsing
         private int _index;
 
         /// <summary>
+        /// File being parsed, or null if names cannot come from other files
+        /// </summary>
+        internal SourceFile? File { get; init; }
+
+        /// <summary>
+        /// To load the modules, or null to only read their names
+        /// </summary>
+        internal SourceFiles? Files { get; init; }
+
+        /// <summary>
+        /// Parser for the same file, which can start again from anywhere
+        /// </summary>
+        private Parser MakeCopy(string text, int index, Dictionary<string, string> typeChoice)
+            => new(text) { File = File, Files = Files, Tokens = Tokens, _index = index, _typeChoice = typeChoice };
+
+        /// <summary>
         /// Whether an expression can be followed by cases. Otherwise the cases belong 
         /// to an outer expression, unless there are brackets.
         /// </summary>
@@ -94,23 +110,181 @@ namespace Append.Parsing
         {
             List<ASTNode> instructions = [];
             SkipEOL();
+            if (File != null)
+                FindTypes(File);
+            var exports = ParseExports();
+            List<SourceFile.Use> uses = [];
+            while (IsKeyword("use"))
+            {
+                uses.Add(ParseUse(uses));
+                ExpectEndOfLine();
+            }
             while (!Finished)
             {
                 if (!TryInstructionOrDefinition(out var instruction))
                     throw UnexpectedToken();
                 instructions.Add(instruction);
                 ParseNextVariables(instruction, instructions);
-                if (!Finished && !IsToken(TokenKind.EndOfLine))
-                    throw UnexpectedToken();
-                SkipEOL();
+                ExpectEndOfLine();
             }
-            return new ASTMain([.. instructions]);
+            foreach (var (name, position) in exports ?? [])
+                CheckExport(name, position, instructions);
+            return new ASTMain([.. instructions]) { Exports = exports?.Select(e => e.Name).ToArray(), Uses = [.. uses] };
+        }
+
+        private void ExpectEndOfLine()
+        {
+            if (!Finished && !IsToken(TokenKind.EndOfLine))
+                throw UnexpectedToken();
+            SkipEOL();
+        }
+
+        /// <summary>
+        /// Finds the names of the types of the file, that can be used before their definition
+        /// </summary>
+        private void FindTypes(SourceFile file)
+        {
+            for (int i = 0; i < Tokens.Count; i++)
+                if (IsToken(TokenKind.Keyword, i) && Tokens[i].ToString() == "type" && (i == 0 || IsToken(TokenKind.EndOfLine, i - 1)))
+                {
+                    var last = i + 1;
+                    while (IsToken(TokenKind.Identifier, last) && IsToken(TokenKind.Operator, last + 1) && Tokens[last + 1].ToString() == "-")
+                        last += 2;
+                    if (IsToken(TokenKind.Identifier, last))
+                        file.Types.Add(Tokens[last].ToString());
+                }
+        }
+
+        /// <summary>
+        /// Names that the other files can use: "export name, '+'" or "export ()"
+        /// </summary>
+        private List<(string Name, int Position)>? ParseExports()
+        {
+            if (!IsKeyword("export"))
+                return null;
+            if (File?.IsConsole == true)
+                throw new ParsingException("'export' is for a file that others use. Everything is already visible here.", CurrentPosition);
+            _index++;
+            List<(string Name, int Position)> exports = [];
+            if (!TryToken(TokenKind.Void))
+                do
+                {
+                    SkipEOL();
+                    var position = CurrentPosition;
+                    if (TryToken(TokenKind.SingleQuote))
+                    {
+                        if (TryIdentifier(out var quoted))
+                            throw new ParsingException($"Write '{Tokenizer.ToName(quoted)}' without quotes, as it exports everything that has this name.", position);
+                        if (!TryDefinedOperator(out var operatorName))
+                            throw new FunctionNameExpected();
+                        ExpectToken(TokenKind.SingleQuote);
+                        exports.Add((operatorName, position));
+                    }
+                    else if (TryIdentifier(out var name))
+                        exports.Add((name, position));
+                    else if (TryDefinedOperator(out var unquoted))
+                        throw new ParsingException($"Write an operator between quotes: '{unquoted}'.", position);
+                    else
+                        throw NameExpected("Expecting a name to export, or '()' if there is none.");
+                    if (exports.Take(exports.Count - 1).Any(e => e.Name == exports[^1].Name))
+                        throw new ParsingException($"'{exports[^1].Name}' is exported several times.", position);
+                } while (TryToken(TokenKind.Comma));
+            ExpectEndOfLine();
+            if (File != null)
+                File.Exports = [.. exports.Select(e => e.Name)];
+            return exports;
+        }
+
+        private static void CheckExport(string name, int position, List<ASTNode> instructions)
+        {
+            if (instructions.OfType<ASTDefineVar>().Any(v => v.Name == name && !v.IsConstant))
+                throw new ParsingException($"The variable '{name}' can change, so only this file can use it. To give its value to the other ones, "
+                    + $"export a function, for example: func () 'get{char.ToUpperInvariant(name[0])}{name[1..]}' => {Tokenizer.ToName(name)}", position);
+            if (!instructions.Any(i => i is ASTFunction function && function.Name == name 
+                || i is ASTTypeDef type && ModuleName.RemovePrefixes(type.Name).Trim('`') == name
+                || i is ASTDefineVar variable && variable.Name == name
+                || i is ASTDefinePattern definition && definition.Pattern.CapturedNames.Contains(name)))
+                throw new ParsingException($"'{name}' is exported but it is not defined in this file.", position);
+        }
+
+        /// <summary>
+        /// Module to use: 'use "path"', or 'use name = "path"' to write its name before everything that comes from it
+        /// </summary>
+        private SourceFile.Use ParseUse(List<SourceFile.Use> previous)
+        {
+            var start = CurrentPosition;
+            _index++;
+            string? alias = null;
+            if (!IsToken(TokenKind.String))
+            {
+                if (!TryIdentifier(out alias))
+                    throw NameExpected(PathExpected);
+                if (previous.Any(u => u.Alias == alias))
+                    throw new ParsingException($"There are several modules named '{alias}'.", start);
+                if (!TryToken(TokenKind.Operator, "="))
+                    throw new ParsingException(PathExpected);
+            }
+            var position = CurrentPosition;
+            if (!IsToken(TokenKind.String))
+                throw new ParsingException(PathExpected);
+            if (ParseString(Tokens[_index]) is not ASTConst constant)
+                throw new ParsingException("The path of a module cannot contain a value, as it is needed before running the program.", position);
+            _index++;
+            var path = Types.StringTypeDef.GetValue(constant.Value);
+            if (IsToken(TokenKind.Operator, "=") || IsToken(TokenKind.Identifier))
+                throw new ParsingException($"The name of the module is written before the path: 'use name = \"{path}\"'.", CurrentPosition);
+            var use = new SourceFile.Use(path, alias, Files?.Load(path, File!, position)) { Position = position };
+            if (File == null)
+                return use;
+            if (alias == null && use.File != null)
+                foreach (var type in use.File.Types.Where(use.File.ExportsType))
+                    if (File.Types.Contains(type))
+                        throw new ParsingException($"The type '{type}' is defined in this file and in \"{path}\". {DescribeAlias(path)}", position);
+                    else if (File.Uses.FirstOrDefault(u => u.Alias == null && u.File != use.File && u.File!.ExportsType(type)) is { } other)
+                        throw new ParsingException($"The type '{type}' is defined in \"{other.Path}\" and in \"{path}\". {DescribeAlias(path)}", position);
+            File.Uses.Insert(0, use);
+            return use;
+        }
+
+        private const string PathExpected = "Expecting the path of a module, for example 'use \"graphics/shape\"' or 'use shape = \"graphics/shape\"'.";
+
+        /// <summary>
+        /// Tells how to distinguish what comes from a module
+        /// </summary>
+        internal static string DescribeAlias(string path)
+            => $"To distinguish them, give a name to the module: 'use {ExampleOfAlias(path)} = \"{path}\"'.";
+
+        private static string ExampleOfAlias(string path)
+        {
+            var name = path.Split('/')[^1];
+            return name.All(c => char.IsLetterOrDigit(c) || c == '_') && char.IsLetter(name[0]) ? Tokenizer.ToName(name) : "name";
+        }
+
+        /// <summary>
+        /// Checks a name like "shape::draw"
+        /// </summary>
+        private void CheckNameInModule(string name, int position)
+        {
+            var (alias, simpleName) = ModuleName.Split(name);
+            if (alias == null || File == null)
+                return;
+            var use = File.Uses.FirstOrDefault(u => u.Alias == alias);
+            if (use == null)
+                throw new ParsingException(File.Uses.FirstOrDefault(u => u.Alias == null && ExampleOfAlias(u.Path) == Tokenizer.ToName(alias)) is { } unnamed
+                    ? $"The module \"{unnamed.Path}\" is used without a name: write '{simpleName}' alone, or 'use {alias} = \"{unnamed.Path}\"' at the beginning."
+                    : $"There is no module named '{alias}' here. Write for example 'use {alias} = \"path\"' at the beginning.", position);
+            if (use.File?.Exports?.Contains(simpleName) == false)
+                throw new ParsingException($"'{simpleName}' is not exported by \"{use.Path}\".", position);
         }
 
         private Exception UnexpectedToken()
         {
             if (Finished)
                 return new UnexpectedEndOfFileException();
+            else if (IsKeyword("use"))
+                return new ParsingException("'use' is written at the beginning of the file, before everything else except 'export'.", CurrentPosition);
+            else if (IsKeyword("export"))
+                return new ParsingException("'export' is written only once, at the very beginning of the file.", CurrentPosition);
             else if (FindMisplacedWhile() is Token word)
                 return new ParsingException("To repeat while a condition is true, write for example 'x < 10 loop { ... }'.", word.Start);
             else
@@ -136,6 +310,8 @@ namespace Append.Parsing
 
         private bool IsToken(TokenKind kind)
             => _index < Tokens.Count && Tokens[_index].Kind == kind;
+
+        private bool IsToken(TokenKind kind, string name) => IsToken(kind) && Tokens[_index].ToString() == name;
 
         private bool IsToken(TokenKind kind, int index)
             => index < Tokens.Count && Tokens[index].Kind == kind;
@@ -304,10 +480,12 @@ namespace Append.Parsing
             typeName = Tokenizer.ToName(typeName);
             while (TryToken(TokenKind.Operator, "-"))
             {
+                CheckFreeName(typeName, position);
                 freeNames.Add(typeName);
                 if (!TryIdentifier(out typeName))
                     throw NameExpected();
             }
+            typeName = File?.FindType(typeName.Trim('`')) ?? typeName;
             if (!TryToken(TokenKind.Operator, "="))
                 throw new ParsingException("Expecting '=' and a type.");
             SkipEOL();
@@ -625,7 +803,7 @@ namespace Append.Parsing
             if (freeNames.Length > 0 && _typeChoice.Count == 0)
                 function.Generic = new GenericHeader([.. freeNames.Select(n => new FreeType(n, null))], choice =>
                 {
-                    var parser = new Parser(Text) { Tokens = Tokens, _index = typeStart, _typeChoice = choice.ToDictionary() };
+                    var parser = MakeCopy(Text, typeStart, choice.ToDictionary());
                     return parser.ParseDefault(name, parser.ParseDelimitedType(), typeStart, freeNames);
                 });
             return function;
@@ -652,7 +830,7 @@ namespace Append.Parsing
                 _typeChoice.GetValueOrDefault(n, n) + "-")) + typeName)], body, returned) { IsCalculation = true });
             if (freeNames.Length > 0 && _typeChoice.Count == 0)
                 function.Generic = new GenericHeader([.. freeNames.Select(n => new FreeType(n, null))], choice =>
-                    new Parser(Text) { Tokens = Tokens, _index = start, _typeChoice = choice.ToDictionary() }.ParseCalculation(name, typeName, freeNames));
+                    MakeCopy(Text, start, choice.ToDictionary()).ParseCalculation(name, typeName, freeNames));
             return function;
         }
 
@@ -819,7 +997,7 @@ namespace Append.Parsing
             if (!TryToken(TokenKind.SingleQuote))
                 throw new FunctionNameExpected();
             if (!TryIdentifier(out var funcName) &&
-                !TryOperator(out funcName, _definableOperators))
+                !TryDefinedOperator(out funcName))
                 throw IsToken(TokenKind.Keyword) ? NameExpected() : new FunctionNameExpected();
             ExpectToken(TokenKind.SingleQuote);
 
@@ -873,6 +1051,7 @@ namespace Append.Parsing
                     throw new ParsingException("Expecting the name of a type that can be anything, for example 'any T'.");
                 if (freeTypes.Any(t => t.Name == name))
                     throw new ParsingException($"The type '{name}' is several times after 'any'.", position);
+                CheckFreeName(name, position);
                 freeTypes.Add(new FreeType(name, TryToken(TokenKind.Identifier, "like") ? ParseSingleType() : null));
             } while (TryToken(TokenKind.Comma));
             SkipEOL();
@@ -888,11 +1067,20 @@ namespace Append.Parsing
             _typeChoice = outerChoice;
             function!.Generic = new GenericHeader([.. freeTypes], choice =>
             {
-                var parser = new Parser(Text) { Tokens = Tokens, _index = start, _typeChoice = choiceHere.Concat(choice).ToDictionary() };
+                var parser = MakeCopy(Text, start, choiceHere.Concat(choice).ToDictionary());
                 parser.TryFunction(out var instance);
                 return instance!;
             });
             return function;
+        }
+
+        /// <summary>
+        /// Checks that the name of a free type is not the one of a type of a module, as its real name is different
+        /// </summary>
+        private void CheckFreeName(string name, int position)
+        {
+            if (File?.FindType(name) is string type && type != Tokenizer.ToName(name))
+                throw new ParsingException($"'{name}' is already the name of a type. Choose another name for the one that can be anything.", position);
         }
 
         private bool TryBlock([NotNullWhen(true)] out ASTBlock? block)
@@ -1105,8 +1293,8 @@ namespace Append.Parsing
             }
             else if (TryToken(TokenKind.Tag, out string tag))
                 typeName = Types.TagTypeDef.NameFor(tag[1..], ParseTagContentType());
-            else if (TryIdentifier(out typeName))
-                typeName = _typeChoice.GetValueOrDefault(typeName, Tokenizer.ToName(typeName));
+            else if (TryName(out typeName))
+                typeName = _typeChoice.GetValueOrDefault(typeName) ?? File?.FindType(typeName) ?? Tokenizer.ToName(typeName);
             else
                 return false;
             return true;
@@ -1207,8 +1395,25 @@ namespace Append.Parsing
         private string ParseSingleType()
             => TryTypeName(out var name) ? name : throw new MissingTypeException();
 
+        /// <summary>
+        /// Name of something that is already defined, possibly in a module: "draw", "shape::draw"
+        /// </summary>
+        private bool TryName([NotNullWhen(true)] out string? name)
+        {
+            var position = CurrentPosition;
+            if (!TryToken(TokenKind.Identifier, out name))
+                return false;
+            CheckNameInModule(name, position);
+            return true;
+        }
+
+        /// <summary>
+        /// Name that is defined here, or which is not related to a module such as the one of a field
+        /// </summary>
         private bool TryIdentifier([NotNullWhen(true)] out string? identifier)
         {
+            if (IsToken(TokenKind.Identifier) && ModuleName.IsQualified(Tokens[_index].ToString()))
+                throw new ParsingException($"'{Tokens[_index]}' is what is defined in a module. Here, write a name without '{ModuleName.Separator}'.", CurrentPosition);
             if (_index < Tokens.Count && Tokens[_index].Kind == TokenKind.Identifier)
             {
                 identifier = Tokens[_index].ToString();
@@ -1230,14 +1435,24 @@ namespace Append.Parsing
             {
                 opName = Tokens[_index].ToString();
                 if (possibilities == null ||
-                    possibilities.Contains(opName))
+                    possibilities.Contains(ModuleName.Split(opName).Name))
                 {
+                    CheckNameInModule(opName, CurrentPosition);
                     _index++;
                     return true;
                 }
             }
             opName = null;
             return false;
+        }
+
+        /// <summary>
+        /// Operator that is defined here, so it cannot be in a module
+        /// </summary>
+        private bool TryDefinedOperator([NotNullWhen(true)] out string? name)
+        {
+            name = null;
+            return IsToken(TokenKind.Operator) && ModuleName.IsQualified(Tokens[_index].ToString()) ? false : TryOperator(out name, _definableOperators);
         }
 
         private bool TryToken(TokenKind kind)
@@ -1531,7 +1746,7 @@ namespace Append.Parsing
                 var changes = ParseFieldValues(ParseChange);
                 if (changes.Count == 0)
                     throw new ParsingException($"There is no field to change: {WithExample}", position);
-                if (TryIdentifier(out var next))
+                if (TryName(out var next))
                     throw MissingPipe(ASTWith.Name, next, Tokens[_index - 1].Start);
                 return At(position, new ASTWith(record, [.. changes.Select(c => new[] { c.Name })], 
                     [.. changes.Select(c => c.Field.Operator)], [.. changes.Select(c => c.Field.Value)], IsBetweenBraces: true));
@@ -1790,7 +2005,7 @@ namespace Append.Parsing
             var start = _index;
             var negated = TryToken(TokenKind.Operator, Operations.BitNegationStrong);
             var position = CurrentPosition;
-            if (TryIdentifier(out var name))
+            if (TryName(out var name))
             {
                 ASTNode? field = null;
                 while (IsToken(TokenKind.Dot))
@@ -1844,7 +2059,7 @@ namespace Append.Parsing
         /// </summary>
         private void CheckPowerOfCall(string functionName)
         {
-            if (IsToken(TokenKind.Operator) && Tokens[_index].ToString() == Operations.Exponentiation)
+            if (IsToken(TokenKind.Operator) && ModuleName.Split(Tokens[_index].ToString()).Name == Operations.Exponentiation)
                 throw new ParsingException($"To apply '^' to the result of '{functionName}', put brackets around the call.", CurrentPosition);
         }
 
@@ -1912,7 +2127,7 @@ namespace Append.Parsing
 
             // "-2 ^ 2" is "-(2 ^ 2)", as in mathematics
             var isPower = _index + 1 < Tokens.Count && Tokens[_index + 1].Kind == TokenKind.Operator 
-                && Tokens[_index + 1].ToString() == Operations.Exponentiation;
+                && ModuleName.Split(Tokens[_index + 1].ToString()).Name == Operations.Exponentiation;
             if (!isPower && TryToken(TokenKind.Number, out string numberStr))
                 expr = At(position, NumberConstant("-" + numberStr, position));
             else if (!isPower && IsKeyword(Types.Number.InfinityName))
@@ -1937,12 +2152,12 @@ namespace Append.Parsing
             if (!TryIndexed(out expr))
                 return false;
             var position = CurrentPosition;
-            if (TryToken(TokenKind.Operator, Operations.Exponentiation))
+            if (TryOperator(out var power, [Operations.Exponentiation]))
             {
                 SkipEOL();
                 if (!TryUnary(out var exponent))
                     throw new RightOperandExpectedException();
-                expr = At(position, new ASTCall(Operations.Exponentiation, [expr, exponent]));
+                expr = At(position, new ASTCall(power, [expr, exponent]));
             }
             return true;
         }
@@ -2129,7 +2344,7 @@ namespace Append.Parsing
                 expr = ParseString(Tokens[_index]);
                 _index++;
             }
-            else if (TryToken(TokenKind.Identifier, out string varName))
+            else if (TryName(out var varName))
                 expr = new ASTReadVar(varName);
             else if (IsToken(TokenKind.OpenSquareBracket))
                 expr = ParseListOrDictionary();
@@ -2137,7 +2352,7 @@ namespace Append.Parsing
                 expr = ParseRecord();
             else if (TryToken(TokenKind.SingleQuote))
             {
-                if (!TryIdentifier(out var functionName) && !TryOperator(out functionName, 
+                if (!TryName(out var functionName) && !TryOperator(out functionName, 
                     [.. _definableOperators, Operations.BitNegationStrong]))
                     throw new FunctionNameExpected();
                 ExpectToken(TokenKind.SingleQuote);
@@ -2201,7 +2416,7 @@ namespace Append.Parsing
         private ASTNode ParseStringValue(int start, int end)
         {
             // keep the beginning of the program so that positions are the same
-            var parser = new Parser(Text[..end]) { _typeChoice = _typeChoice };
+            var parser = MakeCopy(Text[..end], 0, _typeChoice);
             return parser.ParseFrom(start, () =>
             {
                 parser.SkipEOL();

@@ -1,0 +1,14 @@
+export write, getCount
+
+// only this file can use them
+let width = 20
+var count = 0
+
+func label: string 'write' amount: decimal {
+  let price = "{amount}"
+  let dots = "." repeat (width - label count - price count)
+  "{label} {dots} {price}" print
+  count += 1
+}
+
+func () 'getCount' => count

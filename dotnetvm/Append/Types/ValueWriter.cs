@@ -111,7 +111,7 @@ namespace Append.Types
                 _remaining.Push("[");
             }
             else if (value.Object is FunctionValue && definition != null)
-                _text.Append(definition.Name);
+                _text.Append(ModuleName.RemovePrefixes(definition.Name));
             else
                 _text.Append(SimpleValueToText(value));
         }

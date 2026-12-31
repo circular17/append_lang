@@ -35,7 +35,7 @@
                 }
                 else if (c == '`' || c == '@' && pos + 1 < input.Length && input[pos + 1] == '`')
                 {
-                    tokens.Add(QuotedNameToken(input, ref pos));
+                    tokens.Add(WithNameInModule(QuotedNameToken(input, ref pos), input, ref pos));
                 }
                 else if (c is '#' or '@' && pos + 1 < input.Length && IsIdentifierChar(input[pos + 1]))
                 {
@@ -57,7 +57,7 @@
                 }
                 else if (char.IsLetter(c) || c == '_')
                 {
-                    tokens.Add(IdentifierToken(input, ref pos));
+                    tokens.Add(WithNameInModule(IdentifierToken(input, ref pos), input, ref pos));
                 }
                 else
                 {
@@ -182,7 +182,7 @@
             => c == '_' || char.IsLetter(c) || char.IsDigit(c);
 
         public static readonly string[] Keywords = 
-            ["type", "func", "var", "let", "loop", "else", "return", "break", "next", "yes", "no", Types.Number.InfinityName, Types.Number.UndefinedName, AST.ASTRequire.Name, "catch", "except", AST.ASTWith.Name,
+            ["export", "use", "type", "func", "var", "let", "loop", "else", "return", "break", "next", "yes", "no", Types.Number.InfinityName, Types.Number.UndefinedName, AST.ASTRequire.Name, "catch", "except", AST.ASTWith.Name,
             Operations.BitNegationWeak, Operations.Or, Operations.Xor, Operations.IntDivision, Operations.Modulo];
 
         private static bool IsKeyword(string word) => Keywords.Contains(word);
@@ -229,6 +229,27 @@
                 return new Token(TokenKind.Keyword, startPos, pos - startPos, input);
             else
                 return new Token(TokenKind.Identifier, startPos, pos - startPos, input);
+        }
+
+        /// <summary>
+        /// Adds what is defined in a module to its name, without space: "shape::draw", "vector::+". It is then used as one name.
+        /// </summary>
+        private static Token WithNameInModule(Token module, string input, ref int pos)
+        {
+            if (module.Kind is not (TokenKind.Identifier or TokenKind.Keyword) || !input.AsSpan(pos).StartsWith(ModuleName.Separator))
+                return module;
+            if (module.Kind == TokenKind.Keyword)
+                throw new ParsingException(DescribeKeyword(module.ToString()), module.Start);
+            pos += ModuleName.Separator.Length;
+            var next = pos == input.Length || IsWhitespace(input[pos]) ? null 
+                : input[pos] == '`' ? QuotedNameToken(input, ref pos)
+                : char.IsLetter(input[pos]) || input[pos] == '_' ? IdentifierToken(input, ref pos)
+                : Operations.IsOperatorChar(input[pos]) ? OperatorToken(input, ref pos) : null;
+            if (next?.Kind is not (TokenKind.Identifier or TokenKind.Keyword or TokenKind.Operator))
+                throw new ParsingException($"Expecting the name of what is in the module just after '{module}::', for example '{module}::draw'.", module.Start);
+            // there can only be a name here, so a keyword does not need backticks
+            var kind = next.Kind == TokenKind.Keyword ? next.ToString() is Operations.IntDivision or Operations.Modulo ? TokenKind.Operator : TokenKind.Identifier : next.Kind;
+            return new Token(kind, module.Start, pos - module.Start, input);
         }
 
         private static Token OperatorToken(string input, ref int pos)
