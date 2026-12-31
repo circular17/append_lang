@@ -147,3 +147,11 @@ func xs: int-flow 'average' -> float {
   }
   total / n
 }
+any T func xs: T-flow 'indexed' -> (T, int)-flow {
+  func left: T-flow 'from' i: int -> (T, int)-flow => #flow (() => {
+    let #flow @pull = left
+    let (@x, @rest) = () pull \ require
+    #ok ((x, i), rest from (i + 1))
+  })
+  xs from 0
+}

@@ -57,6 +57,7 @@ namespace Append.Test
             TestSlice();
             TestTakeAndSkip();
             TestListCalculations();
+            TestLoopIndex();
             TestCodepoints();
             TestParsing();
             TestCultures();
@@ -273,7 +274,6 @@ namespace Append.Test
 
             Fails("[1] loop 'foo'", "line 1, column 10: There is no function 'foo' for (int).");
             Fails("var s = 0\n[1] loop @x => { s += x }", "line 2, column 18: A lambda cannot modify 's', which is defined outside of it.");
-            Fails("[1] loop @a; @b => a", "line 1, column 10: 'loop' needs a function of type (int => ...).");
             Fails("[1] loop 5", "line 1, column 10: 'loop' needs a function of type (int => ...) but the value is of type int. Instructions are written between braces.");
             Fails("func x: int 'f' -> int | err => x\n[1] loop 'f'", null);
             Fails("func x: int 'f' -> int | err => x\n[1] loop @x => x f", null);
@@ -1749,6 +1749,31 @@ namespace Append.Test
             Gives("let x = 1.5\nlet n = 2\n(n clamp 0; x, 30% clamp 0%; 20%, 30° clamp 45°; 90°)", "(1.5, 20%, 45°)");
             Gives("(5 clamp 10; 0, 5 clamp 2; 2, 1° clamp 2°; 0°)", "(undef, 2, undef)");
             Gives("(undef clamp 0; 1, 0 clamp undef; 1, 0 clamp 1; undef)", "(undef, undef, undef)");
+        }
+
+        private void TestLoopIndex()
+        {
+            Prints("[\"a\", \"b\"] loop @x; @i { \"{i}: {x}\" print }", "0: a\n1: b\n");
+            Prints("[\"a\"] loop @x;\n @i\n{ (x, i) print }", "(\"a\", 0)\n");
+            Prints("[\"a\" -> 1, \"b\" -> 2] loop (@k, @v); @i {\n i = 0 ? next\n \"{i} {k} {v}\" print\n}", "1 b 2\n");
+            Prints("5..=6 loop @n; @i { (n, i) print }", "(5, 0)\n(6, 1)\n");
+            Prints("5..=6 loop _; @i { i print }", "0\n1\n");
+            Prints("1 flow @x => x * 2 \\ loop @x; @i {\n i = 3 ? break\n (x, i) print\n}", "(1, 0)\n(2, 1)\n(4, 2)\n");
+            Prints("[[1, 2], [3]] loop @row; @y { row loop @v; @x { \"{x},{y}={v}\" print } }", "0,0=1\n1,0=2\n0,1=3\n");
+            Gives("var fs: [(() => int)] = []\n[5, 6] loop _; @i { fs ++= [() => i] }\nfs map (@f => () f)", "[0, 1]");
+            Gives("func xs: [int] 'find' n: int -> int? {\n xs loop @x; @i { x = n ? return #ok i }\n #none\n}\n([5, 6] find 6, [5] find 7)", "(#ok 1, #none)");
+            Fails("[1] loop @x; @x { x print }", "line 1, column 1: The name 'x' is used for the element and for its index.");
+            Fails("[1] loop @x; @i { i := 2 }", "line 1, column 19: '@i' cannot be modified. Copy it to a variable if needed: 'var copy = i'.");
+            Fails("[1] loop @x; @i => x print", "line 1, column 10: A function after 'loop' only receives the element. "
+                + "To have the index as well, write the instructions between braces: a loop @x; @i { ... }");
+            Fails("1 < 2 loop _; @i { i print }", "line 1, column 1: There is no value to use, as the loop repeats while a condition is true.");
+
+            Gives("[\"a\", \"b\"] indexed", "[(\"a\", 0), (\"b\", 1)]");
+            Gives("let e: [string] = []\ne indexed", "[]");
+            Gives("5..=6 \\ indexed", "[(5, 0), (6, 1)]");
+            Gives("[\"a\", \"b\", \"c\"] indexed \\ where (_, @i) => i mod 2 = 0 \\ map (@x, _) => x", "[\"a\", \"c\"]");
+            Gives("1 flow @x => x * 2 \\ indexed \\ take 3 \\ list", "[(1, 0), (2, 1), (4, 2)]");
+            Fails("1..=inf \\ indexed", "line 1, column 11: The range is too long to be a list.");
         }
 
         private void TestListCalculations()

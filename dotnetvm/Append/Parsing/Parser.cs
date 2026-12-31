@@ -407,6 +407,20 @@ namespace Append.Parsing
         private ASTLoop ParseLoop(ASTNode source)
         {
             var position = CurrentPosition;
+            if (IsIndexedLoop())
+            {
+                if (!TryPattern(out var element))
+                    throw new ParsingException("Pattern expected.");
+                ExpectToken(TokenKind.Semicolon);
+                SkipEOL();
+                TryToken(TokenKind.Capture, out string name);
+                return new ASTLoop(source, ParseLoopBody())
+                {
+                    Capture = (element as CapturePattern)?.Name,
+                    Pattern = element is CapturePattern or AnyPattern ? null : element,
+                    IndexCapture = name[1..]
+                };
+            }
             if (SkipPattern(_index) is int end && !IsLambda())
             {
                 while (IsToken(TokenKind.EndOfLine, end))
@@ -439,6 +453,24 @@ namespace Append.Parsing
             // the value to compare is set by the type checker
             return new ASTLoop(source, At(position, 
                 new ASTMatch(new ASTConst(Value.Void), cases) { IsLoopBody = true }));
+        }
+
+        /// <summary>
+        /// Whether there is "@x; @i {" at the current position, where the second name is the index.
+        /// With "=>", it would be a lambda.
+        /// </summary>
+        private bool IsIndexedLoop()
+        {
+            var index = IsToken(TokenKind.Capture) || IsToken(TokenKind.AnyValue) ? _index + 1 : SkipPattern(_index) ?? -1;
+            if (index < 0 || !IsToken(TokenKind.Semicolon, index++))
+                return false;
+            while (IsToken(TokenKind.EndOfLine, index))
+                index++;
+            if (!IsToken(TokenKind.Capture, index++))
+                return false;
+            while (IsToken(TokenKind.EndOfLine, index))
+                index++;
+            return IsToken(TokenKind.OpenBrace, index);
         }
 
         private const string LoopBodyExpected = "The instructions of a loop are written between braces: 'loop { ... }'.";

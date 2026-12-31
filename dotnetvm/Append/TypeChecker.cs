@@ -514,7 +514,7 @@ namespace Append
                     var sourceType = CheckSubNode(node, 0, scope, context, used: true, tail: false);
                     if (sourceType != TypeId.Bool)
                         return CheckEachLoop(astLoop, sourceType, scope, context);
-                    if (astLoop.Capture != null || astLoop.Pattern != null || astLoop.HasCases || astLoop.Function != null)
+                    if (astLoop.Capture != null || astLoop.IndexCapture != null || astLoop.Pattern != null || astLoop.HasCases || astLoop.Function != null)
                         throw new CompileException("There is no value to use, as the loop repeats while a condition is true."
                             + (astLoop.Function != null ? " Instructions are written between braces." : ""), 
                             node.Position);
@@ -1240,6 +1240,9 @@ namespace Append
             (ASTNode, Variable)? function = null;
             if (loop.Function != null)
             {
+                if (loop.Function is ASTLambda { Parameters.Length: 2 } withIndex)
+                    throw new CompileException("A function after 'loop' only receives the element. "
+                        + "To have the index as well, write the instructions between braces: a loop @x; @i { ... }", withIndex.Position);
                 CreateTypesForNames(loop.Function);
                 loop.Function = ToFunction(loop.Function, 1, scope);
                 var position = loop.Function.Position;
@@ -1260,11 +1263,19 @@ namespace Append
             }
 
             var captures = loop.Pattern == null ? [] : Destructure(loop.Pattern, item, itemType, scope, loopScope, context);
+            Variable? indexVariable = null;
+            if (loop.IndexCapture != null)
+            {
+                indexVariable = context.Container.AddLocalVariable(loop.IndexCapture, "", TypeId.Int);
+                indexVariable.Kind = VariableKind.Capture;
+                if (!loopScope.TryAddVariable(indexVariable))
+                    throw new CompileException($"The name '{loop.IndexCapture}' is used for the element and for its index.", loop.Position);
+            }
             context.Loops.Push(new LoopContext());
             CheckSubNode(loop, 1, loopScope, context, used: false, tail: false);
             context.Loops.Pop();
             var entry = captures.Length == 0 ? null : new ASTBlock([.. captures, loop.GetSubNode(1)]);
-            return new ASTEachLoop(loop, item, source, index) { Function = function, Entry = entry, Type = TypeId.Void, Position = loop.Position };
+            return new ASTEachLoop(loop, item, source, index) { Function = function, Entry = entry, IndexVariable = indexVariable, Type = TypeId.Void, Position = loop.Position };
         }
 
         /// <summary>

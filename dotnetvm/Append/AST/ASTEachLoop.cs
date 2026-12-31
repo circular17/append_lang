@@ -19,6 +19,11 @@ namespace Append.AST
         /// </summary>
         public ASTNode? Entry { get; init; }
 
+        /// <summary>
+        /// Variable of the program that receives the index, or null if it is not used
+        /// </summary>
+        public Variable? IndexVariable { get; init; }
+
         internal override int SubNodeCount => Loop.SubNodeCount;
         internal override ASTNode GetSubNode(int index) => Loop.GetSubNode(index);
         internal override void SetSubNode(int index, ASTNode node) => Loop.SetSubNode(index, node);
@@ -58,7 +63,7 @@ namespace Append.AST
                         return (ASTSignal.Continue, null);
                     }
                     context.WriteVariable(Item, 0, item);
-                    context.WriteVariable(Index, 0, Value.FromInt(index + 1));
+                    NextIndex(context);
                     return (ASTSignal.Enter, Entry ?? GetSubNode(1));
 
                 case 5:
@@ -71,6 +76,7 @@ namespace Append.AST
                     }
                     context.WriteVariable(Item, 0, first.Share());
                     context.WriteVariable(Source, 0, rest);
+                    NextIndex(context);
                     step = 3;
                     return (ASTSignal.Enter, Entry ?? GetSubNode(1));
 
@@ -84,6 +90,14 @@ namespace Append.AST
                     context.Value = Value.Void;
                     return (ASTSignal.Done, null);
             }
+        }
+
+        private void NextIndex(VMThread context)
+        {
+            var index = context.ReadVariable(Index, 0);
+            if (IndexVariable != null)
+                context.WriteVariable(IndexVariable, 0, index);
+            context.WriteVariable(Index, 0, Value.FromInt(index.Data.Int + 1));
         }
 
         private static bool TryGetItem(Value source, long index, TypeId itemType, out Value item)
