@@ -51,7 +51,12 @@ startData serve {. port = 8080, answer = answerRequest }
 
 - Pattern matching on the path as a list already works, for example `| ["hello", @name] -> ...`.
 - Handling one request at a time is simple. Is it enough?
-- It needs reading and writing JSON, ideally directly into a record.
+- JSON can already be read into a record and written.
+
+## JSON
+
+- Writing on several lines, to be read by people.
+- A usual form for tags such as `#circle 5`. There are several conventions, for example `["circle", 5]` or `{"type": "circle", "radius": 5}`. Today the program chooses with a function.
 
 ## 3D
 

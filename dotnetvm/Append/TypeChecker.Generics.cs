@@ -55,9 +55,9 @@ namespace Append
             var freeTypes = function.Generic!.FreeTypes;
             CheckFreeNames(freeTypes.Select(t => t.Name), function);
             foreach (var type in freeTypes)
-                if (!function.Parameters.Any(p => TypeName.FindNames(p.TypeName).Contains(type.Name)))
-                    throw new CompileException($"The type '{type.Name}' must be in the parameters of '{function.Name}', "
-                        + "as it is deduced from the values that are given.", function.Position);
+                if (!function.Parameters.Select(p => p.TypeName).Append(function.ReturnTypeName).Any(t => TypeName.FindNames(t).Contains(type.Name)))
+                    throw new CompileException($"The type '{type.Name}' must be in the parameters or in the declared result of '{function.Name}', "
+                        + "as it is deduced from them.", function.Position);
         }
 
         /// <summary>
@@ -166,6 +166,10 @@ namespace Append
                 ?? throw new CompileException($"There are several functions '{name}' for ({string.Join(", ", types.Select(NameOf))}): "
                     + string.Join(" or ", calls.Select(c => Signature(c.Function))) + ".", position);
             var unknown = chosen.Function.Generic!.FreeTypes.FirstOrDefault(t => !chosen.Choice.ContainsKey(t.Name));
+            if (unknown != null && IsOnlyInResult(chosen.Function, unknown.Name))
+                throw new CompileException($"The result of '{name}' has the type that is expected, which is not known here. "
+                    + "Store it in a variable with a type, for example: let x: type" 
+                    + (FindOutcome(chosen.Function.ReturnType) is { } outcome ? outcome.CanFail ? " | err" : "?" : "") + " = ...", position);
             if (unknown != null)
                 throw new CompileException($"The type '{unknown.Name}' of the function '{name}' cannot be deduced here. "
                     + "Store the value in a variable with a type.", position);
@@ -180,6 +184,47 @@ namespace Append
                 }
             return AreAccepted(types, ParameterTypes(made)) ? made : null;
         }
+
+        private static bool IsOnlyInResult(ASTFunction function, string freeName)
+            => !function.Parameters.Any(p => TypeName.FindNames(p.TypeName).Contains(freeName));
+
+        /// <summary>
+        /// Generic function called by the node whose result depends on the type that is expected, or null
+        /// </summary>
+        private static ASTFunction? FindDependingOnExpected(ASTNode node, Scope scope)
+            => node is not ASTCall call ? null : scope.FindGenericFunctions(call.FunctionName).FirstOrDefault(f => f.ParameterCount == call.Parameters.Length
+                && f.Generic!.FreeTypes.Any(t => IsOnlyInResult(f, t.Name)));
+
+        /// <summary>
+        /// Type to expect from the node when its value is taken out of "T?" or "T | err", if this is useful to know its type
+        /// </summary>
+        private TypeId[]? ExpectOutcome(ASTNode node, Scope scope, IReadOnlyCollection<TypeId>? expected)
+            => expected?.Distinct().ToArray() is [var type] && type is not (TypeId.None or TypeId.Void)
+                && FindDependingOnExpected(node, scope) is { } function && FindOutcome(function.ReturnType) is { } outcome
+                ? [FindOutcomeType(type, outcome.CanFail)] : null;
+
+        /// <summary>
+        /// Chooses the free types that are only in the result, according to the type that is expected
+        /// </summary>
+        private void UnifyResult(GenericCall call, IReadOnlyCollection<TypeId>? expected)
+        {
+            if (call.Function.ReturnType == TypeId.None || expected?.Distinct().ToArray() is not [var type] || type is TypeId.None or TypeId.Void
+                || call.Function.Generic!.FreeTypes.All(t => !IsOnlyInResult(call.Function, t.Name)))
+                return;
+            // the alternatives of a choice are mixed with the error
+            if (FindOutcome(call.Function.ReturnType) is { CanFail: true, Optional: false } declared && FindOutcome(type) is { CanFail: true } wanted)
+                Unify(declared.ValueType, FindValueType(wanted), call.Choice);
+            else if (FindOutcome(call.Function.ReturnType) is { CanFail: true, Optional: false } fallible)
+                Unify(fallible.ValueType, type, call.Choice); // then the message tells to handle the error
+            else
+                Unify(call.Function.ReturnType, type, call.Choice);
+        }
+
+        /// <summary>
+        /// Type without the error, which can be optional
+        /// </summary>
+        private TypeId FindValueType(OutcomeTypeDef outcome)
+            => outcome is { CanFail: true, Optional: true } ? FindOutcomeType(outcome.ValueType, canFail: false) : outcome.ValueType;
 
         private bool IsMoreSpecific(ASTFunction function, ASTFunction other)
         {

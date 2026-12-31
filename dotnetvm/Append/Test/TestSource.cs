@@ -57,6 +57,8 @@ namespace Append.Test
             TestSlice();
             TestTakeAndSkip();
             TestListCalculations();
+            TestExpectedResult();
+            TestJson();
             TestLoopIndex();
             TestLoopOnDictionary();
             TestCodepoints();
@@ -1091,9 +1093,9 @@ namespace Append.Test
             Gives(mixed + "func v: b 'f' -> int\n | @p: point -> 1\n | _ -> 2\n[5 f, #point (2, 3) \\ f]", "[2, 1]");
             Gives("type r = int | #err string\nfunc n: int 'f' -> r => n < 0 ? #err \"negative\" else n\n\"{1 f} {(-1) f}\"", "\"1 #err \"\"negative\"\"\"");
             // a type containing itself
-            const string json = "type json = int | string | [json] | #null\n";
-            Gives(json + "var j: json = [1, \"a\", [2, #null, []]]\nj", "[1, \"a\", [2, #null, []]]");
-            Gives(json + "func j: json 'sum' -> int\n | @n: int -> n\n | @l: [json] -> l map 'sum' \\ reduce 0; '+'\n | _ -> 0\n[1, \"a\", [2, [3, 4]], #null] \\ sum", "10");
+            const string json = "type nested = int | string | [nested] | #null\n";
+            Gives(json + "var j: nested = [1, \"a\", [2, #null, []]]\nj", "[1, \"a\", [2, #null, []]]");
+            Gives(json + "func j: nested 'sum' -> int\n | @n: int -> n\n | @l: [nested] -> l map 'sum' \\ reduce 0; '+'\n | _ -> 0\n[1, \"a\", [2, [3, 4]], #null] \\ sum", "10");
             // tuples, optional values, functions
             Gives("func v: (int | int^2 | int^3) 'f' => v | @a: int -> a | (@a, @b) -> a + b | (@a, _, 0) -> a | _: int^3 -> 0\n[5 f, (1, 2) f, (7, 1, 0) f, (7, 1, 1) f]", "[5, 3, 7, 0]");
             Gives("var v: (int | string)? = #ok 5\nvar w = v \\ default \"a\"\nv := #none\n\"{w} {v \\ default \"a\"}\"", "\"5 a\"");
@@ -1401,7 +1403,7 @@ namespace Append.Test
             Fails("any T like int func a: T 'add' b: T => a ++ b", null);
             Fails("any T func a: T 'same' b: T => a = b\n1 same \"a\"", "line 2, column 3: There is no function 'same' for (int, string). It exists for (any T, any T).");
             Fails("any T\nvar x = 5", "line 2, column 1: Expecting 'func' after 'any T'.");
-            Fails("any T func () 'f' -> [T] => []", "line 1, column 7: The type 'T' must be in the parameters of 'f', as it is deduced from the values that are given.");
+            Fails("any T func () 'f' => 5", "line 1, column 7: The type 'T' must be in the parameters or in the declared result of 'f', as it is deduced from them.");
             Fails("any int func x: int 'f' => x", "line 1, column 9: 'int' is already the name of a type. Choose another name for the one that can be anything.");
             Fails("any T, T func x: T 'f' => x", "line 1, column 8: The type 'T' is several times after 'any'.");
             Fails("any T func x: T 'f' => x\nany T func y: T 'f' => y", "line 2, column 7: The function 'f' is already defined for (any T).");
@@ -1569,7 +1571,7 @@ namespace Append.Test
             Gives("type color = #red | #rgb int^3\nfunc n: [color -> color] 'f' => n[#red]\nlet n = [#red -> #red]\nn f", "#ok #red");
             Gives("type key = int | string\nlet d: [key -> int] = [1 -> 1, \"1\" -> 2]\n(d[1], d[\"1\"], d[\"2\"])", "(#ok 1, #ok 2, #none)");
             Gives("([1.5 -> 1, undef -> 2, inf -> 3][undef], [inf -> 1, 2 -> inf])", "(#ok 2, [inf -> 1, 2 -> inf])");
-            Gives("type json = int | string | [json] | [string -> json] | #null\nfunc j: json 'size' -> int\n | @l: [json] -> l map 'size' \\ reduce 0; '+'\n | @o: [string -> json] -> o values \\ size\n | _ -> 1\nlet j: json = [\"a\" -> 1, \"b\" -> [1, 2], \"c\" -> [\"d\" -> #null], \"e\" -> []]\n(j size, j)", "(4, [\"a\" -> 1, \"b\" -> [1, 2], \"c\" -> [\"d\" -> #null], \"e\" -> []])");
+            Gives("type nested = int | string | [nested] | [string -> nested] | #null\nfunc j: nested 'size' -> int\n | @l: [nested] -> l map 'size' \\ reduce 0; '+'\n | @o: [string -> nested] -> o values \\ size\n | _ -> 1\nlet j: nested = [\"a\" -> 1, \"b\" -> [1, 2], \"c\" -> [\"d\" -> #null], \"e\" -> []]\n(j size, j)", "(4, [\"a\" -> 1, \"b\" -> [1, 2], \"c\" -> [\"d\" -> #null], \"e\" -> []])");
             Gives("any K, V func d: [K -> V] 'get' k: K; other: V -> V => d[k] default other\n([\"a\" -> 1] get \"b\"; 5, [1 -> 1.5] get 1; 0.0)", "(5, 1.5)");
             Gives("any K, V func d: [K -> V] 'swap' -> [V -> K] {\n var r: [V -> K] = []\n d loop (@k, @v) { r[v] := k }\n r\n}\n[\"a\" -> 1, \"b\" -> 2] swap", "[1 -> \"a\", 2 -> \"b\"]");
             Gives("type K-V-table = [K -> V]\nlet t: string-int-table = [\"a\" -> 1]\nt[\"a\"]", "#ok 1");
@@ -1613,7 +1615,7 @@ namespace Append.Test
             Gives("type t = #a | #b\nlet l: [t] = [#a, #b]\nl | [] -> 0 | [#a, ...] -> 1 | [#b, ...] -> 2", "1");
             Gives("type t = #a | #b\nlet l: [t] = [#a, #b]\nl | [#a, #b] -> 1 | _ -> 0", "1");
             Gives("func l: [bool] 'f' => l\n | [] -> 0\n | [yes, ...] -> 1\n | [..., no] -> 2\n | [no, ..., yes] -> 3\n([] f, [yes, no] f, [no] f, [no, yes] f)", "(0, 1, 2, 3)");
-            Gives("type json = int | [json] | [string -> json]\nfunc j: json 'f' -> int\n | [] -> 0\n | [@a, ...] -> 1 + a f\n | @n: int -> n\n | _: [string -> json] -> 9\n([[5]] f, [] f, [\"a\" -> 1] f)", "(7, 0, 9)");
+            Gives("type nested = int | [nested] | [string -> nested]\nfunc j: nested 'f' -> int\n | [] -> 0\n | [@a, ...] -> 1 + a f\n | @n: int -> n\n | _: [string -> nested] -> 9\n([[5]] f, [] f, [\"a\" -> 1] f)", "(7, 0, 9)");
             Gives("let d: [int -> int] = []\nd | [] -> \"empty\" | _ -> \"x\"", "\"empty\"");
             Gives("type v = int | [int -> int]\nlet d: v = [1 -> 2]\nd | [] -> \"empty\" | _ -> \"x\"", "\"x\"");
             Gives("[1 -> 2] | [1 -> 2] -> \"same\" | _ -> \"x\"", "\"same\"");
@@ -1792,6 +1794,104 @@ namespace Append.Test
             Gives("[\"a\", \"b\", \"c\"] indexed \\ where (_, @i) => i mod 2 = 0 \\ map (@x, _) => x", "[\"a\", \"c\"]");
             Gives("1 flow @x => x * 2 \\ indexed \\ take 3 \\ list", "[(1, 0), (2, 1), (4, 2)]");
             Fails("1..=inf \\ indexed", "line 1, column 11: The range is too long to be a list.");
+        }
+
+        private void TestExpectedResult()
+        {
+            const string Empty = "any T func s: string 'empty' -> [T] => []\n";
+            Gives(Empty + "let a: [int] = \"x\" empty\na", "[]");
+            Gives(Empty + "func () 'f' -> [string] => \"x\" empty\n() f ++ [\"a\"]", "[\"a\"]");
+            Fails(Empty + "\"x\" empty \\ print", "line 2, column 5: The result of 'empty' has the type that is expected, which is not known here. "
+                + "Store it in a variable with a type, for example: let x: type = ...");
+            Gives("any T func s: string 'nothing' -> T? => #none\nlet a: int? = \"x\" nothing\nlet b: int = \"x\" nothing \\ default 5\n(a, b)", "(#none, 5)");
+            Gives("any T func s: string 'load' -> T | err => s parseJson\nlet a: [int] = \"[5]\" load \\ recover []\na", "[5]");
+        }
+
+        private void TestJson()
+        {
+            const string Person = "type person = {. name: string, age: int, email: string = \"none\", nick: string? }\n";
+            static string Quote(string text) => "\"" + text.Replace("\"", "\"\"").Replace("{", "{{").Replace("}", "}}").Replace("\n", "\" ++ lf ++ \"") + "\"";
+            void Reads(string type, string json, string expected) 
+                => Gives($"{Person}let lf = \"{{#10}}\"\nlet x: {type} | err = ({Quote(json)}) parseJson\nx", expected);
+            void Writes(string type, string value, string json) 
+                => Gives($"{Person}let x: {type} = {value}\nx formatJson = {Quote(json)}", "yes");
+
+            Reads("int", "5", "5");
+            Reads("int", " 5.0 ", "5");
+            Reads("int", "5e2", "500");
+            Reads("int", "9007199254740993", "9007199254740993");
+            Reads("int", "null", "undef");
+            Reads("float", "1E150", "1E+150");
+            Reads("float", "5", "5.0");
+            Reads("decimal", "0.1", "0.1");
+            Reads("bool", "true", "yes");
+            Reads("string", "\"\\u00e9\\t\"", "\"é\t\"");
+            Reads("codepoint", "\"é\"", "\"é\"");
+            Reads("int?", "null", "#none");
+            Reads("int?", "5", "#ok 5");
+            Reads("[int?]", "[1, null]", "[#ok 1, #none]");
+            Reads("(int, string)", "[1, \"a\"]", "(1, \"a\")");
+            Reads("[string -> int]", "{\"a\": 1, \"b\": 2, \"a\": 3}", "[\"a\" -> 3, \"b\" -> 2]");
+            Reads("int | string | [int]", "[5]", "[5]");
+            Reads("json", "{\"a\": [1, 2.5, null, true, \"x\"]}", "[\"a\" -> [1.0, 2.5, #null, yes, \"x\"]]");
+            Reads("json", "null", "#null");
+            Reads("person", "{\"name\": \"Ada\", \"age\": 36, \"other\": []}", "{. name = \"Ada\", age = 36, email = \"none\", nick = #none }");
+            Reads("person", "{\"nick\": \"T\", \"email\": \"a@b\", \"name\": \"Tim\"}", "{. name = \"Tim\", age = undef, email = \"a@b\", nick = #ok \"T\" }");
+
+            Reads("person", "{}", "#err \"The field 'name' is missing.\"");
+            Reads("[person]", "[{\"name\": \"Ada\"}, {\"name\": \"Tim\", \"age\": \"x\"}]", "#err \"[1].age: A value of type int is needed but there is \"\"x\"\".\"");
+            Reads("person", "{\"name\": null}", "#err \"name: A value of type string is needed but there is null.\"");
+            Reads("[string -> [int]]", "{\"a\": {}}", "#err \"a: A value of type [int] is needed but there is an object.\"");
+            Reads("(int, string)", "[1]", "#err \"2 values are needed but there are 1.\"");
+            Reads("int", "5.5", "#err \"A value of type int is needed but there is 5.5.\"");
+            Reads("int", "12345678901234567890", "#err \"The number 12345678901234567890 is too large for the type int.\"");
+            Reads("float", "1E400", "#err \"The number 1E400 is too large for the type float.\"");
+            Reads("codepoint", "\"ab\"", "#err \"A value of type codepoint is needed but there is \"\"ab\"\".\"");
+            Reads("string", "\"\\ud800\"", "#err \"The text contains invalid characters.\"");
+            Reads("int", " ", "#err \"The JSON text is empty.\"");
+            Reads("[int]", "[1,\n é]", "#err \"The JSON text is not valid at line 2, column 2.\"");
+            Reads("int", "5 6", "#err \"The JSON text is not valid at line 1, column 3.\"");
+
+            Reads("json", new string('[', 65) + new string(']', 65), "#err \"The JSON text has more than 64 levels.\"");
+            const string Deep = "func n: int 'nest' j: json -> json => n = 0 ? j else (n - 1) nest [j]\n";
+            Gives(Deep + "let j: json = 64 nest 1\nlet k: json | err = j formatJson \\ parseJson\nk = j", "yes");
+            Fails(Deep + "65 nest 1 \\ formatJson", "line 2, column 13: The value cannot be written in JSON, as it has more than 64 levels.");
+
+            Writes("[int]", "[1, undef]", "[1,null]");
+            Writes("float", "5", "5");
+            Writes("decimal", "1.50", "1.5");
+            Writes("[string]", "[\"é€<\", \"a\"\"b\"]", "[\"é€<\",\"a\\\"b\"]");
+            Writes("(int, bool)", "(1, no)", "[1,false]");
+            Writes("codepoint", "\"a\"", "\"a\"");
+            Writes("[string -> int]", "[\"a\" -> 1]", "{\"a\":1}");
+            Writes("json", "[\"type\" -> \"circle\", \"radius\" -> 5, \"color\" -> #null]", "{\"type\":\"circle\",\"radius\":5,\"color\":null}");
+            Writes("person", "{. name = \"Tim\", age = undef, nick = #none }", "{\"name\":\"Tim\",\"email\":\"none\"}");
+            Writes("person", "{. name = \"Tim\", age = 5, nick = #ok \"T\" }", "{\"name\":\"Tim\",\"age\":5,\"email\":\"none\",\"nick\":\"T\"}");
+
+            // reading what has been written gives the same value, even if there is a default value
+            const string Port = "type c = {. port: int = 8080, host: string = \"h{1 + 1}\", area -> int => port * 2 }\n";
+            Gives(Port + "let a: c = {. port = undef }\nlet b: c | err = a formatJson \\ parseJson\n(a formatJson, b = a)", 
+                "(\"{{\"\"port\"\":null,\"\"host\"\":\"\"h2\"\"}}\", yes)");
+            Gives(Port + "let f: (string => ([c] | err)) = parseJson\n[\"[{{}}]\", \"[2\"] map f", 
+                "[[{. port = 8080, host = \"h2\" }], #err \"The JSON text is not valid at line 1, column 3.\"]");
+            Gives("[[1], [2]] map formatJson", "[\"[1]\", \"[2]\"]");
+            Gives("type T-box = {. content: T, n: int = 3 }\nlet b: int-box | err = \"{{\"\"content\"\": 5}}\" parseJson\nb", "{. content = 5, n = 3 }");
+            Gives("func s: string 'load' -> [int] | err {\n let l: [int] = s parseJson \\ require\n l ++ [0]\n}\n(\"[1]\" load, \"[a]\" load)", 
+                "([1, 0], #err \"The JSON text is not valid at line 1, column 2.\")");
+            Gives("func s: string 'load' -> int | err => s parseJson\n\"5\" load", "5");
+
+            Fails("\"5\" parseJson \\ print", "line 1, column 5: The result of 'parseJson' has the type that is expected, which is not known here. "
+                + "Store it in a variable with a type, for example: let x: type | err = ...");
+            Fails("let p: int = \"5\" parseJson", "line 1, column 18: The variable 'p' is of type int but the value is of type (int | err).");
+            Fails("type s = #circle int | #square int\nlet x: s = #circle 5\nx formatJson", 
+                "line 3, column 3: JSON has no equivalent for the tag '#circle'. Convert the value to another type, for example to 'json'.");
+            Fails("5% formatJson", "line 1, column 4: JSON has no equivalent for the type percent. Use a decimal.");
+            Fails("[1 -> 2] formatJson", "line 1, column 10: JSON has no equivalent for the type [int -> int]. The keys must be of type string.");
+            Fails("let y: int | float | err = \"5\" parseJson", "line 1, column 32: In JSON, nothing distinguishes int and float. Use only one of these types.");
+            Fails("any T func x: T 'save' -> string => x formatJson\n5% save", 
+                "line 2, column 4: 'save' cannot be used with T = percent: JSON has no equivalent for the type percent. Use a decimal.");
+            Fails("[inf int] formatJson", "line 1, column 11: inf cannot be written in JSON.");
+            Fails("let x: int? = #ok undef\nx formatJson", "line 2, column 3: undef cannot be written in JSON as an optional value, because it would be the same as #none.");
         }
 
         private void TestListCalculations()

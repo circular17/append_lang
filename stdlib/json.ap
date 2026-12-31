@@ -1,0 +1,6 @@
+// Any JSON value. The names and the values of an object are in a dictionary.
+type json = #null | bool | float | string | [json] | [string -> json]
+
+// The type T is the one that is expected where the function is called, for example the type of the variable.
+any T func text: string 'parseJson' -> T | err native
+any T func x: T 'formatJson' -> string native

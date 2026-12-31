@@ -1,22 +1,38 @@
-// A choice can be made of any types, and contain itself in a list
-type json = int | bool | string | [json] | #null
+// The JSON text is read according to the type that is expected
+type person = {. name: string, age: int, city: string = "Lyon", nick: string? }
 
-// "@n: int" recognizes the type of the value
-func j: json 'sum' -> int
-  | @n: int -> n
-  | @l: [json] -> l map sum \ reduce 0; '+'
-  | _ -> 0
+let text = "[{{""name"": ""Ada"", ""age"": 36}}, {{""name"": ""Tim"", ""nick"": ""T"", ""city"": ""Paris""}}]"
 
+let people: [person] = text parseJson \ recover []
+people loop print
+
+// A missing number is undef and a missing optional value is #none. They are not written.
+people formatJson \ print
+
+// An error tells where the problem is
+let wrong: [person] | err = "[{{""name"": ""Ada"", ""age"": ""old""}}]" parseJson
+wrong | #err @message -> message print | _ -> ()
+
+// When the content is not known in advance, the type json can contain anything
 func j: json 'describe' -> string
-  | 0 -> "zero"
-  | @n: int -> "the number {n}"
+  | #null -> "nothing"
   | @b: bool -> b ? "true" else "false"
+  | 0 -> "zero"
+  | @n: float -> "the number {n}"
   | "" -> "an empty text"
   | @s: string -> "the text {s}"
   | @l: [json] -> "a list of {l count}"
-  | #null -> "nothing"
+  | @fields: [string -> json] -> "an object with {fields keys \ join ", "}"
 
-let data: json = [1, "two", [3, yes, #null], ""]
-data print
-"sum: {data sum}" print
+let data: json = "[1, ""two"", [3, true], null, {{""a"": 5, ""b"": 0}}]" parseJson \ recover #null
 data | @l: [json] -> l map describe \ loop print | _ -> ()
+
+// Tags have no equivalent, so the program chooses how to write them
+type shape = #circle float | #square float
+
+func s: shape 'toJson' -> json
+  | #circle @r -> ["type" -> "circle", "radius" -> r]
+  | #square @side -> ["type" -> "square", "side" -> side]
+
+let shapes: [shape] = [#circle 5, #square 2.5]
+shapes map toJson \ formatJson \ print

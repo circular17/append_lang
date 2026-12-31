@@ -696,14 +696,14 @@ s := #empty
 The types in a choice do not need a tag:
 
 ```
-type json = int | string | [json] | #null
+type nested = int | string | [nested] | #null
 
-func j: json 'sum' -> int
+func j: nested 'sum' -> int
   | @n: int -> n
-  | @l: [json] -> l map sum \ reduce 0; '+'
+  | @l: [nested] -> l map sum \ reduce 0; '+'
   | _ -> 0
 
-var j: json = [1, "a", [2, 3]]
+var j: nested = [1, "a", [2, 3]]
 j sum
 ```
 
@@ -743,7 +743,16 @@ func {. x = @ax: T, y = @ay: T } 'plus' {. x = @bx: T, y = @by: T }
 - The definition is checked with `int` here, even if the function is not used. It is then checked for each other type it is used with, so `float` is accepted because it has `+` as well. Otherwise the error is where the function is called.
 - `any` applies only to the function that follows, on the same line or on the next one.
 - The same name is the same type everywhere in the function.
-- Each type after `any` must be in the parameters.
+- Each type after `any` must be in the parameters or in the declared result.
+
+If the type is only in the result, it is the one that is expected where the function is called: the type of the variable, of the field or of the result of the function. `require`, `default` and `recover` can come in between. Otherwise, the type is not known and this is an error.
+
+```
+any T func path: string 'load' -> T | err => path readText \ require \ parseJson
+
+let sizes: [int] = "sizes.json" load \ recover []      // T is [int]
+```
+
 - If there is also a function for the precise type, like `[int]`, it is preferred.
 
 A generic type is defined the way it is used, with the types to choose before a dash:
@@ -1308,6 +1317,53 @@ lines where !isEmpty \ writeLines "copy.txt" \ require
 A problem with a file is an error that must be handled, as there can be one even if the program is right. The files are in UTF-8.
 
 A path starts from the current folder, which is where the program is run from. For a file that goes with the program, `app.folder` is the folder containing the program, wherever it is run from: `[app.folder, "expenses.txt"] combinePath \ readLines`. `combinePath` puts the separator of the system between the parts. If a part is a full path, the ones before it are ignored.
+
+## JSON
+
+`parseJson` reads a value from a text, according to the type that is expected. `formatJson` does the opposite.
+
+```
+type person = {. name: string, age: int, email: string = "", nick: string? }
+
+func path: string 'readPeople' -> [person] | err
+  => path readText \ require \ parseJson
+
+let people: [person] = "people.json" readPeople \ recover []
+people formatJson \ writeText "copy.json" \ require
+```
+
+| JSON | Types |
+|---|---|
+| number | `int`, `float`, `decimal`. `null` is `undef`. |
+| `true`, `false` | `bool` |
+| text | `string`, `codepoint` |
+| `[1, 2]` | list, or tuple with the same number of values |
+| `{"a": 1}` | record, or dictionary with `string` keys |
+| `null` | `#none` for an optional type |
+
+- **Reading gives an error if the text does not correspond to the type**, telling where: `[1].age: A value of type int is needed but there is "x".` For an `int`, `5.0` is accepted but not `5.5`.
+- Fields that are not in the type are ignored. A missing field has its [default value](#default-values). Without default value, it is `#none` if it is optional, `undef` if it is a number, and otherwise an error.
+- When writing, the fields that are `#none` or `undef` are left out. If they have a default value, `null` is written instead, so that reading gives the same value again. Calculated fields are not written.
+- There can be at most 64 levels of lists and objects, which is the limit of .NET.
+- JSON has no infinity, so writing `inf` raises an exception. Same for an optional value containing `undef`.
+- Tags, percentages, angles, ranges, functions and drawings have no equivalent in JSON. This is an error before the program runs. Convert them to another type first.
+
+When the content is not known in advance, use the type `json`. Its numbers are of type `float`:
+
+```
+// type json = #null | bool | float | string | [json] | [string -> json]
+
+func s: shape 'toJson' -> json
+  | #circle @r -> ["type" -> "circle", "radius" -> r]
+  | #square @side -> ["type" -> "square", "side" -> side]
+
+let data: json = text parseJson \ require
+data
+| @fields: [string -> json] -> fields["name"] print
+| _ -> "There are no fields." print
+```
+
+It can also be the type of a field. Another choice of types is possible, like `int | string`, if they are different in JSON.
 
 ## Console
 

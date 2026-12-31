@@ -540,7 +540,7 @@ namespace Append
                     break;
 
                 case ASTRequire require:
-                    CheckRequire(require, scope, context);
+                    CheckRequire(require, scope, context, expected);
                     break;
 
                 case ASTReturn:
@@ -552,7 +552,7 @@ namespace Append
                     break;
 
                 case ASTCall call:
-                    var resolved = ResolveCall(call, scope, context, tail);
+                    var resolved = ResolveCall(call, scope, context, tail, expected);
                     // The operands may have effects even when the comparison result is discarded.
                     if (!used && resolved.Type == TypeId.Bool && call.Parameters.Length == 2
                         && Operations.ComparisonOperators.Contains(call.FunctionName))
@@ -1067,6 +1067,66 @@ namespace Append
         }
 
         /// <summary>
+        /// Checks that a type can be read or written in JSON, and finds the default values that may be needed
+        /// </summary>
+        /// <param name="container">Function where the text is read or written</param>
+        /// <returns>Whether there are default values</returns>
+        private bool PrepareJson(ASTJson json, ASTVarContainer container, int position)
+        {
+            if (json.IsParsing)
+                json.ValueType = FindValueType(FindOutcome(json.ResultType)!);
+            HashSet<TypeId> known = [];
+            Visit(json.ValueType);
+            // the variables of the main program are found from the function
+            foreach (var (_, _, value) in json.Defaults)
+                container.UsedFunctions.Add(((ASTResolvedCall)value).Function);
+            return json.Defaults.Count > 0;
+
+            void Visit(TypeId type)
+            {
+                if (!known.Add(type))
+                    return;
+                var definition = type is TypeId.None or TypeId.Void ? null : Types.GetTypeDef(type);
+                switch (definition)
+                {
+                    case OpaqueTypeDef: // it is checked for each type that is used
+                        break;
+                    case OutcomeTypeDef { CanFail: false } optional:
+                        if (Types.GetTypeDef(optional.ValueType) is TagTypeDef)
+                            throw new CompileException($"The type {NameOf(type)} cannot be used with JSON, as 'null' could have several meanings.", position);
+                        Visit(optional.ValueType);
+                        break;
+                    case TagTypeDef choice:
+                        var tag = choice.Tags.FirstOrDefault(t => t != JsonText.FindNull(choice));
+                        if (tag != null)
+                            throw new CompileException($"JSON has no equivalent for the tag '#{tag.Name}'. Convert the value to another type, for example to 'json'.", position);
+                        foreach (var other in choice.Others)
+                            Visit(other);
+                        if (choice.Others.GroupBy(o => JsonText.KindOf(o, Types)).FirstOrDefault(g => g.Count() > 1) is { } same)
+                            throw new CompileException($"In JSON, nothing distinguishes {string.Join(" and ", same.Select(NameOf))}. Use only one of these types.", position);
+                        break;
+                    case RecordTypeDef record:
+                        foreach (var (name, fieldType) in record.FieldNames.Zip(record.FieldTypes))
+                        {
+                            Visit(fieldType);
+                            if (json.IsParsing && FindDefault(record, name, position) is { } function)
+                                json.Defaults.Add((type, name, new ASTResolvedCall(function, [], container.Depth - function.Depth + 1) 
+                                    { Type = function.ReturnType, Position = position }));
+                        }
+                        break;
+                    case not null when JsonText.KindOf(type, Types) != null:
+                        foreach (var parameter in definition is TupleTypeDef tuple ? tuple.ElementTypes : definition.Parameters)
+                            Visit(parameter);
+                        break;
+                    default:
+                        throw new CompileException($"JSON has no equivalent for the type {NameOf(type)}." 
+                            + (definition is DictionaryTypeDef ? " The keys must be of type string." 
+                                : type is TypeId.Percent or TypeId.Angle ? " Use a decimal." : ""), position);
+                }
+            }
+        }
+
+        /// <summary>
         /// Finds the functions of the calculated fields that a value of this type can contain, to be able to show them
         /// </summary>
         /// <param name="container">Function where the value is shown</param>
@@ -1297,7 +1357,7 @@ namespace Append
         private bool HasNoEffect(ASTNode node)
             => node is ASTConst or ASTNativeValue or ASTReadVar or ASTMatchedValue or ASTCurrentElement or ASTMakeFunction
                 || (node is ASTResolvedCall call && IsBuiltIn(call.Function) && FindOutcome(call.Type)?.CanFail != true
-                    || node is ASTUnaryIntrinsic { Operation.Name: not "ask" } or ASTBinaryIntrinsic or ASTTernaryIntrinsic or ASTFallback or ASTLogical or ASTIndex or ASTField or ASTCalculatedField
+                    || node is ASTUnaryIntrinsic { Operation.Name: not "ask" } or ASTBinaryIntrinsic or ASTTernaryIntrinsic or ASTFallback or ASTLogical or ASTIndex or ASTField or ASTCalculatedField or ASTJson { IsParsing: false }
                     or ASTInterpolation or ASTList or ASTDictionary or ASTTuple or ASTRecord or ASTWith or ASTTag or ASTConvert)
                 && Enumerable.Range(0, node.SubNodeCount).All(i => HasNoEffect(node.GetSubNode(i)));
 
@@ -1487,10 +1547,10 @@ namespace Append
                     node.SetSubNode(i, Convert(node.GetSubNode(i), node.Type));
         }
 
-        private void CheckRequire(ASTRequire require, Scope scope, Context context)
+        private void CheckRequire(ASTRequire require, Scope scope, Context context, IReadOnlyCollection<TypeId>? expected)
         {
             var hasMessage = require.SubNodeCount > 1;
-            var type = CheckSubNode(require, 0, scope, context, used: true, tail: false);
+            var type = CheckSubNode(require, 0, scope, context, used: true, tail: false, ExpectOutcome(require.GetSubNode(0), scope, expected));
             var outcome = FindOutcome(type) ?? throw new CompileException(
                 $"'{ASTRequire.Name}' applies to a type with '?' or 'err' but the value is of type {NameOf(type)}.",
                 require.Position);
@@ -2744,6 +2804,8 @@ namespace Append
                     var calls = generic.Where(g => g.ParameterCount == wanted.Length).Select(g => new GenericCall(g)).ToList();
                     for (int i = 0; i < wanted.Length; i++)
                         calls.RemoveAll(c => !Unify(c.Function.Variables[i].TypeId, wanted[i], c.Choice));
+                    foreach (var genericCall in calls)
+                        UnifyResult(genericCall, wantedResult == TypeId.None ? null : [wantedResult]);
                     if (ChooseGeneric(calls, wanted, reference.FunctionName, reference.Position) is ASTFunction made 
                         && (wantedResult == TypeId.None || made.ReturnType == TypeId.None || AreAccepted([made.ReturnType], [wantedResult])))
                     {
@@ -2779,13 +2841,13 @@ namespace Append
             if (function.ReturnType == TypeId.None)
                 throw new CompileException($"The return type of '{function.Name}' must be declared (-> type), "
                     + "because it is used before the end of its definition.", reference.Position);
-            return MakeFunctionValue(reference, function.Intrinsic == null ? function : WrapIntrinsic(function, context), context);
+            return MakeFunctionValue(reference, function.Intrinsic == null ? function : WrapIntrinsic(function, context, reference.Position), context);
         }
 
         /// <summary>
         /// Makes a normal function calling a native one
         /// </summary>
-        private ASTFunction WrapIntrinsic(ASTFunction intrinsic, Context context)
+        private ASTFunction WrapIntrinsic(ASTFunction intrinsic, Context context, int position)
         {
             var function = new ASTFunction(intrinsic.Name, [.. intrinsic.Parameters.Select(p => (p.Name, p.TypeName))])
                 { ReturnType = intrinsic.ReturnType, WrappedIntrinsic = (intrinsic, null) };
@@ -2794,9 +2856,10 @@ namespace Append
             function.Body = intrinsic.Intrinsic!([.. function.Parameters.Select(p => 
                 new ASTReadVar(p.Name) { Variable = p, Type = p.TypeId })]);
             function.Body.Type = function.ReturnType;
-            if (IsNativeDetails(intrinsic) && PrepareDetails(function.Variables[0].TypeId, function))
+            if (IsNativeDetails(intrinsic) && PrepareDetails(function.Variables[0].TypeId, function)
+                || function.Body is ASTJson json && PrepareJson(json, function, position))
             {
-                // the calculated fields can use functions reading variables of the main program
+                // the calculated fields and default values can use functions reading variables of the main program
                 var main = context.Container;
                 while (main.Parent != null)
                     main = main.Parent;
@@ -2979,7 +3042,7 @@ namespace Append
                 CreateTypesFor(read.VarName);
         }
 
-        private ASTNode ResolveCall(ASTCall call, Scope scope, Context context, bool tail)
+        private ASTNode ResolveCall(ASTCall call, Scope scope, Context context, bool tail, IReadOnlyCollection<TypeId>? expected)
         {
             // a function in a variable hides the other ones with the same name
             if (!call.IsQuoted && scope.TryFindVariable(call.FunctionName, out var functionVariable) 
@@ -3038,11 +3101,17 @@ namespace Append
 
             var generic = scope.FindGenericFunctions(call.FunctionName).Where(f => f.ParameterCount == types.Length)
                 .Select(f => new GenericCall(f)).ToList();
+            foreach (var genericCall in generic)
+                UnifyResult(genericCall, expected);
 
             ASTFunction[] FindDescribed()
                 => [.. scope.FindFunctions(call.FunctionName)
+                    // the dictionary in the type "json" of the library has not been asked by the program
+                    .Where(f => !IsBuiltIn(f) || types.Any(MentionsJson) || !f.Parameters.Any(p => MentionsJson(p.TypeId)))
                     .Where(f => !f.Parameters.Any(p => TypeName.FindFreeNames(NameOf(p.TypeId)).Length > 0))
                     .Concat(scope.FindGenericFunctions(call.FunctionName))];
+
+            bool MentionsJson(TypeId type) => type != TypeId.None && TypeName.FindNames(NameOf(type)).Contains("json");
 
             // in "inf - x", the second value tells the type
             IEnumerable<int> order = [.. Enumerable.Range(0, types.Length)];
@@ -3100,6 +3169,8 @@ namespace Append
                 // the functions of a type of list only exist once it has been used
                 if (generic.Count == 0 && FindCandidates().Any(f => f.Intrinsic != null) && !suitable.Any(t => CanBe(call.Parameters[i], t)))
                     suitable = [];
+                if (i == 0 && call.FunctionName is ASTFallback.Default or ASTFallback.Recover && ExpectOutcome(call.Parameters[0], scope, expected) is { } outcome)
+                    suitable = outcome;
                 if (suitable.Length > 0 || !TryCheckFunctionForGeneric(call, i, generic, scope, context))
                     CheckSubNode(call, i, scope, context, used: true, tail: false, suitable);
                 types[i] = call.Parameters[i].Type;
@@ -3194,6 +3265,8 @@ namespace Append
                 if (IsNativeDetails(function))
                     PrepareDetails(types[0], context.Container);
                 resolved = function.Intrinsic(call.Parameters);
+                if (resolved is ASTJson json)
+                    PrepareJson(json, context.Container, call.Position);
                 if (function.Name == Operations.Exponentiation && types is [TypeId.Int, TypeId.Int] 
                     && call.Parameters[1] is ASTConst { Value.Data.Int: < 0 })
                     return new ASTBinaryIntrinsic(call.Parameters[0], call.Parameters[1], BinaryIntrinsic.InversePower) 
