@@ -132,6 +132,14 @@ namespace Append.AST
     }
 
     /// <summary>
+    /// Key and value of a dictionary in a loop: "@key -> @value". Only the way to write it differs from a tuple.
+    /// </summary>
+    public class PairPattern(Pattern key, Pattern value) : TuplePattern([key, value])
+    {
+        public override string ToString() => $"{Items[0]} -> {Items[1]}";
+    }
+
+    /// <summary>
     /// List, with the elements at the start and at the end: "[pattern, pattern]", "[pattern, ...@rest]", "[..., pattern]"
     /// </summary>
     public class ListPattern(Pattern[] items, int restIndex, string? restName) : Pattern
