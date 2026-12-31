@@ -1753,6 +1753,26 @@ namespace Append.Test
 
         private void TestListCalculations()
         {
+            foreach (var (values, results) in new[]
+            {
+                ("[int] = [3, 1, 2]", "(6, 2.0, 1, 3)"), ("[int] = [1, 2]", "(3, 1.5, 1, 2)"), ("[int] = []", "(0, undef, undef, undef)"),
+                ("[float] = [1.5, 2.5]", "(4.0, 2.0, 1.5, 2.5)"), ("[float] = []", "(0.0, undef, undef, undef)"),
+                ("[decimal] = [0.1, 0.4]", "(0.5, 0.25, 0.1, 0.4)"), ("[decimal] = []", "(0, undef, undef, undef)"),
+                ("[percent] = [20%, 35%]", "(55%, 27.5%, 20%, 35%)"), ("[percent] = []", "(0%, undef, undef, undef)"),
+                ("[angle] = [10°, 30°]", "(40°, 20°, 10°, 30°)"), ("[angle] = []", "(0°, undef, undef, undef)"),
+                ("[int] = [1, undef]", "(undef, undef, undef, undef)"), ("[float] = [undef, 1]", "(undef, undef, undef, undef)"),
+                ("[int] = [1, inf]", "(inf, inf, 1, inf)"),
+            })
+            {
+                // a flow gives the same results as a list
+                Gives($"let a: {values}\n(a sum, a average, a min, a max)", results);
+                Gives($"let a: {values}\nlet f = a flow\n(f sum, f average, f min, f max)", results);
+            }
+            Gives("1 flow @x => x * 2 \\ while @x => x < 100 \\ sum", "127");
+            Gives("1..=inf \\ flow \\ map (@x => x * x) \\ take 3 \\ average", "4.666666666666667");
+            Prints("1..=3 \\ flow \\ map @x => { \"get {x}\" print\nx } \\ average \\ print", "get 1\nget 2\nget 3\n2.0\n");
+            Fails("[\"a\"] \\ flow \\ sum", "line 1, column 16: 'sum' applies to numbers but the elements are of type string.");
+            Fails("[\"a\"] \\ flow \\ max", "line 1, column 16: 'max' applies to numbers but the elements are of type string. To find the last one in order, write for example: a \\ list \\ last '<'.");
             Gives("([3, 1, 2] sum, [3, 1, 2] average, [3, 1, 2] min, [3, 1, 2] max)", "(6, 2.0, 1, 3)");
             Gives("[1, 2] average", "1.5");
             Gives("([1.5, 2] sum, [1.5, 2.5] average, [1.5, 2] min, [1.5, 2] max)", "(3.5, 2.0, 1.5, 2.0)");

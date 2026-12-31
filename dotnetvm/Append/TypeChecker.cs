@@ -3049,6 +3049,10 @@ namespace Append
                         + $"{string.Join(", ", types.TakeWhile(t => t != TypeId.None).Select(NameOf))}, ...)."
                         + DescribeSignatures(FindDescribed(), types), call.Position);
 
+                // a list written in the call is not a flow, so the versions for flows do not hide the expected type
+                if (call.Parameters[i] is ASTList)
+                    generic.RemoveAll(c => IsBuiltIn(c.Function) && FindFlowItemType(c.Function.Variables[i].TypeId) != TypeId.None);
+
                 TypeId[] suitable = [.. FindCandidates().Select(f => f.Variables[i].TypeId)
                     .Concat(generic.Select(c => FindExpectedType(c, i, call, scope))).Distinct()];
                 // Previously encountered function types must not constrain the
