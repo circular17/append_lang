@@ -45,6 +45,11 @@ namespace Append.Types
                 && (source == TypeId.String || types.GetTypeDef(source) is ListTypeDef))
                 return Binary(Indexing.Slice);
 
+            if (name == ASTJson.Format && args is [var written] && result == TypeId.String)
+                return p => new ASTJson(p[0], isParsing: false, written, result, types);
+            if (name == ASTJson.Parse && args is [TypeId.String] && types.GetTypeDef(result) is OutcomeTypeDef { CanFail: true } read)
+                return p => new ASTJson(p[0], isParsing: true, read.ValueType, result, types);
+
             if (args is [var xs, ..] && types.GetTypeDef(xs) is ListTypeDef list)
             {
                 var element = list.ElementType;
