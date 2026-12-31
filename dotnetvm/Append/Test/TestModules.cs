@@ -73,6 +73,11 @@
             Prints("use \"text\"\nlet p: point = {. x = 1 }\np print\n\"{p}\" print", "<1>\n<1>", 
                 ("text", "export point, string\ntype point = {. x: int }\nfunc p: point 'string' => \"<{p.x}>\""));
             Prints("use \"pair\"\na + b \\ print", "3", ("pair", "export a, b\nlet (@a, @b) = (1, 2)"));
+            // records containing themselves
+            Prints("use t = \"tree\"\ntype folder = {. x: t::folder, l: [folder] }\nlet a: t::folder = {. name = \"a\", folders = [{. name = \"b\", folders = [] }] }\n"
+                + "let b: folder = {. x = a, l = [] }\nb.x t::total \\ print", "2", 
+                ("tree", "export folder, total\ntype folder = {. name: string, folders: [folder] }\nfunc f: folder 'total' -> int => 1 + (f.folders map total \\ sum)"));
+
             // a function and a type can have the same name
             Prints("use \"m\"\nlet h: house = 5 house\nh print", "{. x = 5 }", ("m", "export house\ntype house = {. x: int }\nfunc x: int 'house' -> house => {. x = x }"));
             // a module does not give access to what it uses

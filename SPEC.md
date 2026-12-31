@@ -594,6 +594,24 @@ let c: size = b                          // error: a rect is not a size
 
 A field tells what the thing is, and is read with a dot: `r.area`. A function tells what to do with it, and is written after a space: `list count`. The compiler gives the right form when they are mixed up. A function with the name of a field of the same record gives a warning, as they would be easily confused.
 
+### Types containing themselves
+
+A record can contain other records of the same type:
+
+```
+type folder = {. name: string, folders: [folder] }
+
+func f: folder 'total' -> int => 1 + (f.folders map total \ sum)
+
+let music: folder = {. name = "music", folders = [{. name = "jazz", folders = [] }] }
+music total \ print      // 2
+```
+
+- It is written with its name. Several types can also contain each other.
+- There must be a way to end: a list, a dictionary, an optional value or a choice. `type a = {. b: a }` is an error, as it would need a value without end. Write `b: a?`.
+- Such a type is different from the other ones, as with [calculated fields](#calculated-fields). A record with the same data can be given where a `folder` is needed.
+- A choice or what is after a tag can also contain the type: `type tree = #empty | #node (tree, int, tree)`. But a list or a dictionary alone cannot, like `type a = [a]`: it needs a record or a tag.
+
 ### Functions and fields
 
 `@.name` is a function that reads a field, and `@.name.name` a field inside a field. It does nothing more, so give a name to the value to calculate with it:
@@ -668,7 +686,7 @@ type element = shape | point2 | #text string      // all the tags of shape, and 
 type tree = #empty | #node (tree, int, tree)
 ```
 
-A type is defined outside of functions and blocks, and is available in the whole program. It can contain itself, provided that it is after a tag or in a list.
+A type is defined outside of functions and blocks, and is available in the whole program. It can [contain itself](#types-containing-themselves).
 
 A choice is made of any types. When one of them is itself a choice, all its possibilities are included. A tag can only have one content, so `point2 | point3` is refused. The order does not matter: two choices with the same possibilities are the same type. A choice can also be written without giving it a name:
 
@@ -1365,7 +1383,9 @@ data
 | _ -> "There are no fields." print
 ```
 
-It can also be the type of a field. Another choice of types is possible, like `int | string`, if they are different in JSON.
+If the content has a known form but any depth, a [type containing itself](#types-containing-themselves) is enough: `[folder]` for a tree of folders.
+
+The type `json` can also be the type of a field. Another choice of types is possible, like `int | string`, if they are different in JSON.
 
 ## Console
 

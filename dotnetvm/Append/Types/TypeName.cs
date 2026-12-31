@@ -98,6 +98,20 @@ namespace Append.Types
         }
 
         /// <summary>
+        /// Number of brackets that are inside each other
+        /// </summary>
+        public static int CountLevels(string name)
+        {
+            int depth = 0, max = 0;
+            foreach (var c in name)
+                if (c is '(' or '[' or '{')
+                    max = Math.Max(max, ++depth);
+                else if (c is ')' or ']' or '}')
+                    depth--;
+            return max;
+        }
+
+        /// <summary>
         /// Splits "type-type-name" for a generic type
         /// </summary>
         public static string[] SplitGeneric(string name) => name.StartsWith('#') ? [name] : SplitContent(name, '-');

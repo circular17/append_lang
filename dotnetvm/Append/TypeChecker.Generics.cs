@@ -28,6 +28,7 @@ namespace Append
         // A failed console entry must not leave partially checked specializations.
         private List<(GenericHeader Header, string Key)>? _newInstances;
         private const int MaxGenericDepth = 40;
+        private const int MaxGenericNameLength = 10_000;
 
         /// <summary>
         /// Checks that the names of free types are not the ones of other types, and creates opaque types for them
@@ -423,7 +424,8 @@ namespace Append
                 return FindType(name, node);
 
             // the names become longer and longer when a type needs itself with other types
-            if (_genericDepth == MaxGenericDepth || name.Split('-').Count(n => n == generic.Name) > MaxGenericDepth)
+            if (_genericDepth == MaxGenericDepth || name.Split('-').Count(n => n == generic.Name) > MaxGenericDepth
+                || name.Length > MaxGenericNameLength || TypeName.CountLevels(name) > MaxGenericDepth)
                 throw new CompileException($"The type '{generic.Name}' always needs itself with other types.", generic.Position);
             var choice = generic.FreeNames.Zip(arguments).ToDictionary(p => p.First, p => p.Second);
             var definition = new ASTTypeDef(name, [.. generic.TypeNames.Select(t => TypeName.Replace(t, choice))]) 

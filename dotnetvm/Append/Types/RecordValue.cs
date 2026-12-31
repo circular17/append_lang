@@ -36,7 +36,7 @@
         public TypeId[] FieldTypes => Parameters;
 
         /// <summary>
-        /// Definition of a type with calculated fields or default values, which is different from the other ones with the same data. Otherwise null.
+        /// Definition of a type with calculated fields or default values, or containing itself, which is different from the other ones with the same data. Otherwise null.
         /// </summary>
         internal AST.ASTTypeDef? Definition { get; init; }
 

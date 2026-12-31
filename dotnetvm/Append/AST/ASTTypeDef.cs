@@ -26,7 +26,12 @@
         /// <summary>
         /// Whether it is different from the other types with the same data, instead of being just a name
         /// </summary>
-        internal bool IsDistinct => Calculations.Length + Defaults.Length > 0;
+        internal bool IsDistinct => Calculations.Length + Defaults.Length > 0 || IsRecursive;
+
+        /// <summary>
+        /// Whether it is a record containing itself. It is then identified by its name, as its content cannot be written entirely.
+        /// </summary>
+        internal bool IsRecursive { get; set; }
 
         /// <summary>
         /// For a type made from a generic one, definition of the latter and types that are chosen

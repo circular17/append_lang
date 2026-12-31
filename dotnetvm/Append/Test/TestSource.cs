@@ -41,6 +41,7 @@ namespace Append.Test
             TestTuples();
             TestTagsAsTypes();
             TestChoices();
+            TestRecursiveRecords();
             TestTypesInChoices();
             TestRecords();
             TestPatternsOutsideOfCases();
@@ -1010,7 +1011,7 @@ namespace Append.Test
                 "line 5, column 10: There are several functions 'f' for (#empty): (shape) or (other). Store the value in a variable with a type to choose.");
             Fails(points + "func p: point2 'f' => 1\nfunc p: #point int^2 'f' => 2", "line 4, column 1: The function 'f' is already defined for (#point (int, int)).");
             Fails("type a = #x radius: float", "line 1, column 13: What a tag contains has no name, write only the type: '#tag int', or a record: '#tag {. name: int }'.");
-            Fails("type a = [a]", "line 1, column 1: The type 'a' cannot contain itself without a tag.");
+            Fails("type a = [a]", "line 1, column 1: The type 'a' cannot contain itself without a record or a tag.");
             Fails("type a = b\ntype b = a", null);
             Fails("var x = #a ()", null);
             Fails("var p: #point int^2 = #point (1, 2)\np | #point -> 1", "line 2, column 5: The tag #point contains a value of type (int, int), write for example '#point _'.");
@@ -1060,12 +1061,62 @@ namespace Append.Test
             Fails(types + "var d: element = #empty\nvar s: shape = d", "line 6, column 16: The variable 's' is of type shape but the value is of type element.");
             Fails("type a = #x int\ntype b = #x int^2\ntype c = a | b", "line 3, column 1: The tag #x is several times in 'c', with different contents.");
             Fails("type a = #x int | #x string", "line 1, column 1: The tag #x is several times in 'a', with different contents.");
-            Fails("type a = b | #x\ntype b = a | #y", "line 1, column 1: The type 'a' cannot contain itself without a tag.");
-            Fails("type a = a | #x", "line 1, column 1: The type 'a' cannot contain itself without a tag.");
+            Fails("type a = b | #x\ntype b = a | #y", "line 1, column 1: The type 'a' cannot contain itself without a record or a tag.");
+            Fails("type a = a | #x", "line 1, column 1: The type 'a' cannot contain itself without a record or a tag.");
             Fails("type a = foo | #x", "line 1, column 1: Unknown type 'foo'.");
             Fails(types + "var l: [shape] = []\nvar p: [point] = l", null);
             Fails(area + "var g: (element => int) = 'area'", null);
             Fails(types + "var s: shape = #empty\ns | #point _ -> 1 | #empty -> 2", "line 6, column 1: The value #circle _ is not handled.");
+        }
+
+        private void TestRecursiveRecords()
+        {
+            const string Folder = "type folder = {. name: string, folders: [folder] }\nfunc f: folder 'total' -> int => 1 + (f.folders map total \\ sum)\n"
+                + "let a: folder = {. name = \"a\", folders = [{. name = \"b\", folders = [] }, {. name = \"c\", folders = [{. name = \"d\", folders = [] }] }] }\n";
+            Gives(Folder + "a total", "4");
+            Gives(Folder + "a.folders[1].folders", "[{. name = \"d\", folders = [] }]");
+            Gives(Folder + "let b = a with .name = \"z\"\n(b = a, (b with .name = \"a\") = a, b total)", "(no, yes, 4)");
+            Gives(Folder + "var b = a\nb.folders[0].name := \"x\"\nb.folders ++= [a]\n(b total, a total, b.folders[0].name)", "(8, 4, \"x\")");
+            // a record with the same data can be given
+            Gives(Folder + "let b = {. name = \"e\", folders = [a] }\nlet c: folder = b\n(b total, c = b)", "(5, yes)");
+            Gives(Folder + "let c: folder | int = {. folders = [a], name = \"e\" }\nc | @f: folder -> f total | @i: int -> i", "5");
+            Gives("type person = {. name: string, boss: person? = #none }\nfunc p: person 'top' -> string\n | {. boss = #ok @b } -> b top\n | {. name = @n } -> n\n"
+                + "let ada: person = {. name = \"Ada\" }\nlet bob: person = {. name = \"Bob\", boss = #ok ada }\n(bob top, ada)", "(\"Ada\", {. name = \"Ada\", boss = #none })");
+            Gives("type t = {. v: int, sub: [string -> t] = [], size -> int => 1 + (sub values \\ map @.size \\ sum) }\n"
+                + "let x: t = {. v = 1, sub = [\"a\" -> {. v = 2 }, \"b\" -> {. v = 3, sub = [\"c\" -> {. v = 4 }] }] }\nx.size", "4");
+            Gives("type T-tree = {. value: T, children: [T-tree] = [] }\nany T func t: T-tree 'size' -> int => 1 + (t.children map size \\ sum)\n"
+                + "let a: int-tree = {. value = 1, children = [{. value = 2 }] }\nlet b: string-tree = {. value = \"b\" }\n(a size, b size)", "(2, 1)");
+            Gives("type link = {. value: int, rest: link? }\nvar l: link = {. value = 0, rest = #none }\n1..=50000 loop @i { l := {. value = i, rest = #ok l } }\nlet m = l\n(m = l, m.value)", "(yes, 50000)");
+
+            // through other types
+            Gives("type item = folder | file\ntype folder = {. name: string, items: [item] }\ntype file = {. title: string, parent: folder? }\n"
+                + "let i: [item] = [{. title = \"t\", parent = #none }, {. name = \"x\", items = [] }]\ni", "[{. title = \"t\", parent = #none }, {. name = \"x\", items = [] }]");
+            Gives("type p = {. n: int, c: #none | #some p }\nlet x: p = {. n = 1, c = #some {. n = 2, c = #none } }\nx", "{. n = 1, c = #some {. n = 2, c = #none } }");
+            Gives("type a = {. b: [string -> c] }\ntype c = [a]\nlet x: c = [{. b = [\"k\" -> [{. b = [] }]] }]\nx", "[{. b = [\"k\" -> [{. b = [] }]] }]");
+            Gives("type blue = {. name: string, inside: [green] }\ntype green = {. name: string, inside: [blue] }\nlet x: blue = {. name = \"a\", inside = [{. name = \"b\", inside = [] }] }\nx",
+                "{. name = \"a\", inside = [{. name = \"b\", inside = [] }] }");
+            Gives(Folder + "let t = a formatJson\nlet b: folder | err = t parseJson\nb = a", "yes");
+            IsFormatted("type folder = {. name: string, folders: [folder] }");
+
+            // identified by its name
+            Fails("type a = {. n: int, l: [a] }\ntype b = {. n: int, l: [b] }\nlet x: a = {. n = 1, l = [] }\nlet y: b = x", 
+                "line 4, column 12: The variable 'y' is of type b but the value is of type a. The field 'l' is of type [b].");
+            Fails("type a = {. n: int, l: [a] }\ntype b = {. n: int, l: [a], c -> int => n }\nlet x: a = {. n = 1, l = [] }\nlet y: b = x", 
+                "line 4, column 12: The variable 'y' is of type b but the value is of type a. A type containing itself is different from the other ones.");
+
+            // without end
+            Fails("type a = {. b: a }", "line 1, column 1: The type 'a' always needs itself, so it can have no value. The field 'b' could be of type a?.");
+            Fails("type a = {. n: int, b: b }\ntype b = {. a: (int, a) }", 
+                "line 1, column 1: The type 'a' always needs itself, so it can have no value. The field 'b' could be of type b?.");
+            Fails("type T-a = {. v: T, b: T-a }", null);
+            Fails("type a = #a a", "line 1, column 1: The type 'a' always needs itself, so it can have no value.");
+            Fails("type a = #a a | #b [a]\ntype b = #c b | #d b", "line 2, column 1: The type 'b' always needs itself, so it can have no value.");
+            Fails("type a = [string -> a]", "line 1, column 1: The type 'a' cannot contain itself without a record or a tag.");
+            Fails("type T-t = {. v: T, l: [[T]-t] }\nlet x: int-t = {. v = 1, l = [] }", "line 1, column 1: The type 't' always needs itself with other types.");
+            Fails("type T-t = #a | #b (T, T)-t\nlet x: int-t = #a", "line 1, column 1: The type 't' always needs itself with other types.");
+
+            // choices that both contain themselves
+            Fails("type a = int | [a]\ntype b = int | string | [b]\nlet x: a = [1]\nlet y: b = x", "line 4, column 12: The variable 'y' is of type b but the value is of type a.");
         }
 
         private void TestTypesInChoices()
@@ -1180,7 +1231,7 @@ namespace Append.Test
             Fails(v5 + "1 = \"a\"", null);
             Fails("type a = int | void", "line 1, column 1: There is no value of type void to have in a choice.");
             Fails("type a = int | int", "line 1, column 1: The type int is several times in 'a'.");
-            Fails("type a = int | a", "line 1, column 1: The type 'a' cannot contain itself without a tag.");
+            Fails("type a = int | a", "line 1, column 1: The type 'a' cannot contain itself without a record or a tag.");
             Fails("5 | @n: -> 1", null);
         }
 
