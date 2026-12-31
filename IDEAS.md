@@ -75,7 +75,6 @@ solids seen {. from = (5, 5, 5), to = (0, 0, 0) }
 
 - sets, enumerations and exact fractions
 - a type for lists that are not empty, so that `first` or an average always has a result
-- `loop` giving the index with the element
 - `firstWhere`, to find the first element for which a condition is true. Today, `xs \ flow \ where ... \ first` does it.
 - parameters that a function can modify (`mut`)
 - something to do when leaving a block (`defer`)

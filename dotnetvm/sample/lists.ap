@@ -48,3 +48,7 @@ grid[1][0] *= 10
 grid loop @line { line print }
 
 1..=3 loop { "hip hip hip" print }
+
+// The index comes after the element, and starts at 0
+["wash the car", "buy bread"] loop @task; @i { "{i + 1}. {task}" print }
+["a", "b", "c"] indexed \ where (_, @i) => i != 1 \ print

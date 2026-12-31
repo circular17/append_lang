@@ -21,6 +21,11 @@ namespace Append.AST
         public Pattern? Pattern { get; init; }
 
         /// <summary>
+        /// Name of the variable having the index of the current value: "a loop @x; @i { }", or null
+        /// </summary>
+        public string? IndexCapture { get; init; }
+
+        /// <summary>
         /// Function to call with each value, or null if there is a block or cases. 
         /// The type checker replaces the body by the call.
         /// </summary>
@@ -103,6 +108,8 @@ namespace Append.AST
             if (Function != null)
                 return $"{conditionStr}loop {Function.ToString(Operations.Priorty(Operations.Piping))}";
             var capture = Capture != null ? $"@{Capture} " : Pattern != null ? $"{Pattern} " : "";
+            if (IndexCapture != null)
+                capture = $"{(capture == "" ? "_" : capture.TrimEnd())}; @{IndexCapture} ";
             return $"{conditionStr}loop {capture}{Body.ToString(surroundingPriority)}";
         }
     }

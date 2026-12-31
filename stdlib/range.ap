@@ -5,3 +5,4 @@ func r: range 'sum' -> int => r reduce 0; '+'
 func r: range 'min' -> int => r isEmpty ? undef else (r reduce inf; 'min')
 func r: range 'max' -> int => r isEmpty ? undef else (r reduce (-inf); 'max')
 func r: range 'average' -> float => r sum / r count
+func r: range 'indexed' -> [(int, int)] => r list \ indexed

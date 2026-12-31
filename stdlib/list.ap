@@ -51,3 +51,10 @@ any T like int func xs: [T] 'min' -> T => xs isEmpty ? undef else (xs reduce inf
 any T like int func xs: [T] 'max' -> T => xs isEmpty ? undef else (xs reduce (-inf); 'max')
 any T like float func xs: [T] 'average' -> T => xs sum / xs count
 func xs: [int] 'average' -> float => xs sum / xs count
+
+// Each element with its index, in the same order as in a loop.
+any T func xs: [T] 'indexed' -> [(T, int)] {
+  var result: [(T, int)] = []
+  xs loop @x; @i { result ++= [(x, i)] }
+  result
+}

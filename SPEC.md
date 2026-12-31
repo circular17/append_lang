@@ -959,6 +959,7 @@ grid[1][0] := 9
 | `a where @x => x > 1` | elements for which it is true |
 | `a while @x => x > 1` | elements before the first one for which it is false |
 | `a first '<'`, `a last '<'` | optional value: the element that `a sort '<'` would put first or last |
+| `a indexed` | list of pairs with each element and its index: `["a"] indexed` gives `[("a", 0)]`. In a loop, write [`a loop @x; @i { ... }`](#control-flow) instead. |
 | `a sort '<'` | sorted list, the function telling if the first value goes before the second. Equal elements stay in the same order. |
 | `a reduce 0; '+'` | combines all the elements, starting with a value: `((0 + a) + b) + c` |
 
@@ -1074,7 +1075,7 @@ stock[item] require "unknown item" -= 1
 
 ## Ranges
 
-`1..=10` goes from 1 to 10 included, `0..<10` from 0 to 9. The type is `range`. If the end is before the start, it is empty. `r count` is the number of values, `r isEmpty` tells if there is none, `r at 2` gives an optional value and `r list` makes a list of them. `map`, `where` and `sort` can be used directly and give a list, and `reduce`, `sum`, `average`, `min` and `max` calculate a result.
+`1..=10` goes from 1 to 10 included, `0..<10` from 0 to 9. The type is `range`. If the end is before the start, it is empty. `r count` is the number of values, `r isEmpty` tells if there is none, `r at 2` gives an optional value and `r list` makes a list of them. `map`, `where`, `sort` and `indexed` can be used directly and give a list, and `reduce`, `sum`, `average`, `min` and `max` calculate a result.
 
 A range has a lower priority than calculations, so `0..<n + 1` is `0..<(n + 1)` but `(1..=3) list` needs brackets, or `1..=3 \ list`.
 
@@ -1107,6 +1108,7 @@ The type is written `int-flow`, like any [generic type](#generics).
 | Function | |
 |---|---|
 | `f map g`, `f where g`, `f take 3`, `f skip 3` | another flow. Nothing is calculated yet. |
+| `f indexed` | flow of pairs, with each value and its index |
 | `f while @x => x < 100` | another flow, that stops at the first value for which it is false, whereas `where` continues |
 | `f first` | optional value, calculating only what is needed to find it |
 | `f isEmpty` | whether there is no value, in the same way |
@@ -1134,6 +1136,7 @@ i < 10 loop {
 loop { ... }                         // until break or return
 
 a loop @x { x print }                // for each value of a list
+a loop @x; @i { "{i}: {x}" print }   // with its index, which starts at 0
 1..=10 loop @i { i print }           // or of a range
 1..=3 loop { "hip" print }           // three times
 a where @x => x > 1 \ loop print   // a function called with each value
@@ -1144,6 +1147,8 @@ results loop                         // the cases apply to each value
 ```
 
 The instructions of a loop are always between braces. An expression after `loop` is a function, which is called with each value: `a loop print`, `a loop @x => x print`, `a loop f`. What it returns is ignored. `a loop @x { ... }` is not a lambda but a part of the code around it, so it can modify its variables and use `break`, `next` and `return`. An existing function is called directly, so it can modify the variables outside of it as usual.
+
+The index comes after the element, as it is optional. It also applies to ranges, dictionaries and flows, for example `ages loop (@name, @age); @i { ... }`. If only the index is needed, write `a loop _; @i { ... }`. A function after `loop` only receives the element.
 
 `break` and `next` work the same way in all loops. The list is evaluated once, so changing it during the loop does not change what the loop goes through.
 
