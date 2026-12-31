@@ -1120,8 +1120,7 @@ namespace Append
                         break;
                     default:
                         throw new CompileException($"JSON has no equivalent for the type {NameOf(type)}." 
-                            + (definition is DictionaryTypeDef ? " The keys must be of type string." 
-                                : type is TypeId.Percent or TypeId.Angle ? " Use a decimal." : ""), position);
+                            + (definition is DictionaryTypeDef ? " The keys must be of type string." : ""), position);
                 }
             }
         }

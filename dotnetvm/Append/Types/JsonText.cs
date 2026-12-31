@@ -22,7 +22,7 @@ namespace Append.Types
         public static string? KindOf(TypeId type, TypeManager types) => type switch
         {
             TypeId.None or TypeId.Void => null,
-            TypeId.Int or TypeId.Float or TypeId.Decimal => "number",
+            _ when IsNumber(type) => "number",
             TypeId.Bool => "bool",
             TypeId.String or TypeId.Codepoint => "string",
             _ => types.GetTypeDef(type) switch
@@ -35,15 +35,25 @@ namespace Append.Types
             }
         };
 
-        public static bool IsNumber(TypeId type) => type is TypeId.Int or TypeId.Float or TypeId.Decimal;
+        /// <summary>
+        /// Percentages and angles are written without their sign: 20% is 20
+        /// </summary>
+        public static bool IsNumber(TypeId type) => type is TypeId.Int or TypeId.Float or TypeId.Decimal or TypeId.Percent or TypeId.Angle;
 
         /// <summary>
         /// Tag "#null" of a choice like the type "json", or null if there is none
         /// </summary>
         public static Tag? FindNull(TagTypeDef choice) => choice.Tags.FirstOrDefault(t => t.Name == NullTag && !t.HasContent);
 
-        public static bool IsOptional(TypeId type, TypeManager types) 
-            => type != TypeId.None && types.GetTypeDef(type) is OutcomeTypeDef { Optional: true, CanFail: false };
+        /// <summary>
+        /// Field in the path to a value, to describe an error
+        /// </summary>
+        public static string PathOf(string name) => "." + Parsing.Tokenizer.ToName(name);
+
+        /// <summary>
+        /// Adds where the value is to an error message
+        /// </summary>
+        public static string Locate(string path, string message) => (path == "" ? "" : path.TrimStart('.') + ": ") + message;
     }
 
     /// <summary>
@@ -73,8 +83,7 @@ namespace Append.Types
             }
             catch (MismatchException e)
             {
-                var path = string.Concat(_path);
-                message = (path == "" ? "" : path.TrimStart('.') + ": ") + e.Message;
+                message = JsonText.Locate(string.Concat(_path), e.Message);
             }
             var result = (OutcomeTypeDef)types.GetTypeDef(resultType);
             return Value.FromObject(new TagValue(result.Missing, Value.FromString(message)), resultType);
@@ -109,19 +118,17 @@ namespace Append.Types
         private Value Read(JsonElement json, TypeId type)
         {
             var isNull = json.ValueKind == JsonValueKind.Null;
+            if (JsonText.IsNumber(type))
+                return json.ValueKind == JsonValueKind.Number ? ReadNumber(json, type) : throw Mismatch(json, type);
             switch (type)
             {
-                case TypeId.Int or TypeId.Float or TypeId.Decimal when isNull:
-                    return Number.FromName(Number.UndefinedName, type);
-                case TypeId.Int or TypeId.Float or TypeId.Decimal when json.ValueKind == JsonValueKind.Number:
-                    return ReadNumber(json, type);
                 case TypeId.Bool when json.ValueKind is JsonValueKind.True or JsonValueKind.False:
                     return Value.FromBool(json.GetBoolean());
                 case TypeId.String when json.ValueKind == JsonValueKind.String:
                     return Value.FromString(ReadString(json));
                 case TypeId.Codepoint when json.ValueKind == JsonValueKind.String && CodepointTypeDef.TryParse(ReadString(json), out var codepoint):
                     return codepoint;
-                case TypeId.Bool or TypeId.String or TypeId.Codepoint or TypeId.Int or TypeId.Float or TypeId.Decimal:
+                case TypeId.Bool or TypeId.String or TypeId.Codepoint:
                     throw Mismatch(json, type);
             }
 
@@ -157,7 +164,7 @@ namespace Append.Types
                 case DictionaryTypeDef dictionary when json.ValueKind == JsonValueKind.Object:
                     var result = new DictionaryValue();
                     foreach (var property in json.EnumerateObject())
-                        result.Set(Value.FromString(NameOf(property)), At(PathOf(NameOf(property)), property.Value, dictionary.ValueType));
+                        result.Set(Value.FromString(NameOf(property)), At(JsonText.PathOf(NameOf(property)), property.Value, dictionary.ValueType));
                     return Value.FromObject(result, type);
 
                 case RecordTypeDef record when json.ValueKind == JsonValueKind.Object:
@@ -187,25 +194,14 @@ namespace Append.Types
             foreach (var property in json.EnumerateObject())
                 if (Array.IndexOf(record.FieldNames, NameOf(property)) is >= 0 and var index)
                 {
-                    items[index] = At(PathOf(record.FieldNames[index]), property.Value, record.FieldTypes[index]);
+                    items[index] = At(JsonText.PathOf(record.FieldNames[index]), property.Value, record.FieldTypes[index]);
                     found[index] = true;
                 }
             for (int i = 0; i < items.Length; i++)
                 if (!found[i])
-                    items[i] = ReadMissing(record, i, type);
+                    items[i] = defaults.TryGetValue((type, record.FieldNames[i]), out var value) ? value.Share()
+                        : throw new MismatchException($"The field '{record.FieldNames[i]}' is missing.");
             return items;
-        }
-
-        private Value ReadMissing(RecordTypeDef record, int index, TypeId type)
-        {
-            var fieldType = record.FieldTypes[index];
-            if (defaults.TryGetValue((type, record.FieldNames[index]), out var value))
-                return value.Share();
-            if (JsonText.IsNumber(fieldType))
-                return Number.FromName(Number.UndefinedName, fieldType);
-            if (JsonText.IsOptional(fieldType, types))
-                return Value.FromObject(new TagValue(((OutcomeTypeDef)types.GetTypeDef(fieldType)).Missing, Value.Void), fieldType);
-            throw new MismatchException($"The field '{record.FieldNames[index]}' is missing.");
         }
 
         private Value At(string step, JsonElement json, TypeId type)
@@ -216,8 +212,6 @@ namespace Append.Types
             return value;
         }
 
-        private static string PathOf(string name) => "." + Parsing.Tokenizer.ToName(name);
-
         private Value ReadNumber(JsonElement json, TypeId type)
         {
             if (type == TypeId.Float)
@@ -226,8 +220,12 @@ namespace Append.Types
                 return Number.IsFinite(integer) ? Value.FromInt(integer) : throw TooLarge();
             if (!json.TryGetDecimal(out var exact))
                 throw TooLarge();
-            if (type == TypeId.Decimal)
-                return Value.FromDecimal(exact);
+            switch (type)
+            {
+                case TypeId.Decimal: return Value.FromDecimal(exact);
+                case TypeId.Percent: return PercentNumber.FromDecimal(Value.FromDecimal(exact));
+                case TypeId.Angle: return AngleNumber.FromDecimal(Value.FromDecimal(exact));
+            }
             // 5.0 and 5e2 are integers as well
             if (decimal.Truncate(exact) != exact)
                 throw Mismatch(json, type);
@@ -277,7 +275,10 @@ namespace Append.Types
             MaxDepth = JsonText.MaxDepth
         };
 
-        private int _depth;
+        /// <summary>
+        /// Where the current value is: field names and indexes
+        /// </summary>
+        private readonly List<(string? Name, int Index)> _path = [];
 
         public string Write(Value value, TypeId type)
         {
@@ -312,20 +313,19 @@ namespace Append.Types
             {
                 if (!tag.Tag.HasContent)
                     writer.WriteNullValue();
-                else if (Number.IsUndefined(tag.Content))
-                    throw new RunException("undef cannot be written in JSON as an optional value, because it would be the same as #none.");
                 else
                     Write(writer, tag.Content, tag.Tag.ContentType);
                 return;
             }
-            if (++_depth > JsonText.MaxDepth)
+            if (_path.Count >= JsonText.MaxDepth)
                 throw new RunException($"The value cannot be written in JSON, as it has more than {JsonText.MaxDepth} levels.");
             switch (types.GetTypeDef(type))
             {
                 case ListTypeDef list:
                     writer.WriteStartArray();
+                    var index = 0;
                     foreach (var item in ListValue.Of(value).Items)
-                        Write(writer, item, list.ElementType);
+                        WriteAt((null, index++), writer, item, list.ElementType);
                     writer.WriteEndArray();
                     break;
 
@@ -334,8 +334,9 @@ namespace Append.Types
                     var content = DictionaryValue.Of(value);
                     for (int i = 0; i < content.Count; i++)
                     {
-                        writer.WritePropertyName(StringTypeDef.GetValue(content.Keys[i]));
-                        Write(writer, content.Values[i], dictionary.ValueType);
+                        var key = StringTypeDef.GetValue(content.Keys[i]);
+                        writer.WritePropertyName(key);
+                        WriteAt((key, i), writer, content.Values[i], dictionary.ValueType);
                     }
                     writer.WriteEndObject();
                     break;
@@ -345,11 +346,8 @@ namespace Append.Types
                     var fields = ((TupleValue)value.Object!).Items;
                     for (int i = 0; i < fields.Length; i++)
                     {
-                        // without the field, reading gives the default value
-                        if (IsMissing(fields[i], record.FieldTypes[i]) && record.Definition?.Defaults.Any(d => d.Name == record.FieldNames[i]) != true)
-                            continue;
                         writer.WritePropertyName(record.FieldNames[i]);
-                        Write(writer, fields[i], record.FieldTypes[i]);
+                        WriteAt((record.FieldNames[i], i), writer, fields[i], record.FieldTypes[i]);
                     }
                     writer.WriteEndObject();
                     break;
@@ -357,26 +355,33 @@ namespace Append.Types
                 case TupleTypeDef tuple:
                     writer.WriteStartArray();
                     for (int i = 0; i < tuple.ElementTypes.Length; i++)
-                        Write(writer, ((TupleValue)value.Object!).Items[i], tuple.ElementTypes[i]);
+                        WriteAt((null, i), writer, ((TupleValue)value.Object!).Items[i], tuple.ElementTypes[i]);
                     writer.WriteEndArray();
                     break;
             }
-            _depth--;
         }
 
-        private bool IsMissing(Value value, TypeId type)
-            => JsonText.IsNumber(type) && Number.IsUndefined(value) || JsonText.IsOptional(type, types) && value.Object is TagValue { Tag.HasContent: false };
+        private void WriteAt((string?, int) step, Utf8JsonWriter writer, Value value, TypeId type)
+        {
+            _path.Add(step);
+            Write(writer, value, type);
+            _path.RemoveAt(_path.Count - 1);
+        }
 
-        private static void WriteNumber(Utf8JsonWriter writer, Value value)
+        private void WriteNumber(Utf8JsonWriter writer, Value value)
         {
             if (Number.IsUndefined(value))
-                writer.WriteNullValue();
-            else if (value.TypeId == TypeId.Float && double.IsFinite(value.Data.Float))
+                throw NotWritable("undef cannot be written in JSON. Use an optional type if there can be no value.");
+            if (value.TypeId == TypeId.Float ? !double.IsFinite(value.Data.Float)
+                : value.TypeId == TypeId.Int ? !Number.IsFinite(value.Data.Int) : !DecimalNumber.IsFinite(value))
+                throw NotWritable($"{value} cannot be written in JSON.");
+            if (value.TypeId == TypeId.Float)
                 writer.WriteNumberValue(value.Data.Float);
-            else if (value.TypeId == TypeId.Int && Number.IsFinite(value.Data.Int) || value.TypeId == TypeId.Decimal && DecimalNumber.IsFinite(value))
-                writer.WriteRawValue(value.ToString());
             else
-                throw new RunException($"{value} cannot be written in JSON.");
+                writer.WriteRawValue(value.TypeId == TypeId.Int ? value.ToString() : DecimalNumber.Format(value));
         }
+
+        private RunException NotWritable(string message) 
+            => new(JsonText.Locate(string.Concat(_path.Select(s => s.Name != null ? JsonText.PathOf(s.Name) : $"[{s.Index}]")), message));
     }
 }

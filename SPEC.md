@@ -1323,7 +1323,7 @@ A path starts from the current folder, which is where the program is run from. F
 `parseJson` reads a value from a text, according to the type that is expected. `formatJson` does the opposite.
 
 ```
-type person = {. name: string, age: int, email: string = "", nick: string? }
+type person = {. name: string, age: int, email: string = "", nick: string? = #none }
 
 func path: string 'readPeople' -> [person] | err
   => path readText \ require \ parseJson
@@ -1334,7 +1334,7 @@ people formatJson \ writeText "copy.json" \ require
 
 | JSON | Types |
 |---|---|
-| number | `int`, `float`, `decimal`. `null` is `undef`. |
+| number | `int`, `float`, `decimal`, `percent`, `angle` |
 | `true`, `false` | `bool` |
 | text | `string`, `codepoint` |
 | `[1, 2]` | list, or tuple with the same number of values |
@@ -1342,11 +1342,13 @@ people formatJson \ writeText "copy.json" \ require
 | `null` | `#none` for an optional type |
 
 - **Reading gives an error if the text does not correspond to the type**, telling where: `[1].age: A value of type int is needed but there is "x".` For an `int`, `5.0` is accepted but not `5.5`.
-- Fields that are not in the type are ignored. A missing field has its [default value](#default-values). Without default value, it is `#none` if it is optional, `undef` if it is a number, and otherwise an error.
-- When writing, the fields that are `#none` or `undef` are left out. If they have a default value, `null` is written instead, so that reading gives the same value again. Calculated fields are not written.
+- Fields that are not in the type are ignored. A missing field has its [default value](#default-values). Without default value, it is an error, even if it is optional: write `nick: string? = #none` to accept both `null` and a missing field.
+- `null` is only accepted for an optional type, whatever the default value. It is an error for a number, for example.
+- When writing, all the fields are written, and `#none` gives `null`. So reading gives the same value again. Calculated fields are not written.
+- A percentage or an angle is the number before the sign: `20%` is `20` and `90°` is `90`.
 - There can be at most 64 levels of lists and objects, which is the limit of .NET.
-- JSON has no infinity, so writing `inf` raises an exception. Same for an optional value containing `undef`.
-- Tags, percentages, angles, ranges, functions and drawings have no equivalent in JSON. This is an error before the program runs. Convert them to another type first.
+- JSON has no infinity, and no undefined number, so writing `inf` or `undef` raises an exception. Use an optional type if there can be no value.
+- Tags, ranges, functions and drawings have no equivalent in JSON. This is an error before the program runs. Convert them to another type first.
 
 When the content is not known in advance, use the type `json`. Its numbers are of type `float`:
 
