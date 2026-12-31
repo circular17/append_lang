@@ -13,6 +13,14 @@ people formatJson \ print
 let wrong: [person] | err = "[{{""name"": ""Ada"", ""age"": ""old""}}]" parseJson
 wrong | #err @message -> message print | _ -> ()
 
+// A type can contain itself, so a whole tree is read at once
+type folder = {. name: string, folders: [folder] = [] }
+func f: folder 'total' -> int => 1 + (f.folders map total \ sum)
+
+let tree = "{{""name"": ""music"", ""folders"": [{{""name"": ""jazz""}}, {{""name"": ""rock""}}]}}"
+let music: folder = tree parseJson \ recover {. name = "" }
+"{music.name}: {music total} folders" print
+
 // When the content is not known in advance, the type json can contain anything
 func j: json 'describe' -> string
   | #null -> "nothing"

@@ -63,6 +63,11 @@ namespace Append
         private readonly Dictionary<TagTypeDef, (ASTTypeDef Definition, TypeId Id)> _incomplete = [];
 
         /// <summary>
+        /// Same for the records containing themselves
+        /// </summary>
+        private readonly Queue<(ASTTypeDef Definition, RecordTypeDef Type)> _incompleteRecords = [];
+
+        /// <summary>
         /// Tags of the types defined in the program
         /// </summary>
         private readonly HashSet<Tag> _definedTags = [];
@@ -204,6 +209,8 @@ namespace Append
                     restore();
                 _followed.Clear();
                 _incomplete.Clear();
+                _incompleteRecords.Clear();
+                _comparedTypes.Clear();
                 _isCompleting = false;
             };
 
@@ -1669,13 +1676,16 @@ namespace Append
 
             // The ones that can contain themselves are created first, without their content.
             // The other ones are just names, given to a type when it is known.
-            foreach (var definition in definitions.Where(IsCreatedFirst).ToArray())
+            var createdFirst = definitions.Where(IsCreatedFirst).ToArray();
+            foreach (var definition in createdFirst)
                 CreateIncomplete(definition);
             CompleteAll();
+            foreach (var definition in createdFirst)
+                CheckValueExists(FindType(definition.Name, definition), definition);
             foreach (var definition in main == _library ? [] : definitions)
                 _definedTags.UnionWith(FindTagType(FindType(definition.Name, definition))?.Tags ?? []);
             foreach (var definition in genericDefinitions)
-                FindType(string.Join("-", [.. definition.FreeNames.Select(OpaqueTypeDef.NameFor), definition.Name]), definition);
+                CheckValueExists(FindType(string.Join("-", [.. definition.FreeNames.Select(OpaqueTypeDef.NameFor), definition.Name]), definition), definition);
 
             // the types of the calculated fields are found at the end, as they can refer to the type itself
             foreach (var function in definitions.Concat(genericDefinitions).SelectMany(d => d.Calculations.Concat(d.Defaults)))
@@ -1687,10 +1697,17 @@ namespace Append
         }
 
         private bool IsCreatedFirst(ASTTypeDef definition)
-            => (IsChoice(definition) || definition.TypeNames[0].StartsWith('#')) && ContainsItself(definition);
+            => (IsChoice(definition) || IsTag(definition) || IsRecord(definition)) && ContainsItself(definition);
 
         private void CreateIncomplete(ASTTypeDef definition)
         {
+            if (IsRecord(definition))
+            {
+                definition.IsRecursive = true;
+                var fieldNames = FindFieldOrder([.. TypeName.SplitFields(definition.TypeNames[0]).Select(f => f.Name)]);
+                _incompleteRecords.Enqueue((definition, AddDistinctRecord(definition, fieldNames, new TypeId[fieldNames.Length])));
+                return;
+            }
             var type = new TagTypeDef(definition.Name);
             var id = Types.AddRefType(type);
             GlobalScope.AddType(id, type);
@@ -1707,16 +1724,64 @@ namespace Append
             if (_isCompleting)
                 return;
             _isCompleting = true;
-            while (_incomplete.Count > 0)
-                Complete(_incomplete.Keys.First());
+            while (true)
+                if (_incomplete.Count > 0)
+                    Complete(_incomplete.Keys.First());
+                else if (_incompleteRecords.TryDequeue(out var record))
+                    ((RecordTypeDef)Types.GetTypeDef(FindType(record.Definition.TypeNames[0], record.Definition))).FieldTypes.CopyTo(record.Type.FieldTypes, 0);
+                else
+                    break;
             _isCompleting = false;
         }
 
+        private RecordTypeDef AddDistinctRecord(ASTTypeDef definition, string[] fieldNames, TypeId[] fieldTypes)
+        {
+            var record = new RecordTypeDef(definition.Name, fieldNames, fieldTypes) { Definition = definition };
+            var id = Types.AddRefType(record);
+            GlobalScope.AddType(id, record);
+            NativeTypes.AddCommonFunctions(Types, GlobalScope, id);
+            return record;
+        }
+
+        /// <summary>
+        /// Checks that a type containing itself can end, for example with an empty list
+        /// </summary>
+        private void CheckValueExists(TypeId type, ASTTypeDef definition)
+        {
+            HashSet<TypeId> existing = [], current = [];
+            if (Exists(type))
+                return;
+            var hint = "";
+            if (Types.GetTypeDef(type) is RecordTypeDef record && Array.FindIndex(record.FieldTypes, t => !Exists(t)) is >= 0 and var index)
+                hint = $" The field '{record.FieldNames[index]}' could be of type {TypeName.WithSuffix(NameOf(record.FieldTypes[index]), OutcomeTypeDef.OptionalSuffix)}.";
+            throw new CompileException($"The type '{definition.Name}' always needs itself, so it can have no value.{hint}", definition.Position);
+
+            bool Exists(TypeId id)
+            {
+                if (id == TypeId.None || existing.Contains(id))
+                    return true;
+                if (!current.Add(id))
+                    return false;
+                var exists = Types.GetTypeDef(id) switch
+                {
+                    TagTypeDef choice => choice.Tags.Any(t => Exists(t.ContentType)) || choice.Others.Any(Exists),
+                    TupleTypeDef or RecordTypeDef => Types.GetTypeDef(id).Parameters.All(Exists),
+                    _ => true
+                };
+                current.Remove(id);
+                if (exists)
+                    existing.Add(id);
+                return exists;
+            }
+        }
+
         private static bool IsChoice(ASTTypeDef definition) => definition.TypeNames.Length > 1;
+        private static bool IsTag(ASTTypeDef definition) => !IsChoice(definition) && definition.TypeNames[0].StartsWith('#');
+        private static bool IsRecord(ASTTypeDef definition) => !IsChoice(definition) && definition.TypeNames[0].StartsWith("{.");
 
         /// <summary>
         /// Whether a type refers to itself. When it is just a tag, going through a choice 
-        /// does not count, as the choice is itself created first.
+        /// does not count, as the choice is itself created first. Same for a record going through a choice or a tag.
         /// </summary>
         private bool ContainsItself(ASTTypeDef definition)
         {
@@ -1726,7 +1791,8 @@ namespace Append
                 foreach (var name in current.TypeNames.SelectMany(TypeName.FindNames))
                     if (name == definition.Name)
                         return true;
-                    else if ((_definitions.TryGetValue(name, out var used) || _genericDefinitions.TryGetValue(name, out used)) && (IsChoice(definition) || !IsChoice(used)) && known.Add(name))
+                    else if ((_definitions.TryGetValue(name, out var used) || _genericDefinitions.TryGetValue(name, out used)) 
+                        && (IsChoice(definition) || !IsChoice(used) && !(IsRecord(definition) && IsTag(used))) && known.Add(name))
                         remaining.Push(used);
             return false;
         }
@@ -1751,7 +1817,7 @@ namespace Append
         }
 
         private static CompileException ContainsItselfWithoutTag(ASTTypeDef definition)
-            => new($"The type '{definition.Name}' cannot contain itself without a tag.", definition.Position);
+            => new($"The type '{definition.Name}' cannot contain itself without a record or a tag.", definition.Position);
 
         /// <summary>
         /// Finds all what is accepted by one of the types: tags and other types
@@ -1891,10 +1957,18 @@ namespace Append
         {
             if (from == to || from == TypeId.None || to == TypeId.None)
                 return false;
+            if (FindTagType(to) is TagTypeDef choice)
+            {
+                if (!_comparedTypes.Add((from, to)))
+                    return true; // both contain themselves, so it depends on the rest
+                var accepted = FindTagType(from) is TagTypeDef original 
+                    ? original.Tags.All(choice.Tags.Contains) && original.Others.All(t => FindChosenType(t, choice) != TypeId.None)
+                    : FindChosenType(from, choice) != TypeId.None;
+                _comparedTypes.Remove((from, to));
+                return accepted;
+            }
             return (Types.GetTypeDef(from), Types.GetTypeDef(to)) switch
             {
-                (TagTypeDef a, TagTypeDef b) => a.Tags.All(b.Tags.Contains) && a.Others.All(t => FindChosenType(t, b) != TypeId.None),
-                (_, TagTypeDef b) => FindChosenType(from, b) != TypeId.None,
                 (ListTypeDef a, ListTypeDef b) => AreContentsAccepted([a.ElementType], [b.ElementType]),
                 (DictionaryTypeDef a, DictionaryTypeDef b) => AreContentsAccepted(a.Parameters, b.Parameters),
                 (TupleTypeDef a, TupleTypeDef b) => AreContentsAccepted(a.ElementTypes, b.ElementTypes),
@@ -1904,6 +1978,11 @@ namespace Append
                 _ => false
             };
         }
+
+        /// <summary>
+        /// Types that are being compared with a choice
+        /// </summary>
+        private readonly HashSet<(TypeId From, TypeId To)> _comparedTypes = [];
 
         /// <summary>
         /// Type among the ones without tag of a choice that a value of the given type will have, or None
@@ -1931,12 +2010,17 @@ namespace Append
         /// Whether no other type can be converted to this one, so that the values always have exactly this type
         /// </summary>
         private bool IsPrecise(TypeId type)
-            => Types.GetTypeDef(type) switch
+        {
+            HashSet<TypeId> known = [];
+            return Visit(type);
+
+            bool Visit(TypeId id) => !known.Add(id) || Types.GetTypeDef(id) switch
             {
                 TagTypeDef => false,
-                FunctionTypeDef function => function.Parameters.Append(function.ReturnType).All(IsPrecise),
-                TypeDef other => other.Parameters.All(IsPrecise)
+                FunctionTypeDef function => function.Parameters.Append(function.ReturnType).All(Visit),
+                TypeDef other => other.Parameters.All(Visit)
             };
+        }
 
         /// <summary>
         /// Adds the types that are possible in a choice
@@ -2251,7 +2335,8 @@ namespace Append
                 if (expected.FieldTypes[i] != actual.FieldTypes[i] && !IsConvertible(actual.FieldTypes[i], expected.FieldTypes[i]))
                     return $" The field '{expected.FieldNames[i]}' is of type {NameOf(expected.FieldTypes[i])}.";
             if (expected.Definition != null && actual.Definition != null)
-                return " They have the same data, but not the same " + (expected.Definition.Calculations.Length + actual.Definition.Calculations.Length > 0 
+                return expected.Definition.IsRecursive || actual.Definition.IsRecursive ? " A type containing itself is different from the other ones."
+                    : " They have the same data, but not the same " + (expected.Definition.Calculations.Length + actual.Definition.Calculations.Length > 0 
                     ? "calculated fields." : "default values.");
             return "";
         }
@@ -3425,11 +3510,8 @@ namespace Append
                 if (definition.IsDistinct)
                 {
                     var data = (RecordTypeDef)Types.GetTypeDef(FindType(definition.TypeNames[0], definition));
-                    var record = new RecordTypeDef(name, data.FieldNames, data.FieldTypes) { Definition = definition };
-                    var id = Types.AddRefType(record);
-                    GlobalScope.AddType(id, record);
-                    NativeTypes.AddCommonFunctions(Types, GlobalScope, id);
-                    return id;
+                    AddDistinctRecord(definition, data.FieldNames, data.FieldTypes);
+                    return FindType(name, node);
                 }
                 var type = IsChoice(definition) ? FindChoiceType(FindPossibilities(definition.TypeNames, $"'{name}'", definition), name)
                     : FindType(definition.TypeNames[0], definition);
