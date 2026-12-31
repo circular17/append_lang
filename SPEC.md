@@ -1387,6 +1387,45 @@ If the content has a known form but any depth, a [type containing itself](#types
 
 The type `json` can also be the type of a field. Another choice of types is possible, like `int | string`, if they are different in JSON.
 
+## Web server
+
+A server is a function that receives a `request` and gives a `response`. `serve` starts it on a port:
+
+```
+func r: request 'answer' -> response
+  | {. path = [] } -> #html "<h1>Welcome</h1>"
+  | {. method = #get, path = ["hello", @name] } -> #text "Hello {name}!"
+  | {. method = #get, path = ["people", @id] } ->
+      (id parseInt | #ok @n -> n showPerson | #none -> #badRequest "A number is needed.")
+  | _ -> #notFound
+
+'answer' serve 8080 \ require       // http://localhost:8080/
+```
+
+| Field of `request` | Type | |
+|---|---|---|
+| `method` | `#get \| #post \| #put \| #patch \| #delete` | `#get` by default. For `HEAD`, the function receives `#get`. For the other ones, the server answers by itself that they are not available. |
+| `path` | `[string]` | the parts of the path, already decoded: `/people/5` is `["people", "5"]` and `/` is `[]` |
+| `query` | `[string -> string]` | what is after `?`: `?page=2` is `["page" -> "2"]`. Empty by default. |
+| `body` | `string` | the content that is sent, in UTF-8. Empty by default. |
+
+| `response` | |
+|---|---|
+| `#text string`, `#html string`, `#json string` | the content, for example `#json (people formatJson)` |
+| `#redirect string` | goes to another address |
+| `#badRequest string` | the request is not correct (400) |
+| `#notFound` | there is nothing at this address (404) |
+| `#error (int, string)` | another error, with a number from 400 to 599 |
+
+- [people.ap](dotnetvm/sample/web/people.ap) is a complete example.
+- Thanks to the default values, the function can be tried without a server: `{. path = ["hello", "Zoe"] } answer`.
+- The function is called for one request at a time, so there is no conflict between them. A long calculation makes the other ones wait.
+- An exception does not stop the server. The answer is an error 500 without details, and the message is written in the console.
+- `serve` waits for requests until the program is interrupted with Ctrl+C. It gives an error if the port is already used.
+- The server only accepts requests from the same computer, at the address `localhost`.
+- What is in a request can come from anyone. In particular, compare the name of a file with the ones that are allowed before reading it, and do not put a text from a request directly in `#html`. A path with `..` is refused.
+- As any function given as a value, it cannot modify the variables of the program. It can write files.
+
 ## Console
 
 Without a program, `Append.exe` opens a console. Each instruction is run at once, and its value is written, with all its details.

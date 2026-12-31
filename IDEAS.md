@@ -43,15 +43,13 @@ Decide how programs could call external libraries, including .NET APIs, and how 
 
 ## Web server
 
-Like `play`, a server could keep a state. A function would receive the state and a request, and give a response and the new state.
+`answer serve port` handles one request at a time. It could be extended:
 
-```
-startData serve {. port = 8080, answer = answerRequest }
-```
-
-- Pattern matching on the path as a list already works, for example `| ["hello", @name] -> ...`.
-- Handling one request at a time is simple. Is it enough?
-- JSON can already be read into a record and written.
+- **Keep a state between the requests.** A function given as a value cannot modify the variables of the program. Like with `play`, the function could receive the state and give the new one. If an exception happens, the state would stay as it was.
+- Accept requests from other computers, headers and cookies, and send files such as images.
+- Read the fields of a form, which are written like a query.
+- Insert a text in HTML without risk.
+- Several threads. What would happen to the state?
 
 ## JSON
 

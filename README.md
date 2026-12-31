@@ -21,6 +21,7 @@ dotnet run -- ../sample/window/ball.ap        # the same with an animation
 dotnet run -- ../sample/window/clock.ap       # a clock, with angles
 dotnet run -- ../sample/window/sea.ap         # fills the window, whatever its size
 dotnet run -- ../sample/window/apple.ap       # a game, with the keyboard and the mouse
+dotnet run -- ../sample/web/people.ap        # a web server
 dotnet run -- --test                     # runs the tests with .NET optimizations
 dotnet run -- --reference --test         # runs the same tests with the Append implementations
 ```

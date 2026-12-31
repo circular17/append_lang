@@ -60,6 +60,7 @@ namespace Append.Test
             TestListCalculations();
             TestExpectedResult();
             TestJson();
+            TestServer();
             TestLoopIndex();
             TestLoopOnDictionary();
             TestCodepoints();
@@ -1957,6 +1958,141 @@ namespace Append.Test
             Fails("type a = {. b: [float], c: [string -> {. d: float }] }\nlet x: a = {. b = [1], c = [\"x y\" -> {. d = undef }] }\nx formatJson", 
                 "line 3, column 3: c.x y.d: undef cannot be written in JSON. Use an optional type if there can be no value.");
             Fails("[5%, -inf percent] formatJson", "line 1, column 20: [1]: -inf cannot be written in JSON.");
+        }
+
+        /// <summary>
+        /// Real requests to a server, which is stopped afterwards
+        /// </summary>
+        private void TestServer()
+        {
+            Compare("path", "a|b c|d/e|é", string.Join('|', Web.WebServer.ReadPath("/a//b%20c/d%2Fe/%C3%A9/")!));
+            Compare("empty path", "", string.Join('|', Web.WebServer.ReadPath("/")!));
+            foreach (var path in new[] { "/a/../b", "/a/%2e%2E/b", "/a/..%5Cb", "/x%2F../b", "/.", "/a%00" })
+                Compare(path, "refused", Web.WebServer.ReadPath(path) == null ? "refused" : "accepted");
+            Compare("dots", "a..b|...", string.Join('|', Web.WebServer.ReadPath("/a..b/...")!));
+            Compare("query", "a=1|b=x y&z|c=|=d", string.Join('|', Web.WebServer.ReadQuery("a=1&b=x+y%26z&c&=d").Select(q => $"{q.Key}={q.Value}")));
+            Compare("address", "/caf%C3%A9?a=%20b%0D%0A", Web.WebFunctions.EncodeAddress("/café?a=%20b\r\n"));
+
+            const string Answer = """
+                func r: request 'answer' -> response
+                  | {. path = [] } -> #html "<b>home</b>"
+                  | {. method = #get, path = ["hello", @name], query = @query } -> #text "Hello {name}{query["end"] default "."}"
+                  | {. method = #post, path = ["double"], body = @body } ->
+                      (body parseInt | #ok @n -> #json (n * 2 \ formatJson) | #none -> #badRequest "Not a number")
+                  | {. method = #delete, path = ["files", ...@rest] } -> #text "{rest}"
+                  | {. path = ["old"] } -> #redirect "/new page"
+                  | {. path = ["busy"] } -> #error (503, "Later")
+                  | {. path = ["wrong"] } -> #error (200, "")
+                  | {. path = ["fail"] } -> #text ([1][5] string)
+                  | _ -> #notFound
+
+                """;
+            Compare("requests", """
+                200 text/html <b>home</b>
+                200 text/plain Hello Zoé.
+                200 text/plain Hello a b!
+                200 application/json 42
+                400 text/plain Not a number
+                404 text/plain Not found.
+                200 text/plain ["a", "b"]
+                303 text/plain /new%20page 
+                503 text/plain Later
+                500 text/plain The server could not answer.
+                500 text/plain The server could not answer.
+                200 text/html 
+                501 text/plain This method is not available.
+                400 text/plain The content is not a text in UTF-8.
+                200 text/html <b>home</b>
+                started
+                GET /wrong: The number of an error goes from 400 to 599, but it is 200.
+                GET /fail: There is no element 5: the list goes from 0 to 0.
+                #done
+
+                """.ReplaceLineEndings("\n"),
+                Serve(Answer + "let result = 'answer' serve PORT\nresult print", "GET /", "GET /hello/Zo%C3%A9", "GET /hello/a%20b?end=%21", "POST /double 21", "POST /double x", "GET /double", 
+                    "DELETE /files/a/b", "GET /old", "GET /busy", "GET /wrong", "GET /fail", "HEAD /", "OPTIONS /", "POST /double \u00ff", "GET /"));
+            Compare("lambda", "200 text/plain #put, [\"a\"], [\"b\" -> \"\"], c\n200 text/plain #patch, [], [], \nstarted\n", 
+                Serve("(@r => #text \"{r.method}, {r.path}, {r.query}, {r.body}\") serve PORT \\ require", "PUT /a?b c", "PATCH /"));
+            // the variables that are kept, 'return' and errors that are handled in the function
+            Compare("inside a function", "200 text/plain a1\n200 text/plain b\nstarted\n5\n", 
+                Serve("func port: int 'start' -> int | err {\n let k = 1\n (@r => {\n  r.path isEmpty ? return #text \"a{k}\"\n  ([1][3] string) except \"b\" \\ (@s => #text s)\n }) serve port \\ require\n 5\n}\nPORT start \\ print".Replace(" \\ (@s => #text s)", " | @s -> #text s"), 
+                    "GET /", "GET /x"));
+            Compare("used port", "200 text/plain a\nstarted\n#err \"The port PORT is already used.\"\n",
+                Serve("(@r => { (@q => #text \"b\") serve PORT \\ print\n#text \"a\" }) serve PORT \\ require", "GET /"));
+
+            Gives("func r: request 'answer' -> response => #text r.body\n{. path = [] } answer", "#text \"\"");
+            Gives("func r: request 'answer' -> response => #notFound\n'answer' serve 0", "#err \"A port goes from 1 to 65535, but it is 0.\"");
+            Fails("func r: request 'answer' -> response => #notFound\n'answer' serve 0 \\ require", null);
+            Fails("func r: request 'answer' -> response\n | {. method = #gte } -> #notFound\n | _ -> #notFound", null);
+            Fails("func r: request 'answer' -> response\n | {. path = [\"a\"] } -> #notFound", null);
+            Fails("var n = 0\nfunc r: request 'answer' -> response {\n n += 1\n #text \"{n}\"\n}\n'answer' serve 80 \\ require", 
+                "line 6, column 1: The function 'answer' cannot be used as a value, because it modifies 'n', which is defined outside of it.");
+        }
+
+        /// <summary>
+        /// Gives the answers to the requests "METHOD /path body", then what is written by the server and the program
+        /// </summary>
+        private string Serve(string source, params string[] requests)
+        {
+            using (var free = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0))
+            {
+                free.Start();
+                source = source.Replace("PORT", ((System.Net.IPEndPoint)free.LocalEndpoint).Port.ToString());
+            }
+            var text = "";
+            var log = "";
+            var port = 0;
+            var (onStarted, writeLog, output) = (Web.WebServer.OnStarted, Web.WebServer.Log, Console.Out);
+            using var written = new StringWriter { NewLine = "\n" };
+            Task? client = null;
+            try
+            {
+                Web.WebServer.Log = message => log += message + "\n";
+                Web.WebServer.OnStarted = (server, number) =>
+                {
+                    port = number;
+                    log += "started\n";
+                    client = Task.Run(async () =>
+                    {
+                        try
+                        {
+                            await SendAll(number);
+                        }
+                        finally
+                        {
+                            server.Stop();
+                        }
+                    });
+                };
+                Console.SetOut(written);
+                new VMApplication(optimize).RunSource(source);
+                client?.Wait();
+            }
+            catch (Exception e)
+            {
+                log += $"{e.GetType().Name} {e.Message}\n";
+            }
+            finally
+            {
+                Console.SetOut(output);
+                (Web.WebServer.OnStarted, Web.WebServer.Log) = (onStarted, writeLog);
+            }
+            return (text + log + written).Replace(port.ToString(), "PORT");
+
+            async Task SendAll(int number)
+            {
+                using var client = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(20) };
+                foreach (var request in requests)
+                {
+                    var parts = request.Split(' ', 3);
+                    using var message = new HttpRequestMessage(new(parts[0]), $"http://localhost:{number}{parts[1]}");
+                    if (parts.Length == 3)
+                        message.Content = new ByteArrayContent(parts[2] == "\u00ff" ? [0xff] : System.Text.Encoding.UTF8.GetBytes(parts[2]));
+                    using var response = await client.SendAsync(message);
+                    var address = response.Headers.TryGetValues("Location", out var values) ? values.First() + " " : "";
+                    text += $"{(int)response.StatusCode} {response.Content.Headers.ContentType?.MediaType} {address}{await response.Content.ReadAsStringAsync()}\n";
+                }
+            }
         }
 
         private void TestListCalculations()
