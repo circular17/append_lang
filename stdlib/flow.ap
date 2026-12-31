@@ -99,3 +99,51 @@ any T func xs: T-flow 'list' -> [T] {
 }
 
 any T func xs: T-flow 'count' -> int => xs reduce 0; (@n; _ => n + 1)
+
+// Each calculation goes through the flow only once, as its values may be long to obtain.
+any T like int func xs: T-flow 'sum' -> T {
+  let zero: T = 0
+  xs reduce zero; '+'
+}
+func xs: percent-flow 'sum' -> percent => xs reduce 0%; '+'
+func xs: angle-flow 'sum' -> angle => xs reduce 0°; '+'
+
+any T like int func xs: T-flow 'min' -> T {
+  var result: T = undef
+  var started = no
+  xs loop @x {
+    result := started ? result min x else x
+    started := yes
+  }
+  result
+}
+
+any T like int func xs: T-flow 'max' -> T {
+  var result: T = undef
+  var started = no
+  xs loop @x {
+    result := started ? result max x else x
+    started := yes
+  }
+  result
+}
+
+any T like float func xs: T-flow 'average' -> T {
+  var total: T = undef
+  var n = 0
+  xs loop @x {
+    total := n = 0 ? x else total + x
+    n += 1
+  }
+  total / n
+}
+
+func xs: int-flow 'average' -> float {
+  var total = 0
+  var n = 0
+  xs loop @x {
+    total += x
+    n += 1
+  }
+  total / n
+}

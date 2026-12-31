@@ -964,7 +964,7 @@ grid[1][0] := 9
 
 ### Calculations on a list
 
-These functions apply to a list of numbers, or to a range:
+These functions apply to a list of numbers, a range or a [flow](#flows):
 
 | Function | | Empty list |
 |---|---|---|
@@ -1111,6 +1111,7 @@ The type is written `int-flow`, like any [generic type](#generics).
 | `f first` | optional value, calculating only what is needed to find it |
 | `f isEmpty` | whether there is no value, in the same way |
 | `f list`, `f count`, `f reduce 0; '+'` | go through all the values, so they never finish if the flow has no end |
+| `f sum`, `f average`, `f min`, `f max` | [calculations](#calculations-on-a-list), going through all the values once |
 | `f loop ...` | goes through the values, until `break` or `return` |
 
 - **A flow describes how to obtain the values, and does not keep them.** It starts again each time it is used, so it is possible to count the values and then go through them. They are calculated twice, and a function using `print` or `random` is called twice. To calculate them only once, make a list.
