@@ -8,7 +8,7 @@ ages["Ada"] print
 ages["Bob"] print
 ages["Bob"] default 0 + 1 \ print
 
-ages loop (@name, @age) { "{name} is {age}" print }
+ages loop @name -> @age { "{name} is {age}" print }
 ages where (_, @age) => age > 18 \ keys \ print
 ages without "Tim" \ print
 
@@ -23,7 +23,7 @@ counts sort (_, @a); (_, @b) => a > b \ loop (@word, @count) {
 // It works for any types
 any K, V func d: [K -> V] 'swap' -> [V -> K] {
   var result: [V -> K]
-  d loop (@key, @value) { result[value] := key }
+  d loop @key -> @value { result[value] := key }
   result
 }
 ["one" -> 1, "two" -> 2] swap \ print

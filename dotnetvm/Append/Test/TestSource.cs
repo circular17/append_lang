@@ -58,6 +58,7 @@ namespace Append.Test
             TestTakeAndSkip();
             TestListCalculations();
             TestLoopIndex();
+            TestLoopOnDictionary();
             TestCodepoints();
             TestParsing();
             TestCultures();
@@ -1749,6 +1750,23 @@ namespace Append.Test
             Gives("let x = 1.5\nlet n = 2\n(n clamp 0; x, 30% clamp 0%; 20%, 30° clamp 45°; 90°)", "(1.5, 20%, 45°)");
             Gives("(5 clamp 10; 0, 5 clamp 2; 2, 1° clamp 2°; 0°)", "(undef, 2, undef)");
             Gives("(undef clamp 0; 1, 0 clamp undef; 1, 0 clamp 1; undef)", "(undef, undef, undef)");
+        }
+
+        private void TestLoopOnDictionary()
+        {
+            const string D = "let d = [\"a\" -> 1, \"b\" -> 2]\n";
+            Prints(D + "d loop @key -> @value { \"{key} = {value}\" print }", "a = 1\nb = 2\n");
+            Prints(D + "d loop _ -> @v { v print }\nd loop @k -> _ { k print }", "1\n2\na\nb\n");
+            Prints(D + "d loop @k -> @v; @i {\n i = 0 ? next\n (k, v, i) print\n}", "(\"b\", 2, 1)\n");
+            Prints("[(1, 2) -> (3, 4)] loop (@a, @b) -> (@c, @d)\n{ (a, b, c, d) print }", "(1, 2, 3, 4)\n");
+            Prints(D + "func n: int 'f'\n | 0 -> d loop @k -> @v { v print }\n | _ -> 5 print\n0 f\n1 f", "1\n2\n5\n");
+            Prints(D + "d loop (@k, @v) { k print }", "a\nb\n");
+            const string OnlyLoop = "'@key -> @value' is only for the instructions of a loop. A function receives the pair: '(@key, @value) => ...'.";
+            Fails(D + "d loop @k -> @v => v print", "line 2, column 11: " + OnlyLoop);
+            Fails(D + "d where @k -> @v => v > 1", "line 2, column 12: " + OnlyLoop);
+            Fails(D + "d loop @k -> @k { k print }", "line 2, column 14: There are several captures named '@k'.");
+            Fails("[(1, 2)] loop @a -> @b { a print }", "line 1, column 15: '@key -> @value' is for a dictionary but the value is of type [(int, int)]. Write a tuple: '(@a, @b)'.");
+            Fails("[1] loop @a -> @b { a print }", "line 1, column 10: '@key -> @value' is for a dictionary but the value is of type [int].");
         }
 
         private void TestLoopIndex()

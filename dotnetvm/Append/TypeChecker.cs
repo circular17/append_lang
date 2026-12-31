@@ -1262,6 +1262,9 @@ namespace Append
                 }
             }
 
+            if (loop.Pattern is PairPattern && FindDictionary(sourceType) == null)
+                throw new CompileException("'@key -> @value' is for a dictionary but the value is of type " 
+                    + $"{NameOf(sourceType)}." + (Types.GetTypeDef(itemType) is TupleTypeDef ? " Write a tuple: '(@a, @b)'." : ""), loop.Pattern.Position);
             var captures = loop.Pattern == null ? [] : Destructure(loop.Pattern, item, itemType, scope, loopScope, context);
             Variable? indexVariable = null;
             if (loop.IndexCapture != null)

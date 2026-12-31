@@ -1042,8 +1042,10 @@ ages["Tim"] := 12                // adds the key or changes its value
 ages ++= ["Bob" -> 20]           // adds several ones, replacing the same keys
 ages \= without "Bob"
 
-ages loop (@name, @age) { "{name}: {age}" print }
+ages loop @name -> @age { "{name}: {age}" print }
 ```
+
+`@name -> @age` is only for a loop on a dictionary. A function receives each pair as a tuple: `ages where (_, @age) => age > 18`. The same goes for a list of pairs, for example after `sort`.
 
 Contrary to the index of a list, a key is often missing, so the value is optional. To change it according to its current value, `default` tells what to start with when it is missing:
 
@@ -1148,7 +1150,7 @@ results loop                         // the cases apply to each value
 
 The instructions of a loop are always between braces. An expression after `loop` is a function, which is called with each value: `a loop print`, `a loop @x => x print`, `a loop f`. What it returns is ignored. `a loop @x { ... }` is not a lambda but a part of the code around it, so it can modify its variables and use `break`, `next` and `return`. An existing function is called directly, so it can modify the variables outside of it as usual.
 
-The index comes after the element, as it is optional. It also applies to ranges, dictionaries and flows, for example `ages loop (@name, @age); @i { ... }`. If only the index is needed, write `a loop _; @i { ... }`. A function after `loop` only receives the element.
+The index comes after the element, as it is optional. It also applies to ranges, dictionaries and flows, for example `ages loop @name -> @age; @i { ... }`. If only the index is needed, write `a loop _; @i { ... }`. A function after `loop` only receives the element.
 
 `break` and `next` work the same way in all loops. The list is evaluated once, so changing it during the loop does not change what the loop goes through.
 

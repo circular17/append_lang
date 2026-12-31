@@ -407,18 +407,26 @@ namespace Append.Parsing
         private ASTLoop ParseLoop(ASTNode source)
         {
             var position = CurrentPosition;
-            if (IsIndexedLoop())
+            if (FindLoopNames() is var (hasValue, hasIndex))
             {
-                if (!TryPattern(out var element))
-                    throw new ParsingException("Pattern expected.");
-                ExpectToken(TokenKind.Semicolon);
-                SkipEOL();
-                TryToken(TokenKind.Capture, out string name);
+                var element = ParseLoopPattern();
+                if (hasValue)
+                {
+                    ExpectToken(TokenKind.SingleArrow);
+                    element = At(position, new PairPattern(element, ParseLoopPattern()));
+                }
+                var name = "";
+                if (hasIndex)
+                {
+                    ExpectToken(TokenKind.Semicolon);
+                    SkipEOL();
+                    TryToken(TokenKind.Capture, out name);
+                }
                 return new ASTLoop(source, ParseLoopBody())
                 {
                     Capture = (element as CapturePattern)?.Name,
                     Pattern = element is CapturePattern or AnyPattern ? null : element,
-                    IndexCapture = name[1..]
+                    IndexCapture = hasIndex ? name[1..] : null
                 };
             }
             if (SkipPattern(_index) is int end && !IsLambda())
@@ -431,7 +439,7 @@ namespace Append.Parsing
             }
 
             var isLambda = IsToken(TokenKind.Capture) && (IsToken(TokenKind.DoubleArrow, _index + 1)
-                || IsToken(TokenKind.Colon, _index + 1) || IsToken(TokenKind.Semicolon, _index + 1));
+                || IsToken(TokenKind.Colon, _index + 1) || IsToken(TokenKind.Semicolon, _index + 1) || IsToken(TokenKind.SingleArrow, _index + 1));
             if (!isLambda && TryToken(TokenKind.Capture, out string capture))
                 return new ASTLoop(source, ParseLoopBody()) { Capture = capture[1..] };
 
@@ -455,22 +463,42 @@ namespace Append.Parsing
                 new ASTMatch(new ASTConst(Value.Void), cases) { IsLoopBody = true }));
         }
 
+        private Pattern ParseLoopPattern() 
+            => TryPattern(out var pattern) ? pattern : throw new ParsingException("Pattern expected.");
+
         /// <summary>
-        /// Whether there is "@x; @i {" at the current position, where the second name is the index.
+        /// Looks for "@key -> @value {", "@x; @i {" or both at the current position, where the last name is the index.
         /// With "=>", it would be a lambda.
         /// </summary>
-        private bool IsIndexedLoop()
+        private (bool HasValue, bool HasIndex)? FindLoopNames()
         {
-            var index = IsToken(TokenKind.Capture) || IsToken(TokenKind.AnyValue) ? _index + 1 : SkipPattern(_index) ?? -1;
-            if (index < 0 || !IsToken(TokenKind.Semicolon, index++))
-                return false;
-            while (IsToken(TokenKind.EndOfLine, index))
-                index++;
-            if (!IsToken(TokenKind.Capture, index++))
-                return false;
-            while (IsToken(TokenKind.EndOfLine, index))
-                index++;
-            return IsToken(TokenKind.OpenBrace, index);
+            if (SkipName(_index) is not int index)
+                return null;
+            var hasValue = IsToken(TokenKind.SingleArrow, index);
+            if (hasValue)
+            {
+                if (SkipName(index + 1) is not int end)
+                    return null;
+                index = end;
+            }
+            var hasIndex = IsToken(TokenKind.Semicolon, index);
+            if (hasIndex)
+            {
+                index = SkipLines(index + 1);
+                if (!IsToken(TokenKind.Capture, index++))
+                    return null;
+            }
+            return (hasValue || hasIndex) && IsToken(TokenKind.OpenBrace, SkipLines(index)) ? (hasValue, hasIndex) : null;
+
+            int? SkipName(int index)
+                => IsToken(TokenKind.Capture, index) || IsToken(TokenKind.AnyValue, index) ? index + 1 : SkipPattern(index);
+
+            int SkipLines(int index)
+            {
+                while (IsToken(TokenKind.EndOfLine, index))
+                    index++;
+                return index;
+            }
         }
 
         private const string LoopBodyExpected = "The instructions of a loop are written between braces: 'loop { ... }'.";
@@ -2018,6 +2046,8 @@ namespace Append.Parsing
                         pattern = At(parameterPosition, typeName == "" ? new AnyPattern() : new TypePattern(null, typeName));
                     parameters.Add(new Parameter(capture == "" ? "" : capture[1..], typeName, pattern));
                 } while (TryToken(TokenKind.Semicolon));
+            if (IsToken(TokenKind.SingleArrow))
+                throw new ParsingException("'@key -> @value' is only for the instructions of a loop. A function receives the pair: '(@key, @value) => ...'.");
             ExpectToken(TokenKind.DoubleArrow);
             SkipEOL();
 

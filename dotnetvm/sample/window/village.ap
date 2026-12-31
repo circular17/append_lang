@@ -15,7 +15,7 @@ var village = [
 ]
 
 let walls: [float -> drawingColor] = [60 -> #orange, 240 -> #pink, 420 -> #white, 600 -> #gray]
-walls loop (@x, @wall) {
+walls loop @x -> @wall {
   village ++= (x, 220) house wall
 }
 
