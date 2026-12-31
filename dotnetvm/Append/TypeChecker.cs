@@ -3039,6 +3039,10 @@ namespace Append
                 order = [.. order.OrderBy(i => Flexibility(call.Parameters[i]))];
             foreach (var i in order)
             {
+                if (i == 1 && call is { FunctionName: "first" or "last", Parameters: [_, ASTLambda { Parameters.Length: 1 } condition] } && FindList(types[0]) != null
+                    && scope.FindFunctions(call.FunctionName).Concat(scope.FindGenericFunctions(call.FunctionName)).All(IsBuiltIn))
+                    throw new CompileException($"The function after '{call.FunctionName}' compares two elements, like '<'. "
+                        + $"To find the {call.FunctionName} one for which a condition is true, write for example: a where @x => ... \\ {call.FunctionName}", condition.Position);
                 // the type of a lambda cannot be found if no function accepts the values that are before
                 if (i > 0 && call.Parameters[i] is ASTLambda && types[0] != TypeId.None && generic.Count == 0 && FindCandidates().Length == 0)
                     throw new CompileException($"There is no function '{call.FunctionName}' for ("
@@ -3051,6 +3055,10 @@ namespace Append
                 // first operand. The other operand can then use its exact type.
                 if (equality && types[1 - i] == TypeId.None)
                     suitable = [.. suitable.Where(t => t == TypeId.None || Types.GetTypeDef(t) is not FunctionTypeDef)];
+                // [] does not tell its type, so it is the one of the function of the program
+                if (suitable.Contains(TypeId.None) && call.Parameters[i] is ASTList { SubNodeCount: 0 }
+                    && FindCandidates().Where(f => !IsBuiltIn(f)).Select(f => f.Variables[i].TypeId).Distinct().ToArray() is { Length: > 0 } own)
+                    suitable = own;
                 // the value can be of another type than the ones that are known
                 suitable = suitable.Contains(TypeId.None) && call.Parameters[i] is not (ASTLambda or ASTFunctionRef) 
                     ? [] : [.. suitable.Where(t => t != TypeId.None)];

@@ -7,14 +7,14 @@ any T, U func (@a: T, @b: U) 'swap' => (b, a)
 (1, "a") swap \ print
 
 // With "like", it can do what is possible with an int, and works with similar types
-any T like int func list: [T] 'max' -> T? {
+any T like int func list: [T] 'greatest' -> T? {
   list count = 0 ? return #none
   var m = list[0]
   list loop @x { x > m ? m := x }
   #ok m
 }
-[3, 9, 2] max \ print
-["b", "z", "c"] max \ print
+[3, 9, 2] greatest \ print
+["b", "z", "c"] greatest \ print
 
 // It can receive a function
 any T, U func list: [T] 'convert' f: (T => U) -> [U] {

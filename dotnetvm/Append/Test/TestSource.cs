@@ -56,6 +56,7 @@ namespace Append.Test
             TestMissingPipe();
             TestSlice();
             TestTakeAndSkip();
+            TestListCalculations();
             TestCodepoints();
             TestParsing();
             TestCultures();
@@ -1748,6 +1749,47 @@ namespace Append.Test
             Gives("let x = 1.5\nlet n = 2\n(n clamp 0; x, 30% clamp 0%; 20%, 30° clamp 45°; 90°)", "(1.5, 20%, 45°)");
             Gives("(5 clamp 10; 0, 5 clamp 2; 2, 1° clamp 2°; 0°)", "(undef, 2, undef)");
             Gives("(undef clamp 0; 1, 0 clamp undef; 1, 0 clamp 1; undef)", "(undef, undef, undef)");
+        }
+
+        private void TestListCalculations()
+        {
+            Gives("([3, 1, 2] sum, [3, 1, 2] average, [3, 1, 2] min, [3, 1, 2] max)", "(6, 2.0, 1, 3)");
+            Gives("[1, 2] average", "1.5");
+            Gives("([1.5, 2] sum, [1.5, 2.5] average, [1.5, 2] min, [1.5, 2] max)", "(3.5, 2.0, 1.5, 2.0)");
+            Gives("let d: [decimal] = [0.1, 0.4]\n(d sum, d average, d min, d max)", "(0.5, 0.25, 0.1, 0.4)");
+            Gives("([20%, 35%] sum, [20%, 35%] average, [20%, 35%] min, [20%, 35%] max)", "(55%, 27.5%, 20%, 35%)");
+            Gives("([10°, 30°] sum, [10°, 30°] average, [10°, 30°] min, [10°, 30°] max)", "(40°, 20°, 10°, 30°)");
+            Gives("let e: [int] = []\n(e sum, e average, e min, e max)", "(0, undef, undef, undef)");
+            Gives("let e: [float] = []\n(e sum, e average, e min, e max)", "(0.0, undef, undef, undef)");
+            Gives("let e: [decimal] = []\n(e sum, e average, e min, e max)", "(0, undef, undef, undef)");
+            Gives("let e: [percent] = []\n(e sum, e average, e min, e max)", "(0%, undef, undef, undef)");
+            Gives("let e: [angle] = []\n(e sum, e average, e min, e max)", "(0°, undef, undef, undef)");
+            Gives("let e: [int] = []\ne max \\ finite \\ default 5", "5");
+            Gives("([1, undef] sum, [1, undef, 0] average, [1, undef, 0] min, [1, undef, 0] max)", "(undef, undef, undef, undef)");
+            Gives("let low: [int] = [-inf]\n([1, inf] average, [1, inf] min, low max)", "(inf, 1, -inf)");
+            Gives("(1..=4 \\ sum, 1..=4 \\ average, 1..=4 \\ min, 1..=4 \\ max)", "(10, 2.5, 1, 4)");
+            Gives("(1..<1 \\ sum, 1..<1 \\ average, 1..<1 \\ min, 1..<1 \\ max)", "(0, undef, undef, undef)");
+            Fails("1..=inf \\ sum", "line 1, column 11: 'reduce' would never end, as the range 1..=inf has no end.");
+            Gives("[[1, 2], [3]] map sum", "[3, 3]");
+            Gives("func l: [int] 'average' => 7\n[1] average", "7");
+            Fails("[\"a\"] sum", "line 1, column 7: 'sum' applies to numbers but the elements are of type string.");
+            Fails("[yes] average", "line 1, column 7: 'average' applies to numbers but the elements are of type bool.");
+            Fails("[\"a\"] min", "line 1, column 7: 'min' applies to numbers but the elements are of type string. To find the first one in order, write for example: a first '<'.");
+            Fails("[\"a\"] max", "line 1, column 7: 'max' applies to numbers but the elements are of type string. To find the last one in order, write for example: a last '<'.");
+
+            Gives("([\"b\", \"a\", \"c\"] first '<', [\"b\", \"a\", \"c\"] last '<')", "(#ok \"a\", #ok \"c\")");
+            Gives("let e: [string] = []\n(e first '<', e last '<')", "(#none, #none)");
+            Gives("[3, 1, 2] first '>' \\ default 0", "3");
+            // the same as a sort: equal elements stay in the same order, and undef is at the end
+            const string Pairs = "let xs = [(2, 1), (1, 2), (2, 3), (1, 4)]\n";
+            Gives(Pairs + "(xs first ((@a, _); (@b, _) => a < b), xs last ((@a, _); (@b, _) => a < b))", "(#ok (1, 2), #ok (2, 3))");
+            Gives(Pairs + "let f: ((int, int); (int, int) => bool) = (@a, _); (@b, _) => a < b\n(xs first f = (xs sort f \\ first)) & (xs last f = (xs sort f \\ last))", "yes");
+            Gives("([undef, 3, 1] first '<', [3, undef, 1] last '<', [undef, 3, 1] first '>')", "(#ok 1, #ok undef, #ok 3)");
+            Fails("[1, 2] first @x => x > 1", "line 1, column 14: The function after 'first' compares two elements, like '<'. "
+                + "To find the first one for which a condition is true, write for example: a where @x => ... \\ first");
+            Fails("[{. a = 1 }] last @.a", "line 1, column 19: The function after 'last' compares two elements, like '<'. "
+                + "To find the last one for which a condition is true, write for example: a where @x => ... \\ last");
+            Gives("any T func xs: [T] 'first' f: (T => bool) -> T? => xs where f \\ first\n[1, 2] first @x => x > 1", "#ok 2");
         }
 
         private void TestTakeAndSkip()

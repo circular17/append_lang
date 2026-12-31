@@ -16,12 +16,6 @@ func limit: int 'primes' -> [int] {
   result
 }
 
-func values: [int] 'sum' {
-  var total = 0
-  values loop @v { total += v }
-  total
-}
-
 let found = 30 primes
 found print
 // A slice must fit. Limit the requested size before taking it.

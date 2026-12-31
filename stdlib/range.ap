@@ -1,2 +1,7 @@
 func r: range 'at' index: int -> int? native
 func r: range 'isEmpty' -> bool => r count = 0
+
+func r: range 'sum' -> int => r reduce 0; '+'
+func r: range 'min' -> int => r isEmpty ? undef else (r reduce inf; 'min')
+func r: range 'max' -> int => r isEmpty ? undef else (r reduce (-inf); 'max')
+func r: range 'average' -> float => r sum / r count
