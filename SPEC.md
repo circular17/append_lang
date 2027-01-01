@@ -201,9 +201,26 @@ total / n \ finite                       // #ok 5.0, or #none if it is not a usu
 "a" ++ "b"                       // joins strings
 s ++= "c"
 "say ""hi"" {{x}}"               // double a quote or a brace to have it as is
+<< say "hi" {x} >>               // or write the text as it is
 ```
 
 Any expression giving an `int`, `float`, `bool` or `string` can be in braces, including one with strings. `++` only takes strings.
+
+Nothing has a meaning between `<<` and `>>`, neither quotes nor braces. This is practical for HTML or JSON:
+
+```
+let page = <<
+  <html>
+    <p class="big">Hello {you}</p>
+  </html>
+>>
+let ada: person = << {"name": "Ada", "age": 36} >> parseJson \ require
+```
+
+- The spaces and the new lines at the beginning and at the end are ignored: `<< <p>Hi</p> >>` is `"<p>Hi</p>"`.
+- The text can have several lines. The indentation that they have in common is removed, without counting what follows `<<` on the same line. In the text, the lines are separated by `#10`, whatever the program file uses.
+- If several `>` follow each other, the last two are the end: `<<<b>Hi</b>>>` is `"<b>Hi</b>"`. Otherwise the text cannot contain `>>`.
+- To insert a value, join the texts: `<< <p class="big"> >> ++ name ++ << </p> >>`.
 
 | Function | |
 |---|---|

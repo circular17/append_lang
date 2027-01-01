@@ -93,6 +93,7 @@ namespace Append.Test
             TestTagErrors();
             TestLogic();
             TestStrings();
+            TestRawTexts();
             TestFunctions();
             TestNestedFunctions();
             TestFormatting();
@@ -3805,6 +3806,45 @@ namespace Append.Test
             Gives("func a: int 'f' b: string => \"{a}{b}\"\n\"<{1 f \"x\"}>\"", "\"<1x>\"");
             Gives("func a: int 'f' {\n \"x{a > 5 ? return \"big\" else a}\"\n}\n6 f ++ 1 f", "\"bigx1\"");
             Prints("var n = 2\n\"{n} * 2 = {n * 2}\" print", "2 * 2 = 4\n");
+        }
+
+        /// <summary>
+        /// Texts between "&lt;&lt;" and ">>"
+        /// </summary>
+        private void TestRawTexts()
+        {
+            Gives("<<abc>>", "\"abc\"");
+            Gives("<< <html> ... </html> >>", "\"<html> ... </html>\"");
+            Gives("<<\t a  b \t>>", "\"a  b\"");
+            Gives("<<>> isEmpty & << >> isEmpty", "yes");
+            Gives("<<a>> ++ <<b>>", "\"ab\"");
+            // nothing has a meaning inside
+            Gives("<<{\"name\": \"Ada\"}>>", "\"{{\"\"name\"\": \"\"Ada\"\"}}\"");
+            Gives("<<{{x}} \"\" } // /* \\ ' ` << < > «»>>", "\"{{{{x}}}} \"\"\"\" }} // /* \\ ' ` << < > «»\"");
+            // the last signs are the end
+            Gives("<<<b>a</b>>>", "\"<b>a</b>\"");
+            Gives("<<<<a>>>>", "\"<<a>>\"");
+            Gives("<<a>> count + <<<b>>> count", "4");
+            // several lines
+            foreach (var ending in new[] { "\n", "\r\n", "\r" })
+            {
+                Gives("let a = <<\n  <p>\n    x\n\n  </p>\n>>\na = \"<p>{#10}  x{#10}{#10}</p>\"".Replace("\n", ending), "yes");
+                Gives("let a = <<1\n   2\n  3>>\na = \"1{#10} 2{#10}3\"".Replace("\n", ending), "yes");
+            }
+            Gives("<<\n\ta\n  b\n>> = \"a{#10}  b\"", "yes");
+            Gives("<<\n\t a\n\t  b\n>> = \"a{#10} b\"", "yes");
+            Fails("<<\na\n>>\n1 2", "line 4, column 3: Unexpected token '2'");
+            // where a string is accepted
+            Gives("\"a {<<}\">> ++ \"b\"} c\"", "\"a }}\"\"b c\"");
+            Gives("<<a>> | <<b>> -> 1 | <<a>> -> 2 | _ -> 3", "2");
+            Gives("let c: codepoint = <<{>>\nc", "\"{{\"");
+            Gives("let n: [int] = <<[1, 2]>> parseJson \\ recover []\nn", "[1, 2]");
+            Gives("1 < 2 & 3 > 2 & 2 <= 2 & 2 >= 2", "yes");
+
+            Fails("1\n<<abc>", "line 2, column 1: This text is not closed: '>>' is missing.");
+            Fails("\"{<<a}\"", "line 1, column 3: This text is not closed: '>>' is missing.");
+            Fails("1 >> 2", "line 1, column 3: '>>' is the end of a text that begins with '<<'.");
+            Fails("«a»", "line 1, column 1: Write a text between '<<' and '>>', or between '\"'.");
         }
 
         private void TestFunctions()

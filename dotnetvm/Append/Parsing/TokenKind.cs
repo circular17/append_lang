@@ -5,7 +5,7 @@
         Unknown,
         Number,
         Codepoint,        // #13
-        String,           // "..."
+        String,           // "..." or <<...>>
         Operator,
         Identifier,
         Keyword,
