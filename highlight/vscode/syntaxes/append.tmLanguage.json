@@ -5,6 +5,7 @@
 	"patterns": [
 		{ "include": "#comments" },
 		{ "include": "#strings" },
+		{ "include": "#rawTexts" },
 		{ "include": "#quotedNames" },
 		{ "include": "#functionNames" },
 		{ "include": "#modules" },
@@ -54,6 +55,11 @@
 					"patterns": [{ "include": "#braces" }, { "include": "$self" }]
 				}
 			]
+		},
+		"rawTexts": {
+			"name": "string.quoted.other.append",
+			"begin": "<<",
+			"end": ">>(?!>)"
 		},
 		"braces": {
 			"begin": "\\{",

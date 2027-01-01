@@ -7,7 +7,8 @@ namespace Append.AST
         public Value Value { get; } = Value;
 
         /// <summary>
-        /// Numeric or code point literal as written, preserving precision and control characters.
+        /// Numeric or code point literal as written, preserving precision and control characters, 
+        /// or text between "&lt;&lt;" and ">>", as it can have several lines.
         /// An integer too large to be an int is a decimal with a literal.
         /// </summary>
         public string? Literal { get; init; }
@@ -19,7 +20,7 @@ namespace Append.AST
         }
 
         internal override string ToString(int surroundingPriority) 
-            => Value.TypeId == TypeId.Codepoint && Literal != null ? Literal
+            => Value.TypeId is TypeId.String or TypeId.Codepoint && Literal != null ? Literal
                 : Value.TypeId is TypeId.String or TypeId.Codepoint ? StringTypeDef.Escape(Value.ToString()) : Value.ToString();
     }
 }

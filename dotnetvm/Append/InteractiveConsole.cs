@@ -132,6 +132,10 @@ namespace Append
                 new Parser(prefix + source).Parse();
                 return false;
             }
+            catch (UnterminatedTextException)
+            {
+                return isNested = true;
+            }
             catch (ParsingException e)
             {
                 return e.Position >= prefix.Length + source.TrimEnd().Length;

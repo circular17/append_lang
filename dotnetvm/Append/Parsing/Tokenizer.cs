@@ -33,6 +33,12 @@
                 {
                     tokens.Add(StringToken(input, ref pos));
                 }
+                else if (IsRawText(input, pos))
+                {
+                    tokens.Add(RawTextToken(input, ref pos));
+                }
+                else if (c is '«' or '»')
+                    throw new ParsingException("Write a text between '<<' and '>>', or between '\"'.", pos);
                 else if (c == '`' || c == '@' && pos + 1 < input.Length && input[pos + 1] == '`')
                 {
                     tokens.Add(WithNameInModule(QuotedNameToken(input, ref pos), input, ref pos));
@@ -127,6 +133,44 @@
             throw new ParsingException("Unterminated string.", startPos);
         }
 
+        internal static bool IsRawText(string input, int pos)
+            => input[pos] == '<' && pos + 1 < input.Length && input[pos + 1] == '<';
+
+        /// <summary>
+        /// Text that is taken as it is: "&lt;&lt;text>>". It can have several lines.
+        /// </summary>
+        private static Token RawTextToken(string input, ref int pos)
+        {
+            int startPos = pos;
+            var end = input.IndexOf(">>", pos + 2, StringComparison.Ordinal);
+            if (end < 0)
+                throw new UnterminatedTextException(startPos);
+            // the last signs are the end, so that "<<<b>a</b>>>" contains "<b>a</b>"
+            while (end + 2 < input.Length && input[end + 2] == '>')
+                end++;
+            pos = end + 2;
+            return new Token(TokenKind.String, startPos, pos - startPos, input);
+        }
+
+        /// <summary>
+        /// Content of a text between "&lt;&lt;" and ">>", without the spaces around. The indentation that is common to all the lines 
+        /// belongs to the program and not to the text. It does not count what is on the same line as the beginning.
+        /// </summary>
+        internal static string ReadRawText(string literal)
+        {
+            var lines = literal[2..^2].ReplaceLineEndings("\n").Split('\n');
+            string? indentation = null;
+            foreach (var line in lines.Skip(1).Where(l => !string.IsNullOrWhiteSpace(l)))
+            {
+                var count = 0;
+                while (count < (indentation ?? line).Length && IsWhitespace(line[count]) && (indentation == null || line[count] == indentation[count]))
+                    count++;
+                indentation = line[..count];
+            }
+            var length = indentation?.Length ?? 0;
+            return string.Join('\n', lines.Select((line, i) => i == 0 ? line : string.IsNullOrWhiteSpace(line) ? "" : line[length..])).Trim();
+        }
+
         /// <summary>
         /// Skips a value inside a string, from its opening brace to after the closing one.
         /// It can itself contain strings and blocks.
@@ -141,6 +185,11 @@
                 if (c == '"')
                 {
                     StringToken(input, ref pos);
+                    continue;
+                }
+                if (IsRawText(input, pos))
+                {
+                    RawTextToken(input, ref pos);
                     continue;
                 }
                 pos++;
@@ -356,9 +405,10 @@
             }
             else if (c == '>')
             {
-                if (c2 == '>' || c2 == '=')
+                if (c2 == '>')
+                    throw new ParsingException("'>>' is the end of a text that begins with '<<'.", pos - 1);
+                if (c2 == '=')
                 {
-                    // composition ">>"
                     // greater than or equal ">="
                     pos++;
                 }
@@ -404,9 +454,8 @@
             {
                 if (c2 == '>')
                     throw new ParsingException("To tell that two values are different, write '!='.", pos - 1);
-                else if (c2 == '<' || c2 == '=')
+                else if (c2 == '=')
                 {
-                    // reverse composition "<<"
                     // lower than or equal "<="
                     pos++;
                 }

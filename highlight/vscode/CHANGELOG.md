@@ -1,5 +1,9 @@
 # Change Log
 
+## 0.1.14
+
+- Highlight the texts between `<<` and `>>`.
+
 ## 0.1.13
 
 - Highlight the keywords `export` and `use`, and the names of modules such as `shape::draw`.

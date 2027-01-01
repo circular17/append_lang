@@ -2436,10 +2436,12 @@ namespace Append.Parsing
         }
 
         /// <summary>
-        /// Parses a string literal, which can contain values in braces
+        /// Parses a string literal, which can contain values in braces when it is between double quotes
         /// </summary>
         private ASTNode ParseString(Token literal)
         {
+            if (Tokenizer.IsRawText(Text, literal.Start))
+                return new ASTConst(Value.FromString(Tokenizer.ReadRawText(literal.ToString()))) { Literal = literal.ToString() };
             List<string> texts = [];
             List<ASTNode> values = [];
             var text = new StringBuilder();

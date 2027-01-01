@@ -1,7 +1,7 @@
 // The JSON text is read according to the type that is expected
 type person = {. name: string, age: int?, city: string = "Lyon", nick: string? = #none }
 
-let text = "[{{""name"": ""Ada"", ""age"": 36}}, {{""name"": ""Tim"", ""age"": null, ""nick"": ""T"", ""city"": ""Paris""}}]"
+let text = << [{"name": "Ada", "age": 36}, {"name": "Tim", "age": null, "nick": "T", "city": "Paris"}] >>
 
 let people: [person] = text parseJson \ recover []
 people loop print
@@ -10,14 +10,14 @@ people loop print
 people formatJson \ print
 
 // An error tells where the problem is
-let wrong: [person] | err = "[{{""name"": ""Ada"", ""age"": ""old""}}]" parseJson
+let wrong: [person] | err = << [{"name": "Ada", "age": "old"}] >> parseJson
 wrong | #err @message -> message print | _ -> ()
 
 // A type can contain itself, so a whole tree is read at once
 type folder = {. name: string, folders: [folder] = [] }
 func f: folder 'total' -> int => 1 + (f.folders map total \ sum)
 
-let tree = "{{""name"": ""music"", ""folders"": [{{""name"": ""jazz""}}, {{""name"": ""rock""}}]}}"
+let tree = << {"name": "music", "folders": [{"name": "jazz"}, {"name": "rock"}]} >>
 let music: folder = tree parseJson \ recover {. name = "" }
 "{music.name}: {music total} folders" print
 
@@ -32,7 +32,7 @@ func j: json 'describe' -> string
   | @l: [json] -> "a list of {l count}"
   | @fields: [string -> json] -> "an object with {fields keys \ join ", "}"
 
-let data: json = "[1, ""two"", [3, true], null, {{""a"": 5, ""b"": 0}}]" parseJson \ recover #null
+let data: json = << [1, "two", [3, true], null, {"a": 5, "b": 0}] >> parseJson \ recover #null
 data | @l: [json] -> l map describe \ loop print | _ -> ()
 
 // Tags have no equivalent, so the program chooses how to write them

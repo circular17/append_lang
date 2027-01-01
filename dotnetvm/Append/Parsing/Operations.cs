@@ -5,7 +5,6 @@
         public const string Indexing = "[ ]";   
         public const string Mutation = "mut";
         public const string Exponentiation = "^";
-        public const string Composition = ">>";
         public const string BitNegationStrong = "!";
         public const string FunctionCall = "( )";
         public const string Multiplication = "* / div mod";
@@ -54,7 +53,6 @@
             Indexing,
             Mutation,
             Exponentiation,
-            Composition,
             BitNegationStrong,
             FunctionCall,
             Multiplication,
