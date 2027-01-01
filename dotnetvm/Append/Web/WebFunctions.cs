@@ -1,17 +1,19 @@
 ﻿using System.Net;
 using System.Net.Sockets;
 using System.Text;
+using System.Text.RegularExpressions;
 using Append.AST;
 using Append.Types;
 
 namespace Append.Web
 {
     /// <summary>
-    /// Function "serve" of the language. It is declared in stdlib/web.ap, with its types.
+    /// Functions "serve" and "fillHtml" of the language. They are declared in stdlib/web.ap, with their types.
     /// </summary>
     internal static class WebFunctions
     {
         public const string Serve = "serve";
+        public const string Fill = "fillHtml";
 
         /// <summary>
         /// Implementation of the native function
@@ -56,21 +58,53 @@ namespace Append.Web
             {
                 "method" => Value.FromObject(new TagValue(methods.FindTag(request.Method.ToLowerInvariant())!, Value.Void), TypeOf(name)),
                 "path" => Value.FromObject(new ListValue([.. request.Path.Select(Value.FromString)]), TypeOf(name)),
-                "query" => ToDictionary(request.Query),
+                "query" => ToDictionary(request.Query, name),
                 "body" => Value.FromString(request.Body),
+                "form" => ToDictionary(request.Form, name),
                 _ => throw new NotSupportedException(name)
             })]), requestType);
 
             TypeId TypeOf(string field) => record.FieldTypes[Array.IndexOf(record.FieldNames, field)];
 
-            Value ToDictionary((string Key, string Value)[] query)
+            Value ToDictionary((string Key, string Value)[] fields, string name)
             {
                 var dictionary = new DictionaryValue();
-                foreach (var (key, value) in query)
+                foreach (var (key, value) in fields)
                     dictionary.Set(Value.FromString(key), Value.FromString(value));
-                return Value.FromObject(dictionary, TypeOf("query"));
+                return Value.FromObject(dictionary, TypeOf(name));
             }
         }
+
+        /// <summary>
+        /// Replaces each name in braces of some HTML, without reading again what is inserted. A text is escaped, unlike HTML.
+        /// </summary>
+        public static Value FillHtml(Value html, Value values, Tag tag, TypeId type)
+        {
+            var dictionary = DictionaryValue.Of(values);
+            var filled = _places.Replace(StringTypeDef.GetValue(html), place =>
+            {
+                var name = place.Groups[1].Value;
+                if (!dictionary.TryGet(Value.FromString(name), out var value))
+                    throw new RunException($"There is no value for {{{name}}} in the HTML. Write for example: [\"{name}\" -> \"...\"]");
+                return value.Object switch
+                {
+                    string text => EscapeHtml(text),
+                    ListValue list => string.Concat(list.Items.Select(ReadHtml)),
+                    _ => ReadHtml(value)
+                };
+            });
+            return Value.FromObject(new TagValue(tag, Value.FromString(filled)), type);
+
+            static string ReadHtml(Value value) => StringTypeDef.GetValue(((TagValue)value.Object!).Content);
+        }
+
+        private static readonly Regex _places = new(@"\{([\p{L}_]\w*)\}", RegexOptions.CultureInvariant);
+
+        /// <summary>
+        /// Text that is shown as it is in HTML, including in an attribute between quotes
+        /// </summary>
+        internal static string EscapeHtml(string text)
+            => text.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;").Replace("\"", "&quot;").Replace("'", "&#39;");
 
         /// <param name="value">Value of type "response"</param>
         public static WebResponse ReadResponse(Value value)

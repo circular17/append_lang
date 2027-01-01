@@ -1426,6 +1426,7 @@ func r: request 'answer' -> response
 | `path` | `[string]` | the parts of the path, already decoded: `/people/5` is `["people", "5"]` and `/` is `[]` |
 | `query` | `[string -> string]` | what is after `?`: `?page=2` is `["page" -> "2"]`. Empty by default. |
 | `body` | `string` | the content that is sent, in UTF-8. Empty by default. |
+| `form` | `[string -> string]` | the fields of a form that is sent with `method="post"`. Empty by default. Files cannot be sent. |
 
 | `response` | |
 |---|---|
@@ -1441,7 +1442,7 @@ func r: request 'answer' -> response
 - An exception does not stop the server. The answer is an error 500 without details, and the message is written in the console.
 - `serve` waits for requests until the program is interrupted with Ctrl+C. It gives an error if the port is already used.
 - The server only accepts requests from the same computer, at the address `localhost`.
-- What is in a request can come from anyone. In particular, compare the name of a file with the ones that are allowed before reading it, and do not put a text from a request directly in `#html`. A path with `..` is refused.
+- What is in a request can come from anyone. In particular, compare the name of a file with the ones that are allowed before reading it, and use [`fillHtml`](#html) to put a text in a page. A path with `..` is refused.
 
 As any function given as a value, `answer` cannot modify the variables of the program. To keep something between the requests, `serve` can start with a state. The function then receives it before the request, and gives the response and the new state:
 
@@ -1456,6 +1457,27 @@ func visits: int 'answer' r: request -> (response, int) => r
 - The state can be of any type, for example a record. It is lost when the program stops, so write a file to keep it.
 - If an exception happens, the state stays as it was before the request.
 - [messages.ap](dotnetvm/sample/web/messages.ap) keeps the messages of the visitors.
+
+### HTML
+
+If a visitor writes `<script>` in a message, the browser must show it and not run it. `fillHtml` replaces the names in braces of some HTML, and takes care of this:
+
+```
+let page = << <h1>Messages</h1> <ul>{messages}</ul> >>
+let line = << <li>{text}</li> >>
+
+func messages: [string] 'show' -> #html string {
+  let lines = messages map @m => line fillHtml ["text" -> m]
+  page fillHtml ["messages" -> lines]
+}
+```
+
+- A `string` is shown as it is, whatever it contains: `<` becomes `&lt;`.
+- A `#html string` is inserted without change, as it is already HTML. In a list, they are put one after the other.
+- The result is a `#html string`, so it can be inserted in another page or given as a response.
+- Only a name in braces is replaced, so `{ color: red }` stays as it is. If there is no value for a name, this raises an exception.
+- What is inserted is not read again, so a visitor can write `{text}`.
+- It can be used between tags and in an attribute between quotes. It does not protect inside `<script>` or `<style>`, nor an address in a link, which could begin with `javascript:`.
 
 ## Console
 

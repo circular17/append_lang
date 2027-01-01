@@ -2,16 +2,22 @@
 type requestMethod = #get | #post | #put | #patch | #delete
 
 // The path "/people/5" is ["people", "5"], and "?page=2" is ["page" -> "2"].
+// The fields of a form are also in the body, but they are easier to read in "form".
 type request = {.
   method: requestMethod = #get
   path: [string]
   query: [string -> string] = []
   body: string = ""
+  form: [string -> string] = []
 }
 
 // The number of an error goes from 400 to 599.
 type response = #text string | #html string | #json string | #redirect string
   | #badRequest string | #notFound | #error (int, string)
+
+// Replaces the names in braces of some HTML. A string is shown as it is, whatever it contains, so the text of a visitor
+// has no risk. What is already HTML is inserted without change.
+func html: string 'fillHtml' values: [string -> string | #html string | [#html string]] -> #html string native
 
 // Answers to the requests coming from this computer, one after the other, until the program is interrupted.
 func answer: (request => response) 'serve' port: int -> #done | err native

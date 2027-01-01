@@ -95,6 +95,7 @@ namespace Append.Test
             TestLogic();
             TestStrings();
             TestRawTexts();
+            TestHtml();
             TestLines();
             TestFunctions();
             TestNestedFunctions();
@@ -2054,7 +2055,7 @@ namespace Append.Test
         }
 
         /// <summary>
-        /// Gives the answers to the requests "METHOD /path body", then what is written by the server and the program
+        /// Gives the answers to the requests "METHOD /path body", or "FORM /path body" to send a form, then what is written by the server and the program
         /// </summary>
         private string Serve(string source, params string[] requests)
         {
@@ -2109,9 +2110,11 @@ namespace Append.Test
                 foreach (var request in requests)
                 {
                     var parts = request.Split(' ', 3);
-                    using var message = new HttpRequestMessage(new(parts[0]), $"http://localhost:{number}{parts[1]}");
+                    using var message = new HttpRequestMessage(new(parts[0] == "FORM" ? "POST" : parts[0]), $"http://localhost:{number}{parts[1]}");
                     if (parts.Length == 3)
                         message.Content = new ByteArrayContent(parts[2] == "\u00ff" ? [0xff] : System.Text.Encoding.UTF8.GetBytes(parts[2]));
+                    if (parts[0] == "FORM")
+                        message.Content!.Headers.ContentType = new("application/x-www-form-urlencoded", "UTF-8");
                     using var response = await client.SendAsync(message);
                     var address = response.Headers.TryGetValues("Location", out var values) ? values.First() + " " : "";
                     text += $"{(int)response.StatusCode} {response.Content.Headers.ContentType?.MediaType} {address}{await response.Content.ReadAsStringAsync()}\n";
@@ -4004,6 +4007,35 @@ namespace Append.Test
             Fails("\"{<<a}\"", "line 1, column 3: This text is not closed: '>>' is missing.");
             Fails("1 >> 2", "line 1, column 3: '>>' is the end of a text that begins with '<<'.");
             Fails("«a»", "line 1, column 1: Write a text between '<<' and '>>', or between '\"'.");
+        }
+
+        /// <summary>
+        /// Forms, and HTML with values inside
+        /// </summary>
+        private void TestHtml()
+        {
+            Compare("form", "200 text/plain [\"a\" -> \"1 \u00e9+\", \"b\" -> \"\", \"c\" -> \"x\r\ny\"]\n200 text/plain []\n200 text/plain []\nstarted\n",
+                Serve("(@r => #text \"{r.form}\") serve PORT \\ require", "FORM / a=1+%C3%A9%2B&b=&c=x%0D%0Ay", "POST / a=1", "GET /?a=1"));
+            Gives("func r: request 'answer' -> response => #text (r.form[\"a\"] default \"?\")\n"
+                + "({. path = [] } answer, {. path = [], form = [\"a\" -> \"b\"] } answer)", "(#text \"?\", #text \"b\")");
+
+            Gives("<< <p>{a}</p> >> fillHtml [\"a\" -> \"b\"]", "#html \"<p>b</p>\"");
+            Gives("<<{a}>> fillHtml [\"a\" -> << <b title=\"x\">&'</b> >>]", "#html \"&lt;b title=&quot;x&quot;&gt;&amp;&#39;&lt;/b&gt;\"");
+            Gives("<<{a}{b}{a}>> fillHtml [\"a\" -> \"<\", \"b\" -> #html \"<b>\"]", "#html \"&lt;<b>&lt;\"");
+            Gives("<<{a}>> fillHtml [\"a\" -> [#html \"<p>\", #html \"</p>\"]]", "#html \"<p></p>\"");
+            Gives("<< <ul>{items}</ul> >> fillHtml [\"items\" -> ([\"<\", \"b\"] map @x => << <li>{x}</li> >> fillHtml [\"x\" -> x])]", 
+                "#html \"<ul><li>&lt;</li><li>b</li></ul>\"");
+            // what is inserted is not read again
+            Gives("<<{a}{b}>> fillHtml [\"a\" -> \"{{b}}\", \"b\" -> #html \"{{a}}\"]", "#html \"{{b}}{{a}}\"");
+            // only a name in braces is replaced
+            Gives("<<a { color: red } {} { a } {1} {\u00e9t\u00e9_1}>> fillHtml [\"\u00e9t\u00e9_1\" -> \"b\"]", "#html \"a {{ color: red }} {{}} {{ a }} {{1}} b\"");
+            Gives("\"a\" fillHtml []", "#html \"a\"");
+            Gives("func n: int 'page' -> response => n > 0 ? <<{n}>> fillHtml [\"n\" -> n string] else #notFound\n(1 page, 0 page)", "(#html \"1\", #notFound)");
+            Gives("let f = 'fillHtml'\nf = 'fillHtml'", "yes");
+            Gives("<<{a} {b}>> fillHtml [\"a\" -> \"1\"] \\ catch | #err @m -> m | _ -> \"\"", 
+                "\"There is no value for {{b}} in the HTML. Write for example: [\"\"b\"\" -> \"\"...\"\"]\"");
+            Fails("<<{a}>> fillHtml [\"a\" -> [\"b\"]]", null);
+            Fails("<<{a}>> fillHtml [\"a\" -> 1]", null);
         }
 
         private void TestLines()
