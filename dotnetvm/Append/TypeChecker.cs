@@ -530,7 +530,7 @@ namespace Append
                         return CheckEachLoop(astLoop, sourceType, scope, context);
                     if (astLoop.Capture != null || astLoop.IndexCapture != null || astLoop.Pattern != null || astLoop.HasCases || astLoop.Function != null)
                         throw new CompileException("There is no value to use, as the loop repeats while a condition is true."
-                            + (astLoop.Function != null ? " Instructions are written between braces." : ""), 
+                            + (astLoop.Function != null ? " Instructions are written between braces." : "") + astLoop.LambdaHint, 
                             node.Position);
                     var loop = new LoopContext();
                     context.Loops.Push(loop);
@@ -1383,7 +1383,7 @@ namespace Append
                 itemType = FindFlowItemType(sourceType);
             if (itemType == TypeId.None)
                 throw new CompileException("'loop' applies to a condition, a list, a range, a dictionary or a flow "
-                    + $"but the value is of type {NameOf(sourceType)}.", PositionOf(loop.GetSubNode(0), loop));
+                    + $"but the value is of type {NameOf(sourceType)}.{loop.LambdaHint}", PositionOf(loop.GetSubNode(0), loop));
             var item = context.Container.AddLocalVariable(loop.Capture ?? "", "", itemType);
             item.Kind = VariableKind.Capture;
             var source = context.Container.AddLocalVariable("", "", sourceType);

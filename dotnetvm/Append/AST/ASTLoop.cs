@@ -32,6 +32,17 @@ namespace Append.AST
         public ASTNode? Function { get; set; }
 
         /// <summary>
+        /// Whether the loop is the body of a lambda without braces nor brackets, although it may be meant for the result: 
+        /// "a map @x => x + 1 loop ..."
+        /// </summary>
+        public bool IsInLambda { get; set; }
+
+        /// <summary>
+        /// Advice to add to an error about what the loop applies to
+        /// </summary>
+        internal string LambdaHint => IsInLambda ? " The loop is inside the lambda here. To have it after, write the body of the lambda between braces: '=> { ... } loop'." : "";
+
+        /// <summary>
         /// Whether the body consists of cases for the current value
         /// </summary>
         public bool HasCases => Body is ASTMatch { IsLoopBody: true };

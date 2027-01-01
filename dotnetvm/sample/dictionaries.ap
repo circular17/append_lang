@@ -16,7 +16,7 @@ ages without "Tim" \ print
 let words = ["the", "cat", "and", "the", "dog", "and", "the", "bird"]
 var counts: [string -> int]
 words loop @w { counts[w] default 0 += 1 }
-counts sort (_, @a); (_, @b) => a > b \ loop (@word, @count) {
+counts sort (_, @a); (_, @b) => { a > b } loop (@word, @count) {
   "{word}: {count}" print
 }
 
