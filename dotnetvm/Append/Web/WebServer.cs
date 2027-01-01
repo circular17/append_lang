@@ -8,7 +8,8 @@ namespace Append.Web
     /// Request that is waiting for an answer
     /// </summary>
     /// <param name="Path">Parts of the path, decoded</param>
-    internal record WebRequest(HttpListenerContext Context, string Method, string[] Path, (string Key, string Value)[] Query, string Body)
+    /// <param name="Form">Fields of the form that is in the body, or nothing</param>
+    internal record WebRequest(HttpListenerContext Context, string Method, string[] Path, (string Key, string Value)[] Query, string Body, (string Key, string Value)[] Form)
     {
         /// <summary>
         /// Text to show when there is a problem
@@ -133,7 +134,9 @@ namespace Append.Web
             {
                 return (null, Refuse(400, "The content is not a text in UTF-8."));
             }
-            return (new WebRequest(context, method, path, ReadQuery(separator < 0 ? "" : url[(separator + 1)..]), body), null);
+            // a form is written like a query
+            var isForm = context.Request.ContentType?.Split(';')[0].Trim().Equals("application/x-www-form-urlencoded", StringComparison.OrdinalIgnoreCase) == true;
+            return (new WebRequest(context, method, path, ReadQuery(separator < 0 ? "" : url[(separator + 1)..]), body, isForm ? ReadQuery(body) : []), null);
         }
 
         /// <summary>

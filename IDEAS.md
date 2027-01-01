@@ -46,8 +46,9 @@ Decide how programs could call external libraries, including .NET APIs, and how 
 `answer serve port` handles one request at a time. It could be extended:
 
 - Accept requests from other computers, headers and cookies, and send files such as images.
-- Read the fields of a form, which are written like a query.
-- Insert a text in HTML without risk.
+- Receive the files that are sent with a form.
+- Refuse a form that comes from another web site.
+- Check before running that `fillHtml` has a value for each name.
 - Several threads. What would happen to the state?
 
 ## JSON

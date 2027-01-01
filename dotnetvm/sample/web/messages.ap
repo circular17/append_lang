@@ -1,16 +1,43 @@
 // A server that keeps a state: run it, and open http://localhost:8080/ in a browser
 type board = {. messages: [string] = [], visits: int = 0 }
 
-// The text of the visitors is shown as it is, and not as HTML
-func b: board 'show' -> string => "{b.visits} visits{#10}" ++ (b.messages join "{#10}")
+// The names in braces are replaced by fillHtml
+let page = <<
+  <!DOCTYPE html>
+  <html>
+    <head>
+      <title>Messages</title>
+      <style>body { font-family: sans-serif; margin: 2em }</style>
+    </head>
+    <body>
+      <h1>Messages</h1>
+      <form method="post">
+        <input name="message" required autofocus>
+        <button>Send</button>
+      </form>
+      <ul>{messages}</ul>
+      <p>{visits} visits</p>
+    </body>
+  </html>
+>>
+let line = << <li>{text}</li> >>
+
+// The text of the visitors is a string, so it is shown as it is, even if it contains HTML
+func b: board 'show' -> #html string {
+  let lines = b.messages map @m => line fillHtml ["text" -> m]
+  page fillHtml ["messages" -> lines, "visits" -> b.visits string]
+}
 
 // The function receives the state with the request, and gives the response and the new state
 func b: board 'answer' r: request -> (response, board) => r
   | {. method = #get, path = [] } -> {
       let seen = b with .visits += 1
-      (#text (seen show), seen)
+      (seen show, seen)
     }
-  | {. method = #get, path = ["add", @message] } -> (#redirect "/", b with .messages ++= [message])
+  | {. method = #post, path = [] } -> {
+      let message = r.form["message"] default "" \ trim
+      message isEmpty ? (#badRequest "The message is empty.", b) else (#redirect "/", b with .messages ++= [message])
+    }
   | _ -> (#notFound, b)
 
 let start: board = {. }
