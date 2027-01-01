@@ -832,6 +832,20 @@ namespace Append.Test
             const string save = "func n: int 'save' -> #done | err {\n n < 0 ? return #err \"no\"\n n = 0 ? return #done\n n print\n #done\n}\n";
             Prints(save + "3 save \\ print\n0 save \\ print\n-1 save \\ print", "3\n#done\n#done\n#err \"no\"\n");
             Gives(save + "func () 'g' -> #done | err { #done }\n() g", "#done");
+
+            // #done has nothing to tell, so its case can be omitted if no value is expected
+            Prints(save + "3 save | #err @m -> m print\n-1 save | #err @m -> m print\n\"end\" print", "3\nno\nend\n");
+            Prints("5 print \\ catch | #err @m -> m print\n\n[1][4] print \\ catch | #err @m -> m print", "5\nThere is no element 4: the list goes from 0 to 0.\n");
+            Prints(save + "func n: int 'f' -> int {\n n save | #err _ -> return 0\n\n n + 1\n}\n(5 f, -1 f) print", "5\n(6, 0)\n");
+            Prints(save + "let f = @n: int => (n save | #err @m -> m print)\n-1 f\n5 f", "no\n5\n");
+            Prints(save + "[1, -1] loop @n {\n n save | #err _ -> next\n\n \"ok\" print\n}", "1\nok\n");
+            Prints(save + "3 save | #err @m -> m print | #done -> \"ok\" print", "3\nok\n");
+            Fails(save + "let x = 2 save | #err _ -> 5", "line 7, column 11: The value #done is not handled.");
+            Fails(save + "func n: int 'f' -> int => n save | #err _ -> return 0", "line 7, column 29: The value #done is not handled.");
+            Fails(save + "2 save | #done -> \"ok\" print", "line 7, column 3: The value #err _ is not handled.");
+            Fails(save + "2 save | #err \"a\" -> \"ok\" print", "line 7, column 3: The value #err _ is not handled.");
+            // another type can have this tag with another meaning
+            Fails("type state = #done | #waiting\nlet s: state = #done\ns | #waiting -> 1 print", "line 3, column 1: The value #done is not handled.");
             Gives(save + "func () 'g' -> int | err {\n 0 save \\ require\n 0 - 1 \\ save \\ require\n 5\n}\n() g", "#err \"no\"");
             // require
             const string family = _price + "func a: int 'family' b: int -> int | err => (a price \\ require) + (b price \\ require)\n";

@@ -30,4 +30,4 @@ func r: request 'answer' -> response
 // The answers can be tried without starting the server
 #get {. path = ["hello", "Zoe"] } \ answer \ print
 
-'answer' serve 8080 | #err @message -> message print | #done -> ()
+'answer' serve 8080 | #err @message -> message print

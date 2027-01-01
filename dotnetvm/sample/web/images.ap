@@ -38,4 +38,4 @@ func r: request 'answer' -> response
   | #get {. path = ["gradient", @name] } -> name showGradient
   | _ -> #notFound
 
-'answer' serve 8080 | #err @message -> message print | #done -> ()
+'answer' serve 8080 | #err @message -> message print

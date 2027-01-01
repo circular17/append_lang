@@ -2599,6 +2599,12 @@ namespace Append
                 cases.Add((always ? null : condition, new ASTBlock([.. instructions]) { Type = body.Type }));
             }
 
+            // the success of an action has nothing to tell, so it can be left out if no value is expected
+            var isDoneOmitted = FindOutcome(subjectType) is { CanFail: true, ValueType: TypeId.Void } && (!used || match.Type == TypeId.Void)
+                && coverage.Add(new TagPattern(OutcomeTypeDef.DoneTag, null));
+            if (isDoneOmitted)
+                match.Type = TypeId.Void;
+
             var unhandled = coverage.FindUnhandled();
             if (unhandled != null)
                 throw new CompileException(unhandled == "_" ? "Some values are not handled, add a case '| _ -> ...'."
@@ -2606,7 +2612,7 @@ namespace Append
 
             if (used)
                 cases = [.. cases.Select(c => (c.Condition, Convert(c.Body, match.Type)))];
-            ASTNode translation = new ASTNoCase();
+            ASTNode translation = isDoneOmitted ? new ASTConst(Value.Void) { Type = TypeId.Void } : new ASTNoCase();
             for (int i = cases.Count - 1; i >= 0; i--)
                 translation = cases[i].Condition == null ? cases[i].Body 
                     : new ASTIfElse(cases[i].Condition!, cases[i].Body, translation);
