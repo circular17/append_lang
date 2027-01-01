@@ -6,3 +6,12 @@ func s: string 'last' -> codepoint? => s at (s count - 1)
 
 func s: string 'takeLast' n: int -> string => s skip (s count - n)
 func s: string 'skipLast' n: int -> string => s take (s count - n)
+
+// The lines of a text from any system: they are separated by LF, CRLF or CR. A final separator ends the last line.
+func s: string 'lines' -> [string] {
+  let cr = #13, lf = #10
+  // replace pairs before lone CRs
+  let normalized = s has cr ? (s split "{cr}{lf}" \ join lf \ split cr \ join lf) else s
+  let parts = normalized split lf
+  parts last = #ok "" ? parts skipLast 1 else parts
+}

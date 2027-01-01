@@ -95,6 +95,7 @@ namespace Append.Test
             TestLogic();
             TestStrings();
             TestRawTexts();
+            TestLines();
             TestFunctions();
             TestNestedFunctions();
             TestFormatting();
@@ -4003,6 +4004,22 @@ namespace Append.Test
             Fails("\"{<<a}\"", "line 1, column 3: This text is not closed: '>>' is missing.");
             Fails("1 >> 2", "line 1, column 3: '>>' is the end of a text that begins with '<<'.");
             Fails("«a»", "line 1, column 1: Write a text between '<<' and '>>', or between '\"'.");
+        }
+
+        private void TestLines()
+        {
+            Gives("\"a{#10}b\" lines", "[\"a\", \"b\"]");
+            Gives("\"a{#13}{#10}b{#13}c\" lines", "[\"a\", \"b\", \"c\"]");
+            Gives("\"{#13}{#10}one{#13}two{#10}{#10}three{#13}{#10}{#13}\" lines", "[\"\", \"one\", \"two\", \"\", \"three\", \"\"]");
+            // a final separator ends the last line
+            Gives("\"a{#10}\" lines", "[\"a\"]");
+            Gives("\"a{#13}{#10}{#13}{#10}\" lines", "[\"a\", \"\"]");
+            Gives("\"{#10}\" lines", "[\"\"]");
+            Gives("\"\" lines", "[]");
+            Gives("\"abc\" lines", "[\"abc\"]");
+            Gives("<<\n  a\n    b\n>> lines", "[\"a\", \"  b\"]");
+            Gives("[\"x{#10}y\", \"z\"] map lines", "[[\"x\", \"y\"], [\"z\"]]");
+            Gives("let lines = \"a{#10}b\" lines\nlines count", "2");
         }
 
         private void TestFunctions()

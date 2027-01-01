@@ -218,7 +218,7 @@ let ada: person = << {"name": "Ada", "age": 36} >> parseJson \ require
 ```
 
 - The spaces and the new lines at the beginning and at the end are ignored: `<< <p>Hi</p> >>` is `"<p>Hi</p>"`.
-- The text can have several lines. The indentation that they have in common is removed, without counting what follows `<<` on the same line. In the text, the lines are separated by `#10`, whatever the program file uses.
+- The text can have several lines. The indentation that they have in common is removed, without counting what follows `<<` on the same line. In the text, the lines are separated by `#10`, whatever the program file uses. A text that comes from elsewhere is not changed, so use `lines` to separate its lines.
 - If several `>` follow each other, the last two are the end: `<<<b>Hi</b>>>` is `"<b>Hi</b>"`. Otherwise the text cannot contain `>>`.
 - To insert a value, join the texts: `<< <p class="big"> >> ++ name ++ << </p> >>`.
 
@@ -237,6 +237,7 @@ let ada: person = << {"name": "Ada", "age": 36} >> parseJson \ require
 | `s chars` | `[string]`, what is seen as characters |
 | `["a", "b"] join ", "` | `"a, b"`. The list can also be a `[codepoint]` and the separator a `codepoint`. |
 | `"a;;b" split ";"` | `["a", "", "b"]`, the empty strings being kept |
+| `text lines` | `[string]`, whether the lines are separated by `#10`, `#13#10` or `#13`. Empty lines are kept. A final separator ends the last line, and an empty text gives an empty list. |
 | `s trim` | without the spaces around |
 | `s isEmpty` | whether it is `""` |
 | `"12" parseInt` | `int?`: `#ok 12`, or `#none` if it is not a number |
@@ -348,7 +349,7 @@ A backend may optimize a standard library function that has an Append body. The 
 
 The .NET VM enables these optimizations by default. Put `--reference` first on the command line to run the Append bodies instead, including in the console and with `--test`. Required `native` primitives are available in either mode.
 
-The library includes [list](stdlib/list.ap), [string](stdlib/string.ap), [range](stdlib/range.ap), [flow](stdlib/flow.ap), [dictionary](stdlib/dictionary.ap), [number](stdlib/number.ap), [random](stdlib/random.ap) and [file](stdlib/file.ap) functions. It also defines the types that are used with [drawings](stdlib/drawing.ap) and [games](stdlib/game.ap). For example, `readLines` uses `readText`, and `writeLines` uses `writeText`. The VM still registers other built-ins directly.
+The library includes [list](stdlib/list.ap), [string](stdlib/string.ap), [range](stdlib/range.ap), [flow](stdlib/flow.ap), [dictionary](stdlib/dictionary.ap), [number](stdlib/number.ap), [random](stdlib/random.ap) and [file](stdlib/file.ap) functions. It also defines the types that are used with [drawings](stdlib/drawing.ap) and [games](stdlib/game.ap). For example, `readLines` uses `readText` and `lines`, and `writeLines` uses `writeText`. The VM still registers other built-ins directly.
 
 ### Arguments
 
@@ -1345,7 +1346,7 @@ lines where !isEmpty \ writeLines "copy.txt" \ require
 | `lines writeLines path` | `#done \| err` | writes each line. The file is replaced if it already exists. |
 | `text writeText path` | `#done \| err` | the same with a string |
 
-`readLines` accepts LF, CRLF and CR, even in the same file. It keeps empty lines. A final separator ends the last line. An empty file gives an empty list.
+`readLines` separates the lines like [`lines`](#strings): it accepts LF, CRLF and CR, even in the same file.
 
 `writeLines` adds `app.lineEnding` after every line, including the last one. An empty list creates an empty file. To control the separators yourself, use `writeText`.
 
