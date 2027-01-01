@@ -3,9 +3,25 @@ func text: string 'bytes' -> bytes native
 func numbers: [int] 'bytes' -> bytes native
 func data: bytes 'list' -> [int] native
 
+// One byte after the other, and back.
+func data: bytes 'flow' -> int-flow {
+  func i: int 'from' -> int-flow => #flow (() => {
+    let b = data at i \ require
+    #ok (b, (i + 1) from)
+  })
+  0 from
+}
+func values: int-flow 'bytes' -> bytes {
+  var all: [int] = []
+  values loop @b { all ++= [b] }
+  all bytes
+}
+
 func data: bytes 'count' -> int native
 func data: bytes 'at' index: int -> int? native
 func a: bytes '++' b: bytes -> bytes native
+func parts: [bytes] 'join' separator: bytes -> bytes native
+func parts: [bytes] 'join' -> bytes => parts join ("" bytes)
 func data: bytes 'slice' bounds: range -> bytes native
 
 func data: bytes 'at' index: #end int -> int? => (#ok data[index]) except #none

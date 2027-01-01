@@ -236,7 +236,7 @@ let ada: person = << {"name": "Ada", "age": 36} >> parseJson \ require
 | `s first`, `s last`, `s at 5`, `s at #end 1` | `codepoint?`, as there may be none |
 | `s codes` | `[codepoint]` |
 | `s chars` | `[string]`, what is seen as characters |
-| `["a", "b"] join ", "` | `"a, b"`. The list can also be a `[codepoint]` and the separator a `codepoint`. |
+| `["a", "b"] join ", "` | `"a, b"`. The list can also be a `[codepoint]` and the separator a `codepoint`. Without a separator, `["a", "b"] join` is `"ab"`. |
 | `"a;;b" split ";"` | `["a", "", "b"]`, the empty strings being kept |
 | `text lines` | `[string]`, whether the lines are separated by `#10`, `#13#10` or `#13`. Empty lines are kept. A final separator ends the last line, and an empty text gives an empty list. |
 | `s trim` | without the spaces around |
@@ -257,7 +257,7 @@ text parseFloat app.culture          // the culture of the system, for example "
 
 The separators of thousands are then accepted, if they are at the right place. They are not written by `string`.
 
-The length of `a ++ b` is the sum of the lengths of `a` and `b`. An accent can be a separate code point, and some emojis are made of several ones. `left` and `right` count what is seen as one character. For the other functions, use `chars`: `s chars \ take 3 \ join ""`.
+The length of `a ++ b` is the sum of the lengths of `a` and `b`. An accent can be a separate code point, and some emojis are made of several ones. `left` and `right` count what is seen as one character. For the other functions, use `chars`: `s chars \ take 3 \ join`.
 
 ### Code points
 
@@ -296,12 +296,17 @@ Bytes are written and shown with two hexadecimal digits for each one. Spaces or 
 | `"00 FF" bytes`, `[0, 255] bytes` | an exception if it does not correspond to bytes |
 | `data string` | `"00 FF"` |
 | `data list` | `[int]` |
+| `data flow` | `int-flow`, to go through the bytes [one after the other](#flows) without making a list |
+| `f bytes` | the other way round, for a flow that has an end |
 | `data count`, `data isEmpty` | |
 | `data[1]`, `data[#end 0]` | an `int`, with the same [index rules as lists](#indexes-and-slices) |
 | `data[1 ..< 3]`, `data slice r` | `bytes`. The part is not copied. |
 | `data first`, `data last`, `data at 5` | `int?`, as there may be none |
 | `data take 3`, `data skip 3`, `data takeLast 3`, `data skipLast 3` | `bytes` |
 | `a ++ b` | `bytes` |
+| `[a, b, c] join` | `bytes`. A separator is possible: `[a, b] join ("00" bytes)`. |
+
+For example, this changes the bytes one by one: `data flow \ map @b => 255 - b \ bytes`.
 
 Bytes cannot be modified by index.
 
@@ -1189,7 +1194,7 @@ A range has a lower priority than calculations, so `0..<n + 1` is `0..<(n + 1)` 
 
 ## Flows
 
-A flow gives values one after the other, and calculates each one only when it is needed. It can have no end. `flow` makes one from a range or a list, and `list` puts its values in a list:
+A flow gives values one after the other, and calculates each one only when it is needed. It can have no end. `flow` makes one from a range, a list or [bytes](#bytes), and `list` puts its values in a list:
 
 ```
 1..=inf \ flow \ map @x => x * x \ take 3 \ list      // [1, 4, 9]

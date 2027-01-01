@@ -2227,6 +2227,10 @@ namespace Append.Test
             Gives(accents + " chars \\ take 1 \\ join \"\" \\ count", "2");
             Gives("[\"a\", \"b\"] join \", \"", "\"a, b\"");
             Gives("var a: [string]\na join \", \"", "\"\"");
+            Gives("[\"a\", \"b\"] join", "\"ab\"");
+            Gives("\"cba\" codes \\ sort '<' \\ join", "\"abc\"");
+            Gives("\"abc\" chars \\ map @c => c ++ c \\ join \\ count", "6");
+            Gives("[[\"a\", \"b\"], [\"c\"]] map join", "[\"ab\", \"c\"]");
             Gives("\"abc\" chars \\ map @c => c ++ c \\ join \"-\"", "\"aa-bb-cc\"");
         }
 
@@ -4105,6 +4109,15 @@ namespace Append.Test
             Gives(Data + "[data[1..=2], data] has (\"01 02\" bytes)", "yes");
             Gives(Data + "[data[1..=2] -> \"a\"][\"01 02\" bytes]", "#ok \"a\"");
             Gives(Data + "data list \\ where @x => x > 1 \\ bytes", "\"02 03 FF\" bytes");
+            Gives(Data + "data flow \\ map @b => 255 - b \\ bytes", "\"FF FE FD FC 00\" bytes");
+            Gives(Data + "data flow \\ while @b => b < 3 \\ list", "[0, 1, 2]");
+            Gives(Data + "var total = 0\ndata flow \\ loop @b { total += b }\ntotal", "261");
+            Gives("\"\" bytes \\ flow \\ bytes", "\"\" bytes");
+            Gives("1..=3 \\ flow \\ bytes", "\"01 02 03\" bytes");
+            Fails("254..=256 \\ flow \\ bytes", "line 1, column 20: A byte is between 0 and 255 but there is 256.");
+            Gives(Data + "[data[0..=1], \"\" bytes, data[4..=4]] join", "\"00 01 FF\" bytes");
+            Gives(Data + "[data[0..=1], \"\" bytes, data[4..=4]] join (\"AA\" bytes)", "\"00 01 AA AA FF\" bytes");
+            Gives("var parts: [bytes]\nparts join", "\"\" bytes");
             Fails(Data + "data[5]", "line 2, column 5: Index 5 is out of bounds for a length of 5.");
             Fails(Data + "data[2..<6]", "line 2, column 5: Index 6 is out of bounds for a length of 5.");
             Fails("var data = \"00\" bytes\ndata[0] := 1", "line 2, column 9: Bytes cannot be modified by index. Join the parts with '++' to make other ones.");

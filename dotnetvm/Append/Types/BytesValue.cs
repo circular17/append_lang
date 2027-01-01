@@ -93,6 +93,20 @@ namespace Append.Types
             return ToValue(result);
         }
 
+        public static Value Join(Value parts, Value separator)
+        {
+            var between = Of(separator).Content;
+            var items = ListValue.Of(parts).Items;
+            var result = new MemoryStream();
+            for (int i = 0; i < items.Count; i++)
+            {
+                if (i > 0)
+                    result.Write(between.Span);
+                result.Write(Of(items[i]).Content.Span);
+            }
+            return ToValue(result.ToArray());
+        }
+
         public static Value At(Value bytes, Value index, OutcomeTypeDef optional, TypeId type)
         {
             var content = Of(bytes).Content.Span;

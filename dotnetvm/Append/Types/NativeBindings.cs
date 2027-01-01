@@ -55,6 +55,9 @@ namespace Append.Types
                 if (args is [TypeId.Int or TypeId.Decimal, ..] && IsIntegerFormat())
                     return p => new ASTNativeCall(name, p, BinaryInteger.Write);
             }
+            if (name == "join" && args is [var parts, TypeId.Bytes] && result == TypeId.Bytes
+                && types.GetTypeDef(parts) is ListTypeDef { ElementType: TypeId.Bytes })
+                return Binary(BytesValue.Join);
             if (name == "encode" && args is [TypeId.String, var encoding] && result == TypeId.Bytes && IsChoice(encoding, "utf8", "latin1"))
                 return Binary(BytesValue.Encode);
             if (args is [TypeId.Bytes, ..])
