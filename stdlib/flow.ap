@@ -32,7 +32,7 @@ any T, U func xs: T-flow 'map' f: (T => U) -> U-flow => #flow (() => {
 
 any T func xs: T-flow 'where' test: (T => bool) -> T-flow => #flow (() => {
   var left = xs
-  loop {
+  yes loop {
     let #flow @pull = left
     let (@x, @rest) = () pull \ require
     x test ? return #ok (x, rest where test)
@@ -82,7 +82,7 @@ any T func xs: T-flow 'isEmpty' -> bool => xs first = #none
 any T, U func xs: T-flow 'reduce' initial: U; f: (U; T => U) -> U {
   var result = initial
   var left = xs
-  loop {
+  yes loop {
     let #flow @pull = left
     () pull
     | #none -> return result

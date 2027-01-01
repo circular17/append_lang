@@ -36,6 +36,10 @@ namespace Append.AST
         /// </summary>
         public bool IsAfterLambda { get; set; }
 
+        internal const string Forever = " To repeat forever, write 'yes loop { ... }'.";
+
+        internal const string BracesAfterElse = " To have the loop only after 'else', write braces around it: 'else { ... loop ... }'.";
+
         internal const string BracesInLambda = "To have a loop inside a lambda, write braces around it: '=> { ... loop ... }'.";
 
         /// <summary>
@@ -108,13 +112,7 @@ namespace Append.AST
 
         internal override string ToString(int surroundingPriority)
         {
-            string conditionStr;
-            if (Condition is ASTConst c && c.Value.TypeId == TypeId.Bool
-                && c.Value.Data.Bool == true)
-                conditionStr = "";
-            else
-                // without brackets, the loop would be in the last branch
-                conditionStr = Condition is ASTIfElse ? $"({Condition}) " : $"{Condition.ToString(Operations.Priorty(Operations.Case))} ";
+            var conditionStr = $"{Condition.ToString(Operations.Priorty(Operations.Case))} ";
 
             if (HasCases)
                 return $"{conditionStr}loop{Environment.NewLine}{Body}";

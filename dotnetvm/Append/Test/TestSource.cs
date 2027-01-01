@@ -170,9 +170,9 @@ namespace Append.Test
             Gives("var a = 1\n1 > 2 ? a := 5 else a := 6\na", "6");
             Gives("var i = 0\ni < 3 loop { i += 1 }\ni", "3");
             Gives("var i = 0\ni < 3 loop\n{\n i += 1\n}\ni", "3");
-            Gives("var i = 0\nloop {\n i += 1\n i > 3 ? break\n}\ni", "4");
+            Gives("var i = 0\nyes loop {\n i += 1\n i > 3 ? break\n}\ni", "4");
             Gives("var i = 0\nvar s = 0\ni < 5 loop {\n i += 1\n i mod 2 = 0 ? next\n s += i\n}\ns", "9");
-            Gives("var n = 0\nvar i = 0\ni < 3 loop {\n var j = 0\n loop {\n  j += 1\n  n += 1\n  j = 2 ? break\n }\n i += 1\n}\nn", "6");
+            Gives("var n = 0\nvar i = 0\ni < 3 loop {\n var j = 0\n yes loop {\n  j += 1\n  n += 1\n  j = 2 ? break\n }\n i += 1\n}\nn", "6");
             // each block has its own variables, set again each time
             Gives("var a = 1\nyes ? {\n var a = 2.5\n a := 3.5\n}\na", "1");
             Gives("var i = 0\nvar s = 0\ni < 3 loop {\n var k: int\n k += 1\n s += k\n i += 1\n}\ns", "3");
@@ -326,8 +326,10 @@ namespace Append.Test
             Gives(f + "[1, 9] map @x => x > 5 ? 0 else x \\ count", "2");
             Gives(f + "[1, 9] map @x => (x > 5 ? 0 else x \\ inc)", "[2, 1]");
             Gives(f + "1 | 1 -> yes ? 1 else 5 \\ inc | _ -> 0", "2");
-            Prints("(yes ? [1, 2] else [3]) loop 'print'", "1\n2\n");
-            Fails("yes ? [1, 2] else [3] loop 'print'", "line 1, column 1: The value is of type [int] or void depending on the condition.");
+            Prints("yes ? [1, 2] else [3] loop 'print'", "1\n2\n");
+            Prints("no ? {\n [1, 2]\n} else {\n [3]\n}\nloop 'print'", "3\n");
+            Prints("no ? [1] else no ? [2] else [3] loop 'print'", "3\n");
+            Prints("no ? \"a\" print else { [3] loop 'print' }", "3\n");
             // without "else" there is no value, so the pipe is inside
             Prints("yes ? \"a\" \\ print\nno ? \"b\" \\ print", "a\n");
             Prints("no ? \"a\" print else yes ? \"b\" \\ print", "b\n");
@@ -347,7 +349,10 @@ namespace Append.Test
             Gives(f + "func n: int 'g' -> int {\n n > 3 ? return n \\ inc else return 0\n}\n5 g", "6");
             Gives(f + "var a = [0]\nyes ? a[0] := 1 \\ inc else a[0] := 5\na", "[2]");
             Fails(f + "no ? 1 else no ? 2 \\ inc else 3", "line 2, column 20: " + message);
-            Prints("yes ? [1] loop 'print' else [2] loop 'print'", "1\n");
+            const string AfterElse = " To have the loop only after 'else', write braces around it: 'else { ... loop ... }'.";
+            Fails("yes ? [1] loop 'print' else [2] loop 'print'", "line 1, column 1: The value is of type void or [int] depending on the condition." + AfterElse);
+            Fails("no ? 1 print else no ? 2 print else [2] loop 'print'", "line 1, column 19: The value is of type void or [int] depending on the condition." + AfterElse);
+            Fails("yes ? 1 print else 2 print loop 'print'", "line 1, column 1: 'loop' applies to a condition, a list, a range, a dictionary or a flow but the value is of type void." + AfterElse);
         }
 
         /// <summary>
@@ -739,26 +744,39 @@ namespace Append.Test
             // inside a lambda
             const string Braces = "To have a loop inside a lambda, write braces around it: '=> { ... loop ... }'.";
             Prints("let f = @l: [int] => { l loop print }\n[1, 2] f", "1\n2\n");
-            Prints("let f = () => { loop { 1 print\nbreak } }\n() f", "1\n");
+            Prints("let f = () => { yes loop { 1 print\nbreak } }\n() f", "1\n");
             Fails("let f = @l: [int] => l loop print", "line 1, column 24: " + Braces);
             Fails("let f = (@l: [int] => l loop print)", "line 1, column 25: " + Braces);
             Fails("@l: [int] => l loop print", "line 1, column 16: " + Braces);
-            Fails("let f = () => loop { break }", "line 1, column 15: " + Braces);
+            Fails("let f = () => yes loop { break }", "line 1, column 19: " + Braces);
             Fails("[1] loop @x => [x] loop print", "line 1, column 20: " + Braces);
             Fails("func l: [int] 'f' g: ([int] => [int]) -> int => 1\n[1] f @l => l loop print", 
                 "line 2, column 5: 'loop' applies to a condition, a list, a range, a dictionary or a flow but the value is of type int. The lambda stops before 'loop'. " + Braces);
             // not a function
-            const string NoPipe = "Write 'loop' without a pipe, on the same line as the end of the value.";
+            const string NoPipe = "Write 'loop' without a pipe.";
             Fails("[1] \\ loop print", "line 1, column 7: " + NoPipe);
             Fails("[1]\n\\ map @x => x\n\\ loop print", "line 3, column 3: " + NoPipe);
-            Fails("[1]\nloop print", "line 2, column 1: Without a value before it, 'loop' repeats forever: 'loop { ... }'. "
-                + "To go through a list, write 'loop' on the same line as the end of the list.");
-            Prints("loop\n{\n 1 print\n break }", "1\n");
+            // on the next line
+            Prints("[1, 2]\nloop print", "1\n2\n");
+            Prints("[3, 1, 2]\n\\ where @x => x > 1\n\\ sort '<'\n\nloop @x {\n x print\n}", "2\n3\n");
+            Prints("[1, 2] map @x => { x * 2 }\nloop print", "2\n4\n");
+            Prints("var i = 0\ni < 2\nloop { i += 1 }\ni print", "2\n");
+            Prints("1 | 1 -> [5, 6]\nloop print\n| _ -> ()", "5\n6\n");
+            // without end
+            const string Forever = " To repeat forever, write 'yes loop { ... }'.";
+            const string NoValue = "'loop' applies to the value before it, for example a condition or a list." + Forever;
+            const string VoidValue = "'loop' applies to a condition, a list, a range, a dictionary or a flow but the value is of type void." + Forever;
+            Fails("loop { break }", "line 1, column 1: " + NoValue);
+            Fails("let a = [1]\nloop print", "line 2, column 1: " + NoValue);
+            Fails("[1] loop print\nloop { break }", "line 2, column 1: " + NoValue);
+            Fails("1 print\nloop { break }", "line 1, column 3: " + VoidValue);
+            Fails("var n = 5\nn > 3 ? {\n 1 print\n}\nloop { break }", "line 3, column 4: " + VoidValue);
+            Prints("yes loop\n{\n 1 print\n break }", "1\n");
+            IsFormatted("yes loop {\n  break\n}");
             // the value before can have an alternative
             Prints("[1, 2] except [3] loop print", "1\n2\n");
             Prints("[1, 2] map @x => x except [3] loop print", "1\n2\n");
-            Prints("(no ? [1] else [2]) loop print", "2\n");
-            IsFormatted("(no ? [1] else [2]) loop 'print'");
+            IsFormatted("no ? [1] else [2] loop 'print'");
             Fails("yes loop @x { }", "line 1, column 1: There is no value to use, as the loop repeats while a condition is true.");
             Fails("[1] loop @x { }\nx", "line 2, column 1: There is no variable 'x' here.");
             Fails("[1] loop | 1 -> ()", "line 1, column 10: Some values are not handled, add a case '| _ -> ...'.");
@@ -3140,7 +3158,7 @@ namespace Append.Test
             var message = "";
             try
             {
-                stopped.RunNext("var n = 0\nloop { n += 1 }");
+                stopped.RunNext("var n = 0\nyes loop { n += 1 }");
             }
             catch (RunException e)
             {
@@ -3998,7 +4016,7 @@ namespace Append.Test
             Gives(pair + "#pair (#none, #some 5) \\ f", "0");
             // control flow and captures in nested functions
             Gives(opt + "func o: opt 'f' {\n o\n | #none -> return -1\n | #some @n -> {\n  func () 'g' => n + 1\n  () g * 2\n }\n}\n#some 4 \\ f", "10");
-            Gives(opt + "var i = 0\nloop {\n i += 1\n i | 3 -> break | _ -> next\n}\ni", "3");
+            Gives(opt + "var i = 0\nyes loop {\n i += 1\n i | 3 -> break | _ -> next\n}\ni", "3");
             // the subject is evaluated only once
             Prints("func n: int 'say' {\n n print\n n\n}\n5 say | 1 -> \"a\" print | 5 -> \"b\" print | _ -> \"c\" print", "5\nb\n");
             // tail calls and long lists
@@ -4532,7 +4550,7 @@ namespace Append.Test
             Gives("func a: int 'k' => 1\nfunc a: float 'k' => 2\n0 k * 10 + 0.0 k", "12");
             // return
             Gives("func a: int 'f' {\n a > 5 ? return 1\n 2\n}\n6 f * 10 + 5 f", "12");
-            Gives("func a: int 'f' -> int {\n var b = a\n loop {\n  b > 5 ? return b\n  b += 1\n }\n}\n1 f", "6");
+            Gives("func a: int 'f' -> int {\n var b = a\n yes loop {\n  b > 5 ? return b\n  b += 1\n }\n}\n1 f", "6");
             Gives("func a: int 'f' {\n a > 5 ? return\n a print\n}\n6 f", "()");
             Warns("func () 'f' -> void => 5\n() f", "()", "line 1, column 24: This has no effect, as its value is not used.");
             Gives("func a: int 'f' {\n 1 + (a > 5 ? return 100 else a)\n}\n6 f + 1 f", "102");
@@ -4544,7 +4562,7 @@ namespace Append.Test
             Gives("var a = 5 later\nfunc a: int 'later' -> int => a + 1\na", "6");
             // tail calls don't use more memory
             Gives("func n: int 'count' acc: int -> int => n = 0 ? acc else (n - 1) count (acc + 1)\n2000000 count 0", "2000000");
-            Gives("func n: int 'f' acc: int -> int {\n var k: int\n k += n\n loop {\n  n = 0 ? return acc\n  return (n - 1) f (acc + k)\n }\n}\n4 f 0", "10");
+            Gives("func n: int 'f' acc: int -> int {\n var k: int\n k += n\n yes loop {\n  n = 0 ? return acc\n  return (n - 1) f (acc + k)\n }\n}\n4 f 0", "10");
         }
 
         private void TestNestedFunctions()
@@ -4561,7 +4579,7 @@ namespace Append.Test
         private void TestFormatting()
         {
             // the source code can be generated from the program
-            IsFormatted("func n: int 'f' -> int {\n  var a = 1\n  n > 2 ? {\n    a := 2\n    n := 3\n  }\n  loop {\n    break\n  }\n  a\n}\n2 f");
+            IsFormatted("func n: int 'f' -> int {\n  var a = 1\n  n > 2 ? {\n    a := 2\n    n := 3\n  }\n  yes loop {\n    break\n  }\n  a\n}\n2 f");
             IsFormatted("func a: int 'f' b: int => a - b\n-1 f (-2)\n(1 f 2) f (3 f 4)\n1 - (2 - 3)");
             IsFormatted("4.0 + 1.0\n\"a\"\"b{{\" print\nno");
             IsFormatted("var n = 1\n\"a {n + 1} {{b}} \"\"{\"c\"}\" ++ \"d\"");

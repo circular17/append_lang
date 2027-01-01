@@ -8,7 +8,10 @@ namespace Append.AST
         public ASTNode YesBody { get; set; } = YesBody;
         public ASTNode NoBody { get; set; } = NoBody;
 
-
+        /// <summary>
+        /// Whether a loop applies to the result, although it may be meant to be only after "else"
+        /// </summary>
+        public bool IsLooped { get; set; }
 
         internal override int SubNodeCount => 3;
         internal override ASTNode GetSubNode(int index)

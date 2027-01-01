@@ -345,8 +345,7 @@ namespace Append.Parsing
                 return TryInstruction(out instruction);
         }
 
-        /// <param name="loopAllowed">Whether "loop" can apply to the instruction, otherwise it is left for what contains it</param>
-        private bool TryInstruction([NotNullWhen(true)] out ASTNode? instruction, bool loopAllowed = true)
+        private bool TryInstruction([NotNullWhen(true)] out ASTNode? instruction)
         {
             var position = CurrentPosition;
             if (TryKeyword("return"))
@@ -366,25 +365,18 @@ namespace Append.Parsing
                 instruction = At(position, new ASTNext());
                 return true;
             }
-            else if (TryKeyword("loop"))
-            {
-                if (!_pipeAllowed)
-                    throw new ParsingException(ASTLoop.BracesInLambda, position);
-                if (!IsToken(TokenKind.OpenBrace, SkipLines(_index)))
-                    throw new ParsingException("Without a value before it, 'loop' repeats forever: 'loop { ... }'. "
-                        + "To go through a list, write 'loop' on the same line as the end of the list.", position);
-                instruction = At(position, new ASTLoop(new ASTConst(Value.FromBool(true)), ParseLoopBody()));
-                return true;
-            }
+            else if (IsKeyword("loop"))
+                throw new ParsingException("'loop' applies to the value before it, for example a condition or a list." + ASTLoop.Forever, position);
             else if (TryExpression(out ASTNode? expr))
             {
                 var isAfterLambda = _index == _lambdaEnd;
                 if (isAfterLambda && expr is ASTLambda)
                     throw UnexpectedToken();
                 instruction = expr;
-                // the body of a lambda stops before "loop", as before a pipe
-                if (loopAllowed && _pipeAllowed && TryKeyword("loop"))
+                // "loop" applies to the same value as a pipe would, and can start a new line as well
+                if (_pipeAllowed && !_isElse && IsKeyword("loop", SkipLines(_index)))
                 {
+                    _index = SkipLines(_index) + 1;
                     var loop = ParseLoop(expr);
                     loop.IsAfterLambda = isAfterLambda;
                     instruction = At(position, loop);
@@ -1243,8 +1235,10 @@ namespace Append.Parsing
             return true;
         }
 
-        private bool IsKeyword(string keyword)
-            => IsToken(TokenKind.Keyword) && Tokens[_index].ToString() == keyword;
+        private bool IsKeyword(string keyword) => IsKeyword(keyword, _index);
+
+        private bool IsKeyword(string keyword, int index)
+            => IsToken(TokenKind.Keyword, index) && Tokens[index].ToString() == keyword;
 
         private bool TryKeyword(string keyword)
         {
@@ -1713,7 +1707,7 @@ namespace Append.Parsing
                     if (!IsToken(TokenKind.OpenBrace))
                         throw new ParsingException("After 'except @message', write a block between braces.", CurrentPosition);
                 }
-                var handler = ParseBranch(isElse: true, loopAllowed: false);
+                var handler = ParseBranch(isElse: true);
                 expr = ParsePipes(At(position, new ASTProtect(expr, handler, name)));
                 if (_casesAllowed && ParseCases() is { Length: > 0 } cases)
                     expr = At(position, new ASTMatch(expr, cases));
@@ -1795,12 +1789,12 @@ namespace Append.Parsing
             return null;
         }
 
-        private ASTNode ParseBranch(bool isElse = false, bool loopAllowed = true)
+        private ASTNode ParseBranch(bool isElse = false)
         {
             var allowed = (_casesAllowed, _isElse);
             (_casesAllowed, _isElse) = (false, isElse);
             SkipEOL();
-            if (!TryInstruction(out var branch, loopAllowed))
+            if (!TryInstruction(out var branch))
                 throw new InstructionExpectedException();
             (_casesAllowed, _isElse) = allowed;
             return branch;
@@ -1840,7 +1834,7 @@ namespace Append.Parsing
                 if (IsKeyword("except"))
                     throw new ParsingException("Write 'except' without a pipe.", position);
                 if (IsKeyword("loop"))
-                    throw new ParsingException("Write 'loop' without a pipe, on the same line as the end of the value.", position);
+                    throw new ParsingException("Write 'loop' without a pipe.", position);
                 expr = ParseFunctionAfterPipe(expr);
             }
             return expr;

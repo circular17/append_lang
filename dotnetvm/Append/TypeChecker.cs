@@ -525,6 +525,8 @@ namespace Append
                     break;
 
                 case ASTLoop astLoop:
+                    if (node.GetSubNode(0) is ASTIfElse choice)
+                        choice.IsLooped = true;
                     var sourceType = CheckSubNode(node, 0, scope, context, used: true, tail: false);
                     if (sourceType != TypeId.Bool)
                         return CheckEachLoop(astLoop, sourceType, scope, context);
@@ -1383,7 +1385,9 @@ namespace Append
                 itemType = FindFlowItemType(sourceType);
             if (itemType == TypeId.None)
                 throw new CompileException("'loop' applies to a condition, a list, a range, a dictionary or a flow "
-                    + $"but the value is of type {NameOf(sourceType)}.{loop.LambdaHint}", PositionOf(loop.GetSubNode(0), loop));
+                    + $"but the value is of type {NameOf(sourceType)}.{loop.LambdaHint}"
+                    + (sourceType != TypeId.Void || loop.IsAfterLambda ? "" : loop.GetSubNode(0) is ASTIfElse ? ASTLoop.BracesAfterElse : ASTLoop.Forever), 
+                    PositionOf(loop.GetSubNode(0), loop));
             var item = context.Container.AddLocalVariable(loop.Capture ?? "", "", itemType);
             item.Kind = VariableKind.Capture;
             var source = context.Container.AddLocalVariable("", "", sourceType);
@@ -1713,6 +1717,9 @@ namespace Append
             IReadOnlyCollection<TypeId>? expected)
         {
             CheckValue(node, 0, scope, context, TypeId.Bool, "condition");
+            var isLooped = node is ASTIfElse { IsLooped: true };
+            if (isLooped && node.GetSubNode(2) is ASTIfElse next)
+                next.IsLooped = true;
             // the first value gives an indication for the other one, except inf which can have several types
             var (first, second) = Flexibility(node.GetSubNode(1)) > Flexibility(node.GetSubNode(2)) ? (2, 1) : (1, 2);
             var firstType = CheckSubNode(node, first, scope, context, used, tail, expected);
@@ -1722,7 +1729,7 @@ namespace Append
                     node.SetSubNode(i, MakeNumber(node.GetSubNode(i), number));
             var (yesType, noType) = (node.GetSubNode(1).Type, node.GetSubNode(2).Type);
             node.Type = MergeTypes(yesType, noType, used, node.Position, 
-                DescribeDivision(yesType, node.GetSubNode(2)) + DescribeDivision(noType, node.GetSubNode(1)));
+                DescribeDivision(yesType, node.GetSubNode(2)) + DescribeDivision(noType, node.GetSubNode(1)) + (isLooped && (yesType == TypeId.Void || noType == TypeId.Void) ? ASTLoop.BracesAfterElse : ""));
             if (used)
                 for (int i = 1; i <= 2; i++)
                     node.SetSubNode(i, Convert(node.GetSubNode(i), node.Type));
