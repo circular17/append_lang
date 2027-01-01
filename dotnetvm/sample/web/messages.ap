@@ -30,12 +30,12 @@ func b: board 'show' -> #html string
 
 // The function receives the state with the request, and gives the response and the new state
 func b: board 'answer' r: request -> (response, board) => r
-  | {. method = #get, path = [] } -> {
+  | #get {. path = [] } -> {
       let seen = b with .visits += 1
       (seen show, seen)
     }
-  | {. method = #post, path = [] } -> {
-      let message = r.form["message"] default "" \ trim
+  | #post {. path = [], form = @form } -> {
+      let message = form["message"] default "" \ trim
       message isEmpty ? (#badRequest "The message is empty.", b) else (#redirect "/", b with .messages ++= [message])
     }
   | _ -> (#notFound, b)

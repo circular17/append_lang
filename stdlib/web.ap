@@ -1,15 +1,27 @@
-// What the browser or another program asks. HTTP has other methods, that the server refuses by itself.
-type requestMethod = #get | #post | #put | #patch | #delete
-
 // The path "/people/5" is ["people", "5"], and "?page=2" is ["page" -> "2"].
+type readRequest = {.
+  path: [string]
+  query: [string -> string] = []
+}
+
 // The fields of a form are also in the body, but they are easier to read in "form".
-type request = {.
-  method: requestMethod = #get
+type sendRequest = {.
   path: [string]
   query: [string -> string] = []
   body: string = ""
   form: [string -> string] = []
 }
+
+// What the browser or another program asks, with its method. HTTP has other methods, that the server refuses by itself.
+type request = #get readRequest | #post sendRequest | #put sendRequest | #patch sendRequest | #delete readRequest
+
+// Path of a request, whatever its method.
+func r: request 'path' -> [string]
+  | #get @asked -> asked.path
+  | #post @sent -> sent.path
+  | #put @sent -> sent.path
+  | #patch @sent -> sent.path
+  | #delete @asked -> asked.path
 
 // The type of a content is for example "image/png". The number of an error goes from 400 to 599.
 type response = #text string | #html string | #json string | #content (string, bytes) | #redirect string

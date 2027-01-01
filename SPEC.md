@@ -1507,22 +1507,31 @@ A server is a function that receives a `request` and gives a `response`. `serve`
 
 ```
 func r: request 'answer' -> response
-  | {. path = [] } -> #html "<h1>Welcome</h1>"
-  | {. method = #get, path = ["hello", @name] } -> #text "Hello {name}!"
-  | {. method = #get, path = ["people", @id] } ->
+  | #get {. path = [] } -> #html "<h1>Welcome</h1>"
+  | #get {. path = ["hello", @name] } -> #text "Hello {name}!"
+  | #get {. path = ["people", @id] } ->
       (id parseInt | #ok @n -> n showPerson | #none -> #badRequest "A number is needed.")
   | _ -> #notFound
 
 'answer' serve 8080 \ require       // http://localhost:8080/
 ```
 
-| Field of `request` | Type | |
+The tag of a `request` is its method. What follows is a record:
+
+| `request` | |
+|---|---|
+| `#get readRequest`, `#delete readRequest` | asks for something or removes it, with `path` and `query` |
+| `#post sendRequest`, `#put sendRequest`, `#patch sendRequest` | sends something, with `path`, `query`, `body` and `form` |
+
+| Field | Type | |
 |---|---|---|
-| `method` | `#get \| #post \| #put \| #patch \| #delete` | `#get` by default. For `HEAD`, the function receives `#get`. For the other ones, the server answers by itself that they are not available. |
 | `path` | `[string]` | the parts of the path, already decoded: `/people/5` is `["people", "5"]` and `/` is `[]` |
 | `query` | `[string -> string]` | what is after `?`: `?page=2` is `["page" -> "2"]`. Empty by default. |
 | `body` | `string` | the content that is sent, in UTF-8. Empty by default. |
 | `form` | `[string -> string]` | the fields of a form that is sent with `method="post"`. Empty by default. Files cannot be sent. |
+
+- For `HEAD`, the function receives `#get`. For the other methods, the server answers by itself that they are not available.
+- `r path` gives the path of a request whatever its method. This is useful to accept all of them: `r path = ["status"] ? #text "ok" else ...`.
 
 | `response` | |
 |---|---|
@@ -1534,7 +1543,7 @@ func r: request 'answer' -> response
 | `#error (int, string)` | another error, with a number from 400 to 599 |
 
 - [people.ap](dotnetvm/sample/web/people.ap) is a complete example.
-- Thanks to the default values, the function can be tried without a server: `{. path = ["hello", "Zoe"] } answer`.
+- Thanks to the default values, the function can be tried without a server: `#get {. path = ["hello", "Zoe"] } \ answer`.
 - The function is called for one request at a time, so there is no conflict between them. A long calculation makes the other ones wait.
 - An exception does not stop the server. The answer is an error 500 without details, and the message is written in the console.
 - `serve` waits for requests until the program is interrupted with Ctrl+C. It gives an error if the port is already used.
@@ -1547,8 +1556,8 @@ To send an image, read it as [bytes](#bytes). Here it is read only once, before 
 let cat = [app.folder, "cat.png"] combinePath \ readBytes \ require
 
 func r: request 'answer' -> response
-  | {. path = [] } -> #html << <h1>My cat</h1> <img src="/cat.png"> >>
-  | {. path = ["cat.png"] } -> #content ("image/png", cat)
+  | #get {. path = [] } -> #html << <h1>My cat</h1> <img src="/cat.png"> >>
+  | #get {. path = ["cat.png"] } -> #content ("image/png", cat)
   | _ -> #notFound
 ```
 
@@ -1558,7 +1567,7 @@ As any function given as a value, `answer` cannot modify the variables of the pr
 
 ```
 func visits: int 'answer' r: request -> (response, int) => r
-  | {. path = [] } -> (#text "Visit {visits + 1}", visits + 1)
+  | #get {. path = [] } -> (#text "Visit {visits + 1}", visits + 1)
   | _ -> (#notFound, visits)
 
 0 serve 'answer'; 8080 \ require

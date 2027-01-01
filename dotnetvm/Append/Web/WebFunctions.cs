@@ -52,27 +52,29 @@ namespace Append.Web
 
         private static Func<WebRequest, Value> MakeConverter(TypeManager types, TypeId requestType)
         {
-            var record = (RecordTypeDef)types.GetTypeDef(requestType);
-            var methods = (TagTypeDef)types.GetTypeDef(TypeOf("method"));
+            var methods = (TagTypeDef)types.GetTypeDef(requestType);
 
-            return request => Value.FromObject(new RecordValue(record.FieldNames, [.. record.FieldNames.Select(name => name switch
+            return request =>
             {
-                "method" => Value.FromObject(new TagValue(methods.FindTag(request.Method.ToLowerInvariant())!, Value.Void), TypeOf(name)),
-                "path" => Value.FromObject(new ListValue([.. request.Path.Select(Value.FromString)]), TypeOf(name)),
-                "query" => ToDictionary(request.Query, name),
-                "body" => Value.FromString(request.Body),
-                "form" => ToDictionary(request.Form, name),
-                _ => throw new NotSupportedException(name)
-            })]), requestType);
+                var tag = methods.FindTag(request.Method.ToLowerInvariant())!;
+                var record = (RecordTypeDef)types.GetTypeDef(tag.ContentType);
+                var content = new RecordValue(record.FieldNames, [.. record.FieldNames.Zip(record.FieldTypes, (name, type) => name switch
+                {
+                    "path" => Value.FromObject(new ListValue([.. request.Path.Select(Value.FromString)]), type),
+                    "query" => ToDictionary(request.Query, type),
+                    "body" => Value.FromString(request.Body),
+                    "form" => ToDictionary(request.Form, type),
+                    _ => throw new NotSupportedException(name)
+                })]);
+                return Value.FromObject(new TagValue(tag, Value.FromObject(content, tag.ContentType)), requestType);
+            };
 
-            TypeId TypeOf(string field) => record.FieldTypes[Array.IndexOf(record.FieldNames, field)];
-
-            Value ToDictionary((string Key, string Value)[] fields, string name)
+            static Value ToDictionary((string Key, string Value)[] fields, TypeId type)
             {
                 var dictionary = new DictionaryValue();
                 foreach (var (key, value) in fields)
                     dictionary.Set(Value.FromString(key), Value.FromString(value));
-                return Value.FromObject(dictionary, TypeOf(name));
+                return Value.FromObject(dictionary, type);
             }
         }
 

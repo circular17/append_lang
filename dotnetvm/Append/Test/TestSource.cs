@@ -1984,15 +1984,15 @@ namespace Append.Test
 
             const string Answer = """
                 func r: request 'answer' -> response
-                  | {. path = [] } -> #html "<b>home</b>"
-                  | {. method = #get, path = ["hello", @name], query = @query } -> #text "Hello {name}{query["end"] default "."}"
-                  | {. method = #post, path = ["double"], body = @body } ->
+                  | #get {. path = [] } -> #html "<b>home</b>"
+                  | #get {. path = ["hello", @name], query = @query } -> #text "Hello {name}{query["end"] default "."}"
+                  | #post {. path = ["double"], body = @body } ->
                       (body parseInt | #ok @n -> #json (n * 2 \ formatJson) | #none -> #badRequest "Not a number")
-                  | {. method = #delete, path = ["files", ...@rest] } -> #text "{rest}"
-                  | {. path = ["old"] } -> #redirect "/new page"
-                  | {. path = ["busy"] } -> #error (503, "Later")
-                  | {. path = ["wrong"] } -> #error (200, "")
-                  | {. path = ["fail"] } -> #text ([1][5] string)
+                  | #delete {. path = ["files", ...@rest] } -> #text "{rest}"
+                  | #get {. path = ["old"] } -> #redirect "/new page"
+                  | #get {. path = ["busy"] } -> #error (503, "Later")
+                  | #get {. path = ["wrong"] } -> #error (200, "")
+                  | #get {. path = ["fail"] } -> #text ([1][5] string)
                   | _ -> #notFound
 
                 """;
@@ -2020,11 +2020,12 @@ namespace Append.Test
                 """.ReplaceLineEndings("\n"),
                 Serve(Answer + "let result = 'answer' serve PORT\nresult print", "GET /", "GET /hello/Zo%C3%A9", "GET /hello/a%20b?end=%21", "POST /double 21", "POST /double x", "GET /double", 
                     "DELETE /files/a/b", "GET /old", "GET /busy", "GET /wrong", "GET /fail", "HEAD /", "OPTIONS /", "POST /double \u00ff", "GET /"));
-            Compare("lambda", "200 text/plain #put, [\"a\"], [\"b\" -> \"\"], c\n200 text/plain #patch, [], [], \nstarted\n", 
-                Serve("(@r => #text \"{r.method}, {r.path}, {r.query}, {r.body}\") serve PORT \\ require", "PUT /a?b c", "PATCH /"));
+            Compare("lambda", "200 text/plain #put {. path = [\"a\"], query = [\"b\" -> \"\"], body = \"c\", form = [] }\n"
+                + "200 text/plain \n200 text/plain #get {. path = [], query = [] }\n200 text/plain #delete {. path = [], query = [] }\nstarted\n", 
+                Serve("(@r => #text \"{r}\") serve PORT \\ require", "PUT /a?b c", "HEAD /", "GET /", "DELETE / x"));
             // the variables that are kept, 'return' and errors that are handled in the function
             Compare("inside a function", "200 text/plain a1\n200 text/plain b\nstarted\n5\n", 
-                Serve("func port: int 'start' -> int | err {\n let k = 1\n (@r => {\n  r.path isEmpty ? return #text \"a{k}\"\n  ([1][3] string) except \"b\" \\ (@s => #text s)\n }) serve port \\ require\n 5\n}\nPORT start \\ print".Replace(" \\ (@s => #text s)", " | @s -> #text s"), 
+                Serve("func port: int 'start' -> int | err {\n let k = 1\n (@r => {\n  r path \\ isEmpty ? return #text \"a{k}\"\n  ([1][3] string) except \"b\" \\ (@s => #text s)\n }) serve port \\ require\n 5\n}\nPORT start \\ print".Replace(" \\ (@s => #text s)", " | @s -> #text s"), 
                     "GET /", "GET /x"));
             // what is sent does not change if the program modifies its variable afterwards
             Compare("bytes", "200 image/png A!B\n200 text/csv a;b\n200 image/png \n500 text/plain The server could not answer.\nstarted\n"
@@ -2032,14 +2033,14 @@ namespace Append.Test
                 Serve("""
                     let image = "41 21 42" bytes
                     func r: request 'answer' -> response => r
-                      | {. path = ["a.png"] } -> {
+                      | #get {. path = ["a.png"] } -> {
                           var data = image
                           let answer: response = #content ("image/png", data)
                           data[0] := 0
                           answer
                         }
-                      | {. path = ["a.csv"] } -> #content ("text/csv; charset=utf-8", "a;b" encode #utf8)
-                      | {. path = ["wrong"] } -> #content ("png", image)
+                      | #get {. path = ["a.csv"] } -> #content ("text/csv; charset=utf-8", "a;b" encode #utf8)
+                      | #get {. path = ["wrong"] } -> #content ("png", image)
                       | _ -> #notFound
                     'answer' serve PORT \ require
                     """.ReplaceLineEndings("\n"), "GET /a.png", "GET /a.csv", "HEAD /a.png", "GET /wrong"));
@@ -2052,13 +2053,13 @@ namespace Append.Test
                 + "GET /wrong: The number of an error goes from 400 to 599, but it is 1.\n",
                 Serve("""
                     func n: [string] 'answer' r: request -> (response, [string]) => r
-                      | {. path = ["add", @x] } -> (#text "{n count}{x}", n ++ [x])
-                      | {. path = ["fail"] } -> { 
+                      | #get {. path = ["add", @x] } -> (#text "{n count}{x}", n ++ [x])
+                      | #get {. path = ["fail"] } -> { 
                           var m = n
                           m ++= ["z"]
                           (#text m[9], m)
                         }
-                      | {. path = ["wrong"] } -> (#error (1, ""), [])
+                      | #get {. path = ["wrong"] } -> (#error (1, ""), [])
                       | _ -> (#notFound, n ++ ["?"])
                     let start: [string] = []
                     start serve 'answer'; PORT \ require
@@ -2068,11 +2069,19 @@ namespace Append.Test
             Fails("5 serve (@n; @r => (#notFound, \"a\")); 80 \\ require", "line 1, column 20: The lambda returns (response, int) but the value is of type (response, string).");
             Gives("5 serve (@n; @r => (#notFound, n)); 0", "#err \"A port goes from 1 to 65535, but it is 0.\"");
 
-            Gives("func r: request 'answer' -> response => #text r.body\n{. path = [] } answer", "#text \"\"");
+            Gives("func r: request 'answer' -> response => r | #post {. body = @body } -> #text body | _ -> #notFound\n(#post {. path = [] } \\ answer, #get {. path = [] } \\ answer)", "(#text \"\", #notFound)");
+            Gives("func r: request 'answer' -> response => r path = [\"a\"] ? #text \"ok\" else #notFound\n"
+                + "let all: [request] = [#get {. path = [\"a\"] }, #post {. path = [\"a\"] }, #put {. path = [\"a\"] }, #patch {. path = [\"a\"] }, #delete {. path = [] }]\nall map answer", 
+                "[#text \"ok\", #text \"ok\", #text \"ok\", #text \"ok\", #notFound]");
             Gives("func r: request 'answer' -> response => #notFound\n'answer' serve 0", "#err \"A port goes from 1 to 65535, but it is 0.\"");
             Fails("func r: request 'answer' -> response => #notFound\n'answer' serve 0 \\ require", null);
-            Fails("func r: request 'answer' -> response\n | {. method = #gte } -> #notFound\n | _ -> #notFound", null);
-            Fails("func r: request 'answer' -> response\n | {. path = [\"a\"] } -> #notFound", null);
+            Fails("func r: request 'answer' -> response\n | #gte _ -> #notFound\n | _ -> #notFound", "line 2, column 4: There is no tag #gte in the type request.");
+            Fails("func r: request 'answer' -> response\n | #get {. path = [\"a\"] } -> #notFound", null);
+            Fails("func r: request 'answer' -> response\n | {. path = [\"a\"] } -> #notFound\n | _ -> #notFound", 
+                "line 2, column 4: The value is of type request but the pattern is a record. Write a tag before it, for example '#get {. ... }'.");
+            Fails("func r: request 'answer' -> response\n | #get {. body = @body } -> #text body\n | _ -> #notFound", "line 2, column 9: There is no field 'body' in readRequest.");
+            Fails("func r: request 'answer' -> response => #text \"{r.path}\"", 
+                "line 1, column 50: There is no field 'path' as the value is of type request. 'path' is a function: write 'r path'.");
             Fails("var n = 0\nfunc r: request 'answer' -> response {\n n += 1\n #text \"{n}\"\n}\n'answer' serve 80 \\ require", 
                 "line 6, column 1: The function 'answer' cannot be used as a value, because it modifies 'n', which is defined outside of it.");
         }
@@ -4042,9 +4051,9 @@ namespace Append.Test
         private void TestHtml()
         {
             Compare("form", "200 text/plain [\"a\" -> \"1 \u00e9+\", \"b\" -> \"\", \"c\" -> \"x\r\ny\"]\n200 text/plain []\n200 text/plain []\nstarted\n",
-                Serve("(@r => #text \"{r.form}\") serve PORT \\ require", "FORM / a=1+%C3%A9%2B&b=&c=x%0D%0Ay", "POST / a=1", "GET /?a=1"));
-            Gives("func r: request 'answer' -> response => #text (r.form[\"a\"] default \"?\")\n"
-                + "({. path = [] } answer, {. path = [], form = [\"a\" -> \"b\"] } answer)", "(#text \"?\", #text \"b\")");
+                Serve("(@r => (r | #post @sent -> #text \"{sent.form}\" | _ -> #text \"[]\")) serve PORT \\ require", "FORM / a=1+%C3%A9%2B&b=&c=x%0D%0Ay", "POST / a=1", "GET /?a=1"));
+            Gives("func r: request 'answer' -> response => r | #post {. form = @form } -> #text (form[\"a\"] default \"?\") | _ -> #notFound\n"
+                + "(#post {. path = [] } \\ answer, #post {. path = [], form = [\"a\" -> \"b\"] } \\ answer)", "(#text \"?\", #text \"b\")");
 
             Gives("<< <p>{a}</p> >> fillHtml [\"a\" -> \"b\"]", "#html \"<p>b</p>\"");
             Gives("<<{a}>> fillHtml [\"a\" -> << <b title=\"x\">&'</b> >>]", "#html \"&lt;b title=&quot;x&quot;&gt;&amp;&#39;&lt;/b&gt;\"");

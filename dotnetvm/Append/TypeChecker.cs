@@ -2723,7 +2723,9 @@ namespace Append
 
                 case RecordPattern recordPattern:
                     if (Types.GetTypeDef(type) is not RecordTypeDef recordType)
-                        throw new CompileException($"The value is of type {NameOf(type)} but the pattern is a record.", recordPattern.Position);
+                        throw new CompileException($"The value is of type {NameOf(type)} but the pattern is a record."
+                            + (FindTagType(type)?.Tags.FirstOrDefault(t => t.HasContent && Types.GetTypeDef(t.ContentType) is RecordTypeDef) is Tag missing 
+                                ? $" Write a tag before it, for example '#{missing.Name} {{. ... }}'." : ""), recordPattern.Position);
                     ASTNode? fieldsCondition = null;
                     foreach (var (name, fieldPattern) in recordPattern.Fields)
                     {
