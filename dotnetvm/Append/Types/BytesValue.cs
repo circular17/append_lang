@@ -179,7 +179,7 @@ namespace Append.Types
 
         // what is not possible is an error, rather than being silently replaced
         private static Encoding FindEncoding(string name)
-            => Encoding.GetEncoding(name == "latin1" ? "iso-8859-1" : "utf-8", EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback);
+            => Encoding.GetEncoding(name switch { "latin1" => "iso-8859-1", "ascii" => "us-ascii", _ => "utf-8" }, EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback);
     }
 
     public class BytesTypeDef() : TypeDef("bytes", [])

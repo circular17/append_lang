@@ -1,0 +1,41 @@
+// A web server that makes images: run it, and open http://localhost:8080/ in a browser
+let page = <<
+  <h1>Colors</h1>
+  <p>{images}</p>
+  <p>The address of an image tells its red: <a href="/gradient/128.bmp">/gradient/128.bmp</a></p>
+>>
+let image = << <img src="/gradient/{red}.bmp" alt="Gradient" width="256"> >>
+
+func red: int 'showImage' -> #html string => image fillHtml ["red" -> red string]
+
+func () 'home' -> #html string
+  => page fillHtml ["images" -> [0, 85, 170, 255] map showImage]
+
+func n: int 'short' -> bytes => n bytes 16; #unsigned; #little
+func n: int 'long' -> bytes => n bytes 32; #signed; #little
+
+let size = 64
+
+// An image in the BMP format, with more green towards the right and more blue towards the top
+func red: int 'gradient' -> bytes {
+  let header = [
+    "BM" encode #ascii, (54 + size * size * 3) long, 0 long, 54 long,
+    40 long, size long, size long, 1 short, 24 short, 0 long, 0 long, 0 long, 0 long, 0 long, 0 long
+  ] join
+  let rows = (0..<size) map @y => {
+    (0..<size) map @x => [y * 4, x * 4, red] bytes \ join
+  }
+  header ++ rows join
+}
+
+func name: string 'showGradient' -> response {
+  let red = name split "." \ first \ default "" \ parseInt \ default (-1)
+  red >= 0 & red <= 255 ? #content ("image/bmp", red gradient) else #notFound
+}
+
+func r: request 'answer' -> response
+  | {. method = #get, path = [] } -> () home
+  | {. method = #get, path = ["gradient", @name] } -> name showGradient
+  | _ -> #notFound
+
+'answer' serve 8080 | #err @message -> message print | #done -> ()

@@ -23,10 +23,10 @@ let page = <<
 let line = << <li>{text}</li> >>
 
 // The text of the visitors is a string, so it is shown as it is, even if it contains HTML
-func b: board 'show' -> #html string {
-  let lines = b.messages map @m => line fillHtml ["text" -> m]
-  page fillHtml ["messages" -> lines, "visits" -> b.visits string]
-}
+func text: string 'showLine' -> #html string => line fillHtml ["text" -> text]
+
+func b: board 'show' -> #html string
+  => page fillHtml ["messages" -> b.messages map showLine, "visits" -> b.visits string]
 
 // The function receives the state with the request, and gives the response and the new state
 func b: board 'answer' r: request -> (response, board) => r

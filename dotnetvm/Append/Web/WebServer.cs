@@ -17,7 +17,11 @@ namespace Append.Web
         public string Description => $"{Method} /{string.Join('/', Path)}";
     }
 
-    internal record WebResponse(int Status, string ContentType, string Body, string? Location = null);
+    internal record WebResponse(int Status, string ContentType, ReadOnlyMemory<byte> Body, string? Location = null)
+    {
+        public WebResponse(int status, string contentType, string text, string? location = null)
+            : this(status, $"{contentType}; charset=utf-8", Encoding.UTF8.GetBytes(text), location) { }
+    }
 
     /// <summary>
     /// Server that only accepts requests from this computer. They are received and answered in the background, 
@@ -178,16 +182,15 @@ namespace Append.Web
 
         private static async Task Send(HttpListenerContext context, WebResponse response)
         {
-            var content = Encoding.UTF8.GetBytes(response.Body);
             var target = context.Response;
             target.StatusCode = response.Status;
-            target.ContentType = $"{response.ContentType}; charset=utf-8";
+            target.ContentType = response.ContentType;
             target.Headers["X-Content-Type-Options"] = "nosniff"; // a text is never run as a page
             if (response.Location != null)
                 target.Headers["Location"] = response.Location;
-            target.ContentLength64 = content.Length;
+            target.ContentLength64 = response.Body.Length;
             if (context.Request.HttpMethod != "HEAD")
-                await target.OutputStream.WriteAsync(content);
+                await target.OutputStream.WriteAsync(response.Body);
             target.Close();
         }
 

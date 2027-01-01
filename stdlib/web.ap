@@ -11,8 +11,8 @@ type request = {.
   form: [string -> string] = []
 }
 
-// The number of an error goes from 400 to 599.
-type response = #text string | #html string | #json string | #redirect string
+// The type of a content is for example "image/png". The number of an error goes from 400 to 599.
+type response = #text string | #html string | #json string | #content (string, bytes) | #redirect string
   | #badRequest string | #notFound | #error (int, string)
 
 // Replaces the names in braces of some HTML. A string is shown as it is, whatever it contains, so the text of a visitor

@@ -2024,6 +2024,23 @@ namespace Append.Test
             Compare("inside a function", "200 text/plain a1\n200 text/plain b\nstarted\n5\n", 
                 Serve("func port: int 'start' -> int | err {\n let k = 1\n (@r => {\n  r.path isEmpty ? return #text \"a{k}\"\n  ([1][3] string) except \"b\" \\ (@s => #text s)\n }) serve port \\ require\n 5\n}\nPORT start \\ print".Replace(" \\ (@s => #text s)", " | @s -> #text s"), 
                     "GET /", "GET /x"));
+            // what is sent does not change if the program modifies its variable afterwards
+            Compare("bytes", "200 image/png A!B\n200 text/csv a;b\n200 image/png \n500 text/plain The server could not answer.\nstarted\n"
+                + "GET /wrong: The type of a content is for example \"image/png\", but it is \"png\".\n",
+                Serve("""
+                    let image = "41 21 42" bytes
+                    func r: request 'answer' -> response => r
+                      | {. path = ["a.png"] } -> {
+                          var data = image
+                          let answer: response = #content ("image/png", data)
+                          data[0] := 0
+                          answer
+                        }
+                      | {. path = ["a.csv"] } -> #content ("text/csv; charset=utf-8", "a;b" encode #utf8)
+                      | {. path = ["wrong"] } -> #content ("png", image)
+                      | _ -> #notFound
+                    'answer' serve PORT \ require
+                    """.ReplaceLineEndings("\n"), "GET /a.png", "GET /a.csv", "HEAD /a.png", "GET /wrong"));
             Compare("used port", "200 text/plain a\nstarted\n#err \"The port PORT is already used.\"\n",
                 Serve("(@r => { (@q => #text \"b\") serve PORT \\ print\n#text \"a\" }) serve PORT \\ require", "GET /"));
 
@@ -4189,6 +4206,10 @@ namespace Append.Test
             Gives("\"\u00E9t\u00E9\" encode #latin1", "\"E9 74 E9\" bytes");
             Gives("\"C3 A9\" bytes \\ decode #utf8", "#ok \"\u00E9\"");
             Gives("\"C3 A9\" bytes \\ decode #latin1", "#ok \"\u00C3\u00A9\"");
+            Gives("\"BM\" encode #ascii", "\"42 4D\" bytes");
+            Gives("\"42 4D 7F\" bytes \\ decode #ascii \\ require \\ take 2", "\"BM\"");
+            Gives("\"42 80\" bytes \\ decode #ascii", "#none");
+            Fails("\"\u00E9\" encode #ascii", "line 1, column 5: The character \"\u00E9\" does not exist in #ascii.");
             Gives("\"E9 74\" bytes \\ decode #utf8", "#none");
             Gives("\"\" bytes \\ decode #utf8", "#ok \"\"");
             Gives("let s = \"a{#128512}\"\n(s encode #utf8 \\ decode #utf8) = #ok s", "yes");
