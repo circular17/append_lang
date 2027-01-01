@@ -44,3 +44,53 @@ func answer: (request => response) 'serve' port: int -> #done | err native
 // The same with a state of type T, for example what the visitors have written. The function receives it with the request,
 // and gives the response and the new state. After an exception, the state stays as it was.
 any T func start: T 'serve' answer: (T; request => (response, T)); port: int -> #done | err native
+
+// Type of a file according to the end of its name. By default, this type makes the browser download the file.
+func name: string 'contentType' -> string {
+  // "PNG" is the same as "png"
+  func c: codepoint 'small' -> codepoint => c >= "A" & c <= "Z" ? ((c ordinal + 32) codepoint \ default c) else c
+
+  let parts = name split "."
+  parts count < 2 ? return "application/octet-stream"
+
+  parts[#end 0] codes \ map small \ join
+  | "html", "htm" -> "text/html; charset=utf-8"
+  | "css" -> "text/css; charset=utf-8"
+  | "js", "mjs" -> "text/javascript; charset=utf-8"
+  | "txt" -> "text/plain; charset=utf-8"
+  | "csv" -> "text/csv; charset=utf-8"
+  | "json" -> "application/json"
+  | "xml" -> "application/xml"
+  | "pdf" -> "application/pdf"
+  | "zip" -> "application/zip"
+  | "wasm" -> "application/wasm"
+  | "png" -> "image/png"
+  | "jpg", "jpeg" -> "image/jpeg"
+  | "gif" -> "image/gif"
+  | "svg" -> "image/svg+xml"
+  | "webp" -> "image/webp"
+  | "avif" -> "image/avif"
+  | "bmp" -> "image/bmp"
+  | "ico" -> "image/x-icon"
+  | "mp3" -> "audio/mpeg"
+  | "wav" -> "audio/wav"
+  | "ogg" -> "audio/ogg"
+  | "mp4" -> "video/mp4"
+  | "webm" -> "video/webm"
+  | "woff" -> "font/woff"
+  | "woff2" -> "font/woff2"
+  | _ -> "application/octet-stream"
+}
+
+// File to send from a folder, which is read each time. For a folder, this is its file "index.html". What is outside,
+// and the names that begin with a dot, like ".env", are not found.
+func path: [string] 'serveFileFrom' folder: string -> response {
+  let file = path pathInside folder | #ok @inside -> inside | #none -> return #notFound
+
+  let hidden = path where @name => name first = #ok "."
+  hidden count > 0 ? return #notFound
+
+  file readBytes
+  | @data: bytes -> #content (file contentType, data)
+  | #err _ -> path last = #ok "index.html" ? #notFound else (path ++ ["index.html"] \ serveFileFrom folder)
+}

@@ -1451,6 +1451,16 @@ A problem with a file is an error that must be handled, as there can be one even
 
 A path starts from the current folder, which is where the program is run from. For a file that goes with the program, `app.folder` is the folder containing the program, wherever it is run from: `[app.folder, "expenses.txt"] combinePath \ readLines`. `combinePath` puts the separator of the system between the parts. If a part is a full path, the ones before it are ignored.
 
+If the path comes from someone else, for example from a visitor of a [web site](#web-server), it must not reach the other files of the computer. `pathInside` gives the path only if it is in the folder:
+
+```
+["images", "cat.png"] pathInside folder      // #ok "..."
+["..", "secret.txt"] pathInside folder       // #none
+```
+
+- It also gives `#none` for a full path, a part containing `/`, or a link to another folder.
+- The file may not exist, so it can be used to write it. If the folder does not exist, this is an exception.
+
 ## JSON
 
 `parseJson` reads a value from a text, according to the type that is expected. `formatJson` does the opposite.
@@ -1549,7 +1559,7 @@ The tag of a `request` is its method. What follows is a record:
 - An exception does not stop the server. The answer is an error 500 without details, and the message is written in the console.
 - `serve` waits for requests until the program is interrupted with Ctrl+C. It gives an error if the port is already used.
 - The server only accepts requests from the same computer, at the address `localhost`.
-- What is in a request can come from anyone. In particular, compare the name of a file with the ones that are allowed before reading it, and use [`fillHtml`](#html) to put a text in a page. A path with `..` is refused.
+- What is in a request can come from anyone. In particular, use [`pathInside`](#files) before reading a file, and [`fillHtml`](#html) to put a text in a page. A path with `..` is refused.
 
 To send an image, read it as [bytes](#bytes). Here it is read only once, before starting the server:
 
@@ -1562,7 +1572,23 @@ func r: request 'answer' -> response
   | _ -> #notFound
 ```
 
-The type of a file is not guessed from its name. Some usual ones are `image/png`, `image/jpeg`, `image/gif`, `image/svg+xml`, `text/css`, `text/csv` and `application/pdf`. [images.ap](dotnetvm/sample/web/images.ap) makes the images itself.
+The type is for example `image/png`, `text/css` or `application/pdf`. `"cat.png" contentType` gives it from the name of the file, for the usual files of a web site. Otherwise, this is `application/octet-stream`, and the browser downloads the file. [images.ap](dotnetvm/sample/web/images.ap) makes the images itself.
+
+To send all the files of a folder, `serveFileFrom` finds the file and its type:
+
+```
+let site = [app.folder, "site"] combinePath
+
+func r: request 'answer' -> response
+  | #get {. path = ["files", ...@path] } -> path serveFileFrom site
+  | _ -> #notFound
+```
+
+- `/files/images/cat.png` is then the file `images/cat.png` of the folder `site`. If it does not exist, the response is `#notFound`.
+- What is outside of the folder is not found, as with [`pathInside`](#files). The names that begin with a dot, like `.env`, are not found either, as they often contain secrets. All the other files can be read by anyone.
+- For a folder, this is its file `index.html`. In such a page, write the addresses from the beginning, like `/files/style.css`.
+- The file is read each time, so a change is visible after refreshing the page.
+- [files.ap](dotnetvm/sample/web/files.ap) is a small web site.
 
 As any function given as a value, `answer` cannot modify the variables of the program. To keep something between the requests, `serve` can start with a state. The function then receives it before the request, and gives the response and the new state:
 
