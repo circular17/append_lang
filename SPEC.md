@@ -629,6 +629,16 @@ func p: person 'birthday' -> person => p with .age += 1
 - `+=` calculates from the value of the field in the original, as well as `-=`, `*=`, `/=`, `^=`, `++=` and `&=`: `game with {. x += 5.0, score += 1 }`. There is no `:=`, because no field is modified: `=` gives its value in the copy, as when writing a record.
 - The copy has the same type, so the fields must exist and keep their type. A calculated field follows the other ones and cannot be given.
 
+### Names and values of the fields
+
+`dictionary` gives a [dictionary](#dictionaries) with the names of the fields and their values, without the calculated fields:
+
+```
+{. name = "Ada", age = 36 } dictionary       // ["name" -> "Ada", "age" -> 36]
+```
+
+Its values are of the type that is expected, for example the one of the variable. Otherwise, this is a choice between the types of the fields, here `[string -> string | int]`.
+
 ### Default values
 
 In the definition of a type, `=` gives a value to the fields that can be left out:
@@ -1566,16 +1576,20 @@ If a visitor writes `<script>` in a message, the browser must show it and not ru
 let page = << <h1>Messages</h1> <ul>{messages}</ul> >>
 let line = << <li>{text}</li> >>
 
-func text: string 'showLine' -> #html string => line fillHtml ["text" -> text]
+func text: string 'showLine' -> #html string => line fillHtml {. text = text }
 
 func messages: [string] 'show' -> #html string
-  => page fillHtml ["messages" -> messages map showLine]
+  => page fillHtml {. messages = messages map showLine }
 ```
 
-- A `string` is shown as it is, whatever it contains: `<` becomes `&lt;`.
+- A `string` is shown as it is, whatever it contains: `<` becomes `&lt;`. An `int`, a `float` or a `decimal` can be given directly.
 - A `#html string` is inserted without change, as it is already HTML. In a list, they are put one after the other.
 - The result is a `#html string`, so it can be inserted in another page or given as a response.
-- Only a name in braces is replaced, so `{ color: red }` stays as it is. If there is no value for a name, this raises an exception.
+- Only a name in braces is replaced, so `{ color: red }` stays as it is.
+- Each name needs a field, and each field needs a name. If the HTML is written in the call or in a `let`, this is checked before running. Otherwise, a difference raises an exception.
+- Write the HTML between `<<` and `>>`: between quotes, `{text}` would be replaced before `fillHtml`, without protection.
+- If the names are not known in advance, give a dictionary: `page fillHtml ["text" -> text]`. They are then checked when running.
+- `text escapeHtml` gives the `#html string` that shows a text, without any other HTML.
 - What is inserted is not read again, so a visitor can write `{text}`.
 - It can be used between tags and in an attribute between quotes. It does not protect inside `<script>` or `<style>`, nor an address in a link, which could begin with `javascript:`.
 

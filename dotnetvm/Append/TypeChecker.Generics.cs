@@ -167,6 +167,11 @@ namespace Append
                 ?? throw new CompileException($"There are several functions '{name}' for ({string.Join(", ", types.Select(NameOf))}): "
                     + string.Join(" or ", calls.Select(c => Signature(c.Function))) + ".", position);
             var unknown = chosen.Function.Generic!.FreeTypes.FirstOrDefault(t => !chosen.Choice.ContainsKey(t.Name));
+            if (unknown != null && name == ASTRecordToDictionary.Name && IsBuiltIn(chosen.Function) && Types.GetTypeDef(types[0]) is not OpaqueTypeDef)
+            {
+                chosen.Choice[unknown.Name] = FindCommonFieldType(types[0], position);
+                unknown = null;
+            }
             if (unknown != null && IsOnlyInResult(chosen.Function, unknown.Name))
                 throw new CompileException($"The result of '{name}' has the type that is expected, which is not known here. "
                     + "Store it in a variable with a type, for example: let x: type" 

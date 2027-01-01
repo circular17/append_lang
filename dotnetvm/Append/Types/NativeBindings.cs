@@ -84,6 +84,10 @@ namespace Append.Types
                 && types.GetTypeDef(result) is TagTypeDef { Tags: [{ Name: "html", ContentType: TypeId.String } html] })
                 return Binary((text, values) => WebFunctions.FillHtml(text, values, html, result));
 
+            if (name == ASTRecordToDictionary.Name && args is [var record] 
+                && types.GetTypeDef(result) is DictionaryTypeDef { Parameters: [TypeId.String, _] })
+                return p => new ASTRecordToDictionary(p[0], record, result);
+
             if (name == ASTJson.Format && args is [var written] && result == TypeId.String)
                 return p => new ASTJson(p[0], isParsing: false, written, result, types);
             if (name == ASTJson.Parse && args is [TypeId.String] && types.GetTypeDef(result) is OutcomeTypeDef { CanFail: true } read)
