@@ -44,7 +44,7 @@ namespace Append
         /// Value of a variable before it is defined. There is none for a type with tags, a tuple or a record.
         /// </summary>
         public static Value DefaultFor(TypeId Type)
-            => Type == TypeId.String ? FromString("") : Type == TypeId.Decimal ? FromDecimal(0)
+            => Type == TypeId.String ? FromString("") : Type == TypeId.Bytes ? BytesValue.ToValue(default) : Type == TypeId.Decimal ? FromDecimal(0)
                 : Type == TypeId.Percent ? PercentNumber.FromDecimal(FromDecimal(0))
                 : Type == TypeId.Angle ? AngleNumber.FromDecimal(FromDecimal(0)) : new(Type, new Data64());
 
@@ -63,7 +63,7 @@ namespace Append
         /// the one it is seen as, when it is in a list or a tuple, or when there is a choice.
         /// </summary>
         internal readonly bool Matches(TypeId type)
-            => TypeId == type || TypeManager.IsRefType(type) && type > TypeId.Drawing;
+            => TypeId == type || TypeManager.IsRefType(type) && type > TypeId.Bytes;
 
         public readonly bool IsReference => TypeManager.IsRefType(TypeId);
 
@@ -80,7 +80,7 @@ namespace Append
                 TypeId.Angle => AngleNumber.Format(this),
                 TypeId.Codepoint => CodepointTypeDef.Format(Data.Int),
                 TypeId.String => (string)Object!,
-                TypeId.Range or TypeId.Drawing => Object!.ToString()!,
+                TypeId.Range or TypeId.Drawing or TypeId.Bytes => Object!.ToString()!,
                 _ when Object is FunctionValue => "<function>",
                 _ when Object is TagValue or TupleValue or ListValue or DictionaryValue => NestedValue.ToText(this),
                 _ => IsReference ? "<ref>" : "<const>",

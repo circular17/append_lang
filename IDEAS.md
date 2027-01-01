@@ -97,6 +97,8 @@ A pure function only gives a value: it does not write, read a file or change a v
 ## Tools
 
 - defining a type again in the console
-- encodings of files other than UTF-8
+- encodings other than UTF-8 and Latin-1, such as UTF-16 and Windows-1252
+- operations on bits, with a notation for hexadecimal numbers
+- bytes of a `float`
 - writing programs in another language than English
 - running in a browser

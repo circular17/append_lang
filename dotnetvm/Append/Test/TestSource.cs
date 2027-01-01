@@ -97,6 +97,10 @@ namespace Append.Test
             TestRawTexts();
             TestHtml();
             TestLines();
+            TestBytes();
+            TestEncodings();
+            TestBinaryIntegers();
+            TestBinaryFiles();
             TestFunctions();
             TestNestedFunctions();
             TestFormatting();
@@ -708,7 +712,7 @@ namespace Append.Test
             Fails("var a = [1]\na[]", "line 2, column 2: Expecting one index.");
             Fails("var a = [1]\na[0, 0]", "line 2, column 2: Expecting one index.");
             Fails("var a = [1]\na[\"a\"]", "line 2, column 3: An index must be an int or #end int. This value is of type string.");
-            Fails("var a = 1\na[0]", "line 2, column 2: An index applies to a list, a string or a dictionary but the value is of type int.");
+            Fails("var a = 1\na[0]", "line 2, column 2: An index applies to a list, a string, bytes or a dictionary but the value is of type int.");
             Fails("var a = [1]\na[0][0] := 1", null);
             Fails("var a = [1]\na[0] := \"a\"", "line 2, column 9: The element of 'a' is of type int but the value is of type string.");
             Fails("[1][0] := 2", null);
@@ -4054,6 +4058,137 @@ namespace Append.Test
             Gives("let lines = \"a{#10}b\" lines\nlines count", "2");
         }
 
+        private void TestBytes()
+        {
+            Gives("\"89 50 4e 47\" bytes", "\"89 50 4E 47\" bytes");
+            Gives("<<\n  89 50\n  4E 47 >> bytes \\ string", "\"89 50 4E 47\"");
+            Gives("\"\" bytes", "\"\" bytes");
+            Gives("\"89 50\" bytes \\ string \\ bytes", "\"89 50\" bytes");
+            Gives("[0, 65, 255] bytes", "\"00 41 FF\" bytes");
+            Gives("[] bytes", "\"\" bytes");
+            Gives("\"00 41 FF\" bytes \\ list", "[0, 65, 255]");
+            Gives("\"{\"0A\" bytes}!\"", "\"0A!\"");
+            Gives("[\"0A 0B\" bytes, \"\" bytes]", "[\"0A 0B\" bytes, \"\" bytes]");
+            Gives("#ok (\"0A\" bytes)", "#ok (\"0A\" bytes)");
+            Gives("\"0A 0B\" bytes \\ details", "\"\"\"0A 0B\"\" bytes\"");
+            Gives("var data: bytes\ndata ++= \"01\" bytes\ndata", "\"01\" bytes");
+            Prints("\"0A 0B\" bytes \\ print", "0A 0B\n");
+            // a word is not understood as bytes
+            const string Explanation = "Write two hexadecimal digits for each one, with spaces between them, like ";
+            const string Encoding = " For the bytes of a text, use 'encode #utf8'.";
+            Fails("\"cafe\" bytes", $"line 1, column 1: 'cafe' is not a byte. {Explanation}\"CA FE\" bytes.{Encoding}");
+            Fails("let f = 1\n<< 01 2 >> bytes", $"line 2, column 1: '2' is not a byte. {Explanation}\"0A FF\" bytes.{Encoding}");
+            Fails("func () 'f' => \"hello\" bytes\n1", $"line 1, column 16: 'hello' is not a byte. {Explanation}\"0A FF\" bytes.{Encoding}");
+            Fails("let s = \"0x41\"\ns bytes", $"line 2, column 3: '0x41' is not a byte. {Explanation}\"0A FF\" bytes.{Encoding}");
+            Fails("[1, 256] bytes", "line 1, column 10: A byte is between 0 and 255 but there is 256.");
+            Fails("[-1] bytes", "line 1, column 6: A byte is between 0 and 255 but there is -1.");
+
+            const string Data = "let data = \"00 01 02 03 FF\" bytes\n";
+            Gives(Data + "data count", "5");
+            Gives(Data + "data[4]", "255");
+            Gives(Data + "data[#end 1]", "3");
+            Gives(Data + "data[1..<3]", "\"01 02\" bytes");
+            Gives(Data + "data[1..=3]", "\"01 02 03\" bytes");
+            Gives(Data + "data[#end 1 ..= #end 0]", "\"03 FF\" bytes");
+            Gives(Data + "data[1..=3][1..<3][0]", "2");
+            Gives(Data + "data slice (1..<1)", "\"\" bytes");
+            Gives(Data + "(data at 4, data at 5, data at (-1))", "(#ok 255, #none, #none)");
+            Gives(Data + "(data at #end 0, data at #end 5)", "(#ok 255, #none)");
+            Gives(Data + "(data first, data last, \"\" bytes \\ first)", "(#ok 0, #ok 255, #none)");
+            Gives(Data + "(data take 2, data skip 3)", "(\"00 01\" bytes, \"03 FF\" bytes)");
+            Gives(Data + "(data takeLast 2, data skipLast 3)", "(\"03 FF\" bytes, \"00 01\" bytes)");
+            Gives(Data + "(data take 9, data skip 9, data take (-1))", "(\"00 01 02 03 FF\" bytes, \"\" bytes, \"\" bytes)");
+            Gives(Data + "(data isEmpty, data take 0 \\ isEmpty)", "(no, yes)");
+            Gives(Data + "data[3..=4] ++ data[0..=1]", "\"03 FF 00 01\" bytes");
+            Gives(Data + "data[1..=2] = \"01 02\" bytes", "yes");
+            Gives(Data + "data[1..=2] != \"01 02\" bytes", "no");
+            Gives(Data + "[data[1..=2], data] has (\"01 02\" bytes)", "yes");
+            Gives(Data + "[data[1..=2] -> \"a\"][\"01 02\" bytes]", "#ok \"a\"");
+            Gives(Data + "data list \\ where @x => x > 1 \\ bytes", "\"02 03 FF\" bytes");
+            Fails(Data + "data[5]", "line 2, column 5: Index 5 is out of bounds for a length of 5.");
+            Fails(Data + "data[2..<6]", "line 2, column 5: Index 6 is out of bounds for a length of 5.");
+            Fails("var data = \"00\" bytes\ndata[0] := 1", "line 2, column 9: Bytes cannot be modified by index. Join the parts with '++' to make other ones.");
+            Fails("\"00\" bytes \\ formatJson", "line 1, column 14: JSON has no equivalent for the type bytes.");
+        }
+
+        private void TestEncodings()
+        {
+            Gives("\"\u00E9t\u00E9\" encode #utf8", "\"C3 A9 74 C3 A9\" bytes");
+            Gives("\"\u00E9t\u00E9\" encode #latin1", "\"E9 74 E9\" bytes");
+            Gives("\"C3 A9\" bytes \\ decode #utf8", "#ok \"\u00E9\"");
+            Gives("\"C3 A9\" bytes \\ decode #latin1", "#ok \"\u00C3\u00A9\"");
+            Gives("\"E9 74\" bytes \\ decode #utf8", "#none");
+            Gives("\"\" bytes \\ decode #utf8", "#ok \"\"");
+            Gives("let s = \"a{#128512}\"\n(s encode #utf8 \\ decode #utf8) = #ok s", "yes");
+            Fails("\"5 \u20AC\" encode #latin1", "line 1, column 7: The character \"\u20AC\" does not exist in #latin1.");
+            Fails("\"{#128512}\" encode #latin1", "line 1, column 13: The character \"\U0001F600\" does not exist in #latin1.");
+        }
+
+        private void TestBinaryIntegers()
+        {
+            Gives("\"01 02\" bytes \\ int 16; #unsigned; #big", "258");
+            Gives("\"01 02\" bytes \\ int 16; #unsigned; #little", "513");
+            Gives("\"FF FE\" bytes \\ int 16; #unsigned; #big", "65534");
+            Gives("\"FF FE\" bytes \\ int 16; #signed; #big", "-2");
+            Gives("\"80\" bytes \\ int 8; #signed; #big", "-128");
+            Gives("\"01 00 00\" bytes \\ int 24; #unsigned; #big", "65536");
+            Gives("let data = \"00 00 01 00 05\" bytes\ndata[0..<4] int 32; #signed; #big", "256");
+            Gives("1000 bytes 16; #signed; #little", "\"E8 03\" bytes");
+            Gives("-2 bytes 32; #signed; #big", "\"FF FF FF FE\" bytes");
+            Gives("65535 bytes 16; #unsigned; #little", "\"FF FF\" bytes");
+            Gives("-1 bytes 96; #signed; #big \\ count", "12");
+            Gives("-32768 bytes 16; #signed; #big", "\"80 00\" bytes");
+            Gives("[8, 16, 24, 32, 40, 48, 56, 64] map @n => (-100 bytes n; #signed; #little \\ int n; #signed; #little)",
+                "[-100, -100, -100, -100, -100, -100, -100, -100]");
+            Fails("65535 bytes 16; #signed; #little", "line 1, column 7: With 16 bits and #signed, a number is between -32768 and 32767 but there is 65535.");
+            Fails("-1 bytes 8; #unsigned; #little", "line 1, column 4: With 8 bits and #unsigned, a number is between 0 and 255 but there is -1.");
+            Fails("1 bytes 4; #unsigned; #little", "line 1, column 3: The size of an integer is in bits. It must be a multiple of 8 between 8 and 96 but it is 4.");
+            Fails("\"01\" bytes \\ int 72; #signed; #big", "line 1, column 14: The size of an integer is in bits. It must be a multiple of 8 between 8 and 64 but it is 72.");
+            Fails("\"01\" bytes \\ int 32; #signed; #big", "line 1, column 14: An integer of 32 bits takes 4 bytes but there is 1.");
+            Fails("\"01 02\" bytes \\ int 8; #signed; #big", "line 1, column 17: An integer of 8 bits takes 1 byte but there are 2.");
+            Fails("undef bytes 64; #signed; #big", "line 1, column 7: Only an integer can be converted to bytes but there is undef.");
+            // the special values of an int are not read silently
+            const string Advice = " cannot be an int. Read it with 'decimal' instead of 'int'.";
+            Fails("\"80 00 00 00 00 00 00 00\" bytes \\ int 64; #signed; #big", "line 1, column 35: The number -9223372036854775808" + Advice);
+            Fails("\"80 00 00 00 00 00 00 01\" bytes \\ int 64; #signed; #big", "line 1, column 35: The number -9223372036854775807" + Advice);
+            Gives("\"80 00 00 00 00 00 00 02\" bytes \\ int 64; #signed; #big", "-9223372036854775806");
+            Gives("\"7F FF FF FF FF FF FF FE\" bytes \\ int 64; #signed; #big", "9223372036854775806");
+            Fails("\"7F FF FF FF FF FF FF FF\" bytes \\ int 64; #signed; #big", "line 1, column 35: The number 9223372036854775807" + Advice);
+            Fails("\"FF FF FF FF FF FF FF FF\" bytes \\ int 64; #unsigned; #big", "line 1, column 35: The number 18446744073709551615" + Advice);
+
+            Gives("\"FF FF FF FF FF FF FF FF\" bytes \\ decimal 64; #unsigned; #big", "18446744073709551615");
+            Gives("\"FF FF FF FF FF FF FF FF FF FF FF FF\" bytes \\ decimal 96; #unsigned; #big", "79228162514264337593543950335");
+            Gives("\"00 00 00 00 00 00 00 00 00 00 00 80\" bytes \\ decimal 96; #signed; #little", "-39614081257132168796771975168");
+            Gives("18446744073709551615 bytes 64; #unsigned; #big", "\"FF FF FF FF FF FF FF FF\" bytes");
+            Gives("79228162514264337593543950335 bytes 96; #unsigned; #big \\ count", "12");
+            Gives("\"2\" parseDecimal \\ require \\ bytes 8; #signed; #big", "\"02\" bytes");
+            Fails("2.5 decimal \\ bytes 8; #signed; #big", "line 1, column 15: Only an integer can be converted to bytes but there is 2.5.");
+            Fails("\"01\" bytes \\ decimal 104; #signed; #big", "line 1, column 14: The size of an integer is in bits. It must be a multiple of 8 between 8 and 96 but it is 104.");
+            // a type of the program
+            Gives("type point = {. x: int, y: int }\nfunc p: point 'bytes' -> bytes => (p.x bytes 16; #signed; #little) ++ (p.y bytes 16; #signed; #little)\n"
+                + "let p: point = {. x = 1, y = -1 }\np bytes", "\"01 00 FF FF\" bytes");
+        }
+
+        private void TestBinaryFiles()
+        {
+            var folder = Directory.CreateTempSubdirectory("append").FullName.Replace('\\', '/');
+            try
+            {
+                var file = $"\"{folder}/a.bin\"";
+                Gives($"\"00 0D 0A FF\" bytes \\ writeBytes {file}", "#done");
+                Gives($"{file} readBytes", "\"00 0D 0A FF\" bytes");
+                Gives($"\"00 0D 0A FF\" bytes \\ skip 2 \\ writeBytes {file} \\ require\n{file} readBytes \\ require", "\"0A FF\" bytes");
+                Gives($"\"\" bytes \\ writeBytes {file} \\ require\n{file} readBytes \\ require \\ count", "0");
+                Gives($"\"{folder}/b.bin\" readBytes", $"#err \"There is no file '{folder}/b.bin'.\"");
+                Gives($"\"01\" bytes \\ writeBytes \"{folder}/c/b.bin\"", $"#err \"The folder of '{folder}/c/b.bin' does not exist.\"");
+                Gives($"\"{folder}\" readBytes", $"#err \"'{folder}' is a folder.\"");
+            }
+            finally
+            {
+                Directory.Delete(folder, recursive: true); // created above
+            }
+        }
+
         private void TestFunctions()
         {
             Gives("func a: int 'inc' => a + 1\n6 inc", "7");
@@ -4136,7 +4271,7 @@ namespace Append.Test
             Fails("\"a {1\"", "line 1, column 6: Unterminated string.");
             Fails("\"a {1", "line 1, column 1: Unterminated string.");
             Fails("\"a {1 print}\"", "line 1, column 7: There is no value to write in the string.");
-            Fails("\"a\" ++ 1", "line 1, column 5: There is no function '++' for (string, int). It exists for (string, string) or (string, codepoint) or (codepoint, string) or ([any T], [any T]).");
+            Fails("\"a\" ++ 1", "line 1, column 5: There is no function '++' for (string, int). It exists for (string, string) or (string, codepoint) or (codepoint, string) or (bytes, bytes) or other types.");
             Fails("\"a\" ++ 1 + 2 string", "line 1, column 10: There is no function '+' for (int, string). "
                 + "It exists for (int, int) or (float, float) or (decimal, decimal) or (percent, percent) or other types.");
             Gives("9223372036854775807 inspect", "9223372036854775807");

@@ -1,0 +1,28 @@
+// Two hexadecimal digits for each byte, or a list of numbers from 0 to 255.
+func text: string 'bytes' -> bytes native
+func numbers: [int] 'bytes' -> bytes native
+func data: bytes 'list' -> [int] native
+
+func data: bytes 'count' -> int native
+func data: bytes 'at' index: int -> int? native
+func a: bytes '++' b: bytes -> bytes native
+func data: bytes 'slice' bounds: range -> bytes native
+
+func data: bytes 'at' index: #end int -> int? => (#ok data[index]) except #none
+func data: bytes 'isEmpty' -> bool => data count = 0
+func data: bytes 'first' -> int? => data at 0
+func data: bytes 'last' -> int? => data at (data count - 1)
+
+func data: bytes 'take' n: int -> bytes => data slice (0 ..< (n clamp 0; (data count)))
+func data: bytes 'skip' n: int -> bytes => data slice ((n clamp 0; (data count)) ..< data count)
+func data: bytes 'takeLast' n: int -> bytes => data skip (data count - n)
+func data: bytes 'skipLast' n: int -> bytes => data take (data count - n)
+
+func text: string 'encode' encoding: #utf8 | #latin1 -> bytes native
+func data: bytes 'decode' encoding: #utf8 | #latin1 -> string? native
+
+// Integers, with their size in bits.
+func data: bytes 'int' size: int; sign: #signed | #unsigned; order: #little | #big -> int native
+func data: bytes 'decimal' size: int; sign: #signed | #unsigned; order: #little | #big -> decimal native
+func n: int 'bytes' size: int; sign: #signed | #unsigned; order: #little | #big -> bytes native
+func n: decimal 'bytes' size: int; sign: #signed | #unsigned; order: #little | #big -> bytes native

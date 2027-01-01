@@ -29,6 +29,12 @@
             return TextFunctions.ReadCode(s, TextPosition(s, index, allowEnd: false));
         }
 
+        public static Value Byte(Value bytes, Value index)
+        {
+            var content = BytesValue.Of(bytes).Content.Span;
+            return Value.FromInt(content[Resolve(index, content.Length, allowEnd: false)]);
+        }
+
         private static int FromEnd(string s, TagValue tag)
         {
             long offset = tag.Content.Data.Int;
@@ -68,8 +74,9 @@
         public static Value Slice(Value source, Value start, Value end, bool included)
         {
             var text = source.TypeId == TypeId.String ? StringTypeDef.GetValue(source) : null;
+            var bytes = (source.Object as BytesValue)?.Content;
             int Position(Value index) => text != null ? TextPosition(text, index, !included)
-                : Resolve(index, ListValue.Of(source).Items.Count, !included);
+                : Resolve(index, bytes?.Length ?? ListValue.Of(source).Items.Count, !included);
 
             int first = Position(start);
             int last = Position(end);
@@ -77,7 +84,8 @@
                 throw new RunException("The end of the slice is before its start.");
             if (included)
                 last += text == null ? 1 : TextFunctions.CodeLength(text, last);
-            return text != null ? Value.FromString(text[first..last]) : ListValue.Part(source, first, last - first);
+            return text != null ? Value.FromString(text[first..last])
+                : bytes != null ? BytesValue.ToValue(bytes.Value[first..last]) : ListValue.Part(source, first, last - first);
         }
     }
 }

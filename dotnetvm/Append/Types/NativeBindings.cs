@@ -43,8 +43,39 @@ namespace Append.Types
                 return GameFunctions.Bind(types, game);
 
             if (name == "slice" && args is [var source, TypeId.Range] && source == result
-                && (source == TypeId.String || types.GetTypeDef(source) is ListTypeDef))
+                && (source is TypeId.String or TypeId.Bytes || types.GetTypeDef(source) is ListTypeDef))
                 return Binary(Indexing.Slice);
+
+            if (name == "bytes" && result == TypeId.Bytes)
+            {
+                if (args is [TypeId.String])
+                    return Unary(BytesValue.Parse);
+                if (args is [var numbers] && types.GetTypeDef(numbers) is ListTypeDef { ElementType: TypeId.Int })
+                    return Unary(BytesValue.FromList);
+                if (args is [TypeId.Int or TypeId.Decimal, ..] && IsIntegerFormat())
+                    return p => new ASTNativeCall(name, p, BinaryInteger.Write);
+            }
+            if (name == "encode" && args is [TypeId.String, var encoding] && result == TypeId.Bytes && IsChoice(encoding, "utf8", "latin1"))
+                return Binary(BytesValue.Encode);
+            if (args is [TypeId.Bytes, ..])
+                switch (name, args, result)
+                {
+                    case ("count", [_], TypeId.Int):
+                        return Unary(BytesValue.Count);
+                    case ("++", [_, TypeId.Bytes], TypeId.Bytes):
+                        return Binary(BytesValue.Concat);
+                    case ("list", [_], _) when types.GetTypeDef(result) is ListTypeDef { ElementType: TypeId.Int }:
+                        return Unary(bytes => BytesValue.ToList(bytes, result));
+                    case ("at", [_, TypeId.Int], _) when types.GetTypeDef(result) is OutcomeTypeDef { CanFail: false, ValueType: TypeId.Int } optional:
+                        return Binary((bytes, i) => BytesValue.At(bytes, i, optional, result));
+                    case ("decode", [_, var decoded], _) when IsChoice(decoded, "utf8", "latin1") 
+                        && types.GetTypeDef(result) is OutcomeTypeDef { CanFail: false, ValueType: TypeId.String } text:
+                        return Binary((bytes, from) => BytesValue.Decode(bytes, from, text, result));
+                    case ("int", _, TypeId.Int) when IsIntegerFormat():
+                        return p => new ASTNativeCall(name, p, BinaryInteger.ReadInt);
+                    case ("decimal", _, TypeId.Decimal) when IsIntegerFormat():
+                        return p => new ASTNativeCall(name, p, BinaryInteger.ReadDecimal);
+                }
 
             if (name == WebFunctions.Fill && args is [TypeId.String, var inserted] && types.GetTypeDef(inserted) is DictionaryTypeDef
                 && types.GetTypeDef(result) is TagTypeDef { Tags: [{ Name: "html", ContentType: TypeId.String } html] })
@@ -80,6 +111,10 @@ namespace Append.Types
                 var value = outcome.ValueType;
                 if (name == "readText" && args is [TypeId.String] && value == TypeId.String)
                     return Unary(path => TextFile.ReadText(path, outcome, result));
+                if (name == "readBytes" && args is [TypeId.String] && value == TypeId.Bytes)
+                    return Unary(path => TextFile.ReadBytes(path, outcome, result));
+                if (name == "writeBytes" && args is [TypeId.Bytes, TypeId.String] && value == TypeId.Void)
+                    return Binary((bytes, path) => TextFile.WriteBytes(bytes, path, outcome, result));
                 if (name == WebFunctions.Serve && args is [var answer, TypeId.Int] && value == TypeId.Void && types.GetTypeDef(answer) is FunctionTypeDef { Parameters.Length: 1 } responder)
                     return WebFunctions.Bind(types, responder.Parameters[0], outcome, result);
                 if (name == WebFunctions.Serve && args is [var start, var next, TypeId.Int] && value == TypeId.Void 
@@ -90,6 +125,13 @@ namespace Append.Types
             }
 
             throw new CompileException($"No native implementation for {function}.", function.Position);
+
+            bool IsChoice(TypeId type, params string[] names)
+                => types.GetTypeDef(type) is TagTypeDef { Others: [] } choice && choice.Tags.All(t => !t.HasContent)
+                    && choice.Tags.Select(t => t.Name).ToHashSet().SetEquals(names);
+
+            bool IsIntegerFormat() => args is [_, TypeId.Int, var sign, var order] 
+                && IsChoice(sign, "signed", "unsigned") && IsChoice(order, "little", "big");
 
             Func<ASTNode[], ASTNode> Unary(Func<Value, Value> apply)
             {

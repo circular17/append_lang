@@ -132,7 +132,7 @@ namespace Append.Types
         private void PushTagContent(TagValue tag)
         {
             var value = tag.Content;
-            var brackets = value.Object is TagValue { Tag.HasContent: true } or RangeValue
+            var brackets = value.Object is TagValue { Tag.HasContent: true } or RangeValue or BytesValue
                 || value.TypeId is TypeId.Int or TypeId.Float or TypeId.Decimal or TypeId.Percent or TypeId.Angle && value.ToString().StartsWith('-');
             if (brackets)
                 _remaining.Push(")");
@@ -142,6 +142,7 @@ namespace Append.Types
         }
 
         private static string SimpleValueToText(Value value)
-            => value.TypeId is TypeId.String or TypeId.Codepoint ? StringTypeDef.Escape(value.ToString()) : value.ToString();
+            => value.TypeId is TypeId.String or TypeId.Codepoint ? StringTypeDef.Escape(value.ToString())
+                : value.Object is BytesValue bytes ? bytes.ToLiteral() : value.ToString();
     }
 }

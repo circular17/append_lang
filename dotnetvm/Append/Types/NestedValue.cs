@@ -9,7 +9,7 @@
         public static bool AreEqual(Value left, Value right)
         {
             // List searches can compare many scalar values without needing a traversal stack.
-            if (left.TypeId is >= TypeId.Bool and <= TypeId.Angle or TypeId.String or TypeId.Range or TypeId.Drawing)
+            if (left.TypeId is >= TypeId.Bool and <= TypeId.Angle or TypeId.String or TypeId.Range or TypeId.Drawing or TypeId.Bytes)
                 return AreSimpleValuesEqual(left, right);
 
             var remaining = new Stack<(Value Left, Value Right)>();
@@ -132,7 +132,7 @@
                 TypeId.Decimal or TypeId.Percent or TypeId.Angle => DecimalNumber.AreEqual(a, b),
                 TypeId.String => StringTypeDef.GetValue(a) == StringTypeDef.GetValue(b),
                 TypeId.Range => RangeValue.Of(a) == RangeValue.Of(b),
-                TypeId.Drawing => a.Object!.Equals(b.Object),
+                TypeId.Drawing or TypeId.Bytes => a.Object!.Equals(b.Object),
                 _ => throw new NotSupportedException()
             };
         }

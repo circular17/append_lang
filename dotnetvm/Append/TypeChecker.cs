@@ -392,7 +392,7 @@ namespace Append
                     }
                     else
                     {
-                        node.Type = indexedType == TypeId.String ? TypeId.Codepoint : ElementTypeOf(indexedType, node.Position);
+                        node.Type = indexedType == TypeId.String ? TypeId.Codepoint : indexedType == TypeId.Bytes ? TypeId.Int : ElementTypeOf(indexedType, node.Position);
                         // Dictionary keys above keep their ordinary meaning, including ranges.
                         if (node.GetSubNode(1) is ASTCall { FunctionName: RangeValue.Included or RangeValue.Excluded,
                             Parameters.Length: 2, IsQuoted: false } range)
@@ -972,12 +972,13 @@ namespace Append
                 TypeId.Angle => "0°",
                 TypeId.Bool => "no",
                 TypeId.String => "\"\"",
+                TypeId.Bytes => "(\"\" bytes)",
                 _ => FindList(type) != null || FindDictionary(type) != null ? "[]" : "(...)"
             };
 
         private TypeId ElementTypeOf(TypeId type, int position)
             => FindList(type)?.ElementType ?? throw new CompileException(
-                $"An index applies to a list, a string or a dictionary but the value is of type {NameOf(type)}.", position);
+                $"An index applies to a list, a string, bytes or a dictionary but the value is of type {NameOf(type)}.", position);
 
         private TypeId CheckIndexArgument(ASTNode parent, int index, Scope scope, Context context)
         {
@@ -1239,6 +1240,8 @@ namespace Append
                 {
                     if (type == TypeId.String)
                         throw new CompileException("A string cannot be modified by index.", write.Position);
+                    if (type == TypeId.Bytes)
+                        throw new CompileException("Bytes cannot be modified by index. Join the parts with '++' to make other ones.", write.Position);
                     type = ElementTypeOf(type, write.Position);
                     if (access.Index is ASTCall { FunctionName: RangeValue.Included or RangeValue.Excluded })
                         throw new CompileException("A slice cannot be modified. Assign to a single element.", write.Position);
@@ -1359,7 +1362,7 @@ namespace Append
         private static bool IsPure(ASTNode node)
             => node is ASTConst or ASTNativeValue or ASTReadVar or ASTMatchedValue or ASTCurrentElement or ASTMakeFunction
                 || node is ASTCallValue or ASTListOperation // functions used as values do not modify variables
-                    or ASTUnaryIntrinsic or ASTBinaryIntrinsic or ASTTernaryIntrinsic or ASTFallback or ASTLogical or ASTIndex or ASTField or ASTCalculatedField
+                    or ASTUnaryIntrinsic or ASTBinaryIntrinsic or ASTTernaryIntrinsic or ASTNativeCall or ASTFallback or ASTLogical or ASTIndex or ASTField or ASTCalculatedField
                     or ASTInterpolation or ASTList or ASTDictionary or ASTTuple or ASTRecord or ASTTag or ASTConvert
                 && Enumerable.Range(0, node.SubNodeCount).All(i => IsPure(node.GetSubNode(i)));
 
@@ -1369,7 +1372,7 @@ namespace Append
         private bool HasNoEffect(ASTNode node)
             => node is ASTConst or ASTNativeValue or ASTReadVar or ASTMatchedValue or ASTCurrentElement or ASTMakeFunction
                 || (node is ASTResolvedCall call && IsBuiltIn(call.Function) && FindOutcome(call.Type)?.CanFail != true
-                    || node is ASTUnaryIntrinsic { Operation.Name: not "ask" } or ASTBinaryIntrinsic or ASTTernaryIntrinsic or ASTFallback or ASTLogical or ASTIndex or ASTField or ASTCalculatedField or ASTJson { IsParsing: false }
+                    || node is ASTUnaryIntrinsic { Operation.Name: not "ask" } or ASTBinaryIntrinsic or ASTTernaryIntrinsic or ASTNativeCall or ASTFallback or ASTLogical or ASTIndex or ASTField or ASTCalculatedField or ASTJson { IsParsing: false }
                     or ASTInterpolation or ASTList or ASTDictionary or ASTTuple or ASTRecord or ASTWith or ASTTag or ASTConvert)
                 && Enumerable.Range(0, node.SubNodeCount).All(i => HasNoEffect(node.GetSubNode(i)));
 
@@ -3091,7 +3094,7 @@ namespace Append
         /// </summary>
         private bool CanBe(ASTNode node, TypeId type)
         {
-            var isSimple = type is TypeId.Int or TypeId.Float or TypeId.Decimal or TypeId.Percent or TypeId.Angle or TypeId.Bool or TypeId.String or TypeId.Codepoint;
+            var isSimple = type is TypeId.Int or TypeId.Float or TypeId.Decimal or TypeId.Percent or TypeId.Angle or TypeId.Bool or TypeId.String or TypeId.Codepoint or TypeId.Bytes;
             return node switch
             {
                 ASTConst constant when type == TypeId.Codepoint => constant.Value.TypeId == type || IsCodepointLiteral(node, out _),
@@ -3356,6 +3359,8 @@ namespace Append
             {
                 if (IsNativeDetails(function))
                     PrepareDetails(types[0], context.Container);
+                if (function.ReturnType == TypeId.Bytes && call.Parameters is [ASTConst { Value.TypeId: TypeId.String } written])
+                    CheckBytes(written);
                 resolved = function.Intrinsic(call.Parameters);
                 if (resolved is ASTJson json)
                     PrepareJson(json, context.Container, call.Position);
@@ -3376,6 +3381,21 @@ namespace Append
             resolved.Type = function.ReturnType;
             resolved.Position = call.Position;
             return resolved;
+        }
+
+        /// <summary>
+        /// Bytes written in the program must be right, even if they are not used
+        /// </summary>
+        private static void CheckBytes(ASTConst text)
+        {
+            try
+            {
+                BytesValue.Parse(text.Value);
+            }
+            catch (RunException e)
+            {
+                throw new CompileException(e.Message, text.Position);
+            }
         }
 
         private static bool IsNativeDetails(ASTFunction function) 

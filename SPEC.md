@@ -33,6 +33,7 @@ They are not needed either after `#` for a tag, or after `@` where a value takes
 | `bool` | `yes`, `no` | |
 | `string` | `"hello"` | see [Strings](#strings) |
 | `codepoint` | `"a"` | one [code point](#code-points) of a string |
+| `bytes` | `"89 50 4E" bytes` | see [Bytes](#bytes) |
 | `void` | `()` | absence of value |
 
 An integer written in the program can be a `float` where an `int` is not suitable: `2.5 * 2`, `[1, 2.5]`, `var price: float = 5`. It must be exactly the same number, otherwise it is an error.
@@ -277,10 +278,70 @@ func c: codepoint 'digit' -> int?
 - `s ++ c` and `c ++ s` give a string. `c string` converts it.
 - There is no default value, so a variable needs an initial value.
 
+## Bytes
+
+The type `bytes` is for the content of an image or of any file that is not a text. Each byte is an `int` from 0 to 255.
+
+```
+let signature = "89 50 4E 47 0D 0A 1A 0A" bytes
+let data = "cat.png" readBytes \ require
+data[0..<8] = signature ? "This is a PNG image" print
+data[0]                            // 137
+```
+
+Bytes are written and shown with two hexadecimal digits for each one. Spaces or new lines are required between them, so that `"cafe" bytes` is an error rather than two bytes. They can also be between `<<` and `>>`. When the text is written in the program, it is checked before running it.
+
+| Function | |
+|---|---|
+| `"00 FF" bytes`, `[0, 255] bytes` | an exception if it does not correspond to bytes |
+| `data string` | `"00 FF"` |
+| `data list` | `[int]` |
+| `data count`, `data isEmpty` | |
+| `data[1]`, `data[#end 0]` | an `int`, with the same [index rules as lists](#indexes-and-slices) |
+| `data[1 ..< 3]`, `data slice r` | `bytes`. The part is not copied. |
+| `data first`, `data last`, `data at 5` | `int?`, as there may be none |
+| `data take 3`, `data skip 3`, `data takeLast 3`, `data skipLast 3` | `bytes` |
+| `a ++ b` | `bytes` |
+
+Bytes cannot be modified by index.
+
+### Bytes of a text
+
+The encoding is always written:
+
+```
+"été" encode #utf8               // "C3 A9 74 C3 A9" bytes
+data decode #utf8                // string?, as the bytes may not be a text
+```
+
+It is `#utf8` or `#latin1`. A character that does not exist in the encoding is an exception.
+
+### Bytes of an integer
+
+Tell the size in bits, whether there can be negative numbers, and which byte comes first:
+
+```
+data[16..<20] int 32; #unsigned; #big        // #big: the highest byte is first
+data[18..<20] int 16; #signed; #little       // #little: the lowest byte is first
+1000 bytes 16; #signed; #little              // "E8 03" bytes
+```
+
+- The size is a multiple of 8, up to 64. To read, there must be exactly this number of bits.
+- To read a larger integer, write `decimal` instead of `int`: `data[0..<8] decimal 64; #unsigned; #big`. The size can then be up to 96. In the other direction, `bytes` accepts an `int` or a `decimal`, also up to 96.
+- It is an exception if the number does not fit, or if it is not an integer. Three numbers of 64 bits are not read as `int`, because they would be `undef`, `-inf` and `inf`: use `decimal`.
+
+For another type, define a function:
+
+```
+type point = {. x: int, y: int }
+func p: point 'bytes' -> bytes
+  => (p.x bytes 16; #signed; #little) ++ (p.y bytes 16; #signed; #little)
+```
+
 ## Variables and constants
 
 ```
-var a: int         // default value: 0, 0.0, no or ""
+var a: int         // default value: 0, 0.0, no, "" or no bytes
 var b: int = 5
 var c = 5          // the type is inferred
 a := 1
@@ -349,7 +410,7 @@ A backend may optimize a standard library function that has an Append body. The 
 
 The .NET VM enables these optimizations by default. Put `--reference` first on the command line to run the Append bodies instead, including in the console and with `--test`. Required `native` primitives are available in either mode.
 
-The library includes [list](stdlib/list.ap), [string](stdlib/string.ap), [range](stdlib/range.ap), [flow](stdlib/flow.ap), [dictionary](stdlib/dictionary.ap), [number](stdlib/number.ap), [random](stdlib/random.ap) and [file](stdlib/file.ap) functions. It also defines the types that are used with [drawings](stdlib/drawing.ap) and [games](stdlib/game.ap). For example, `readLines` uses `readText` and `lines`, and `writeLines` uses `writeText`. The VM still registers other built-ins directly.
+The library includes [list](stdlib/list.ap), [string](stdlib/string.ap), [range](stdlib/range.ap), [flow](stdlib/flow.ap), [dictionary](stdlib/dictionary.ap), [number](stdlib/number.ap), [bytes](stdlib/bytes.ap), [random](stdlib/random.ap) and [file](stdlib/file.ap) functions. It also defines the types that are used with [drawings](stdlib/drawing.ap) and [games](stdlib/game.ap). For example, `readLines` uses `readText` and `lines`, and `writeLines` uses `writeText`. The VM still registers other built-ins directly.
 
 ### Arguments
 
@@ -1345,12 +1406,14 @@ lines where !isEmpty \ writeLines "copy.txt" \ require
 | `path readText` | `string \| err` | the whole content |
 | `lines writeLines path` | `#done \| err` | writes each line. The file is replaced if it already exists. |
 | `text writeText path` | `#done \| err` | the same with a string |
+| `path readBytes` | `bytes \| err` | the whole content, for a file that is not a text |
+| `data writeBytes path` | `#done \| err` | the same with [bytes](#bytes) |
 
 `readLines` separates the lines like [`lines`](#strings): it accepts LF, CRLF and CR, even in the same file.
 
 `writeLines` adds `app.lineEnding` after every line, including the last one. An empty list creates an empty file. To control the separators yourself, use `writeText`.
 
-A problem with a file is an error that must be handled, as there can be one even if the program is right. The files are in UTF-8.
+A problem with a file is an error that must be handled, as there can be one even if the program is right. The text files are in UTF-8. For another encoding, use `readBytes` and [`decode`](#bytes).
 
 A path starts from the current folder, which is where the program is run from. For a file that goes with the program, `app.folder` is the folder containing the program, wherever it is run from: `[app.folder, "expenses.txt"] combinePath \ readLines`. `combinePath` puts the separator of the system between the parts. If a part is a full path, the ones before it are ignored.
 

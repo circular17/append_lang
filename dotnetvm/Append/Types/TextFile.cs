@@ -3,7 +3,7 @@
 namespace Append.Types
 {
     /// <summary>
-    /// Reading and writing text files, in UTF-8. The problems that can happen are errors of the language.
+    /// Reading and writing files. The texts are in UTF-8. The problems that can happen are errors of the language.
     /// </summary>
     internal static class TextFile
     {
@@ -26,6 +26,17 @@ namespace Append.Types
 
         public static Value WriteText(Value text, Value path, OutcomeTypeDef result, TypeId type)
             => Try(path, "written", result, type, p => Write(p, StringTypeDef.GetValue(text)));
+
+        public static Value ReadBytes(Value path, OutcomeTypeDef result, TypeId type)
+            => Try(path, "read", result, type, p => BytesValue.ToValue(File.ReadAllBytes(p)));
+
+        public static Value WriteBytes(Value bytes, Value path, OutcomeTypeDef result, TypeId type)
+            => Try(path, "written", result, type, p =>
+            {
+                using var file = new FileStream(p, FileMode.Create, FileAccess.Write);
+                file.Write(BytesValue.Of(bytes).Content.Span);
+                return Value.Void;
+            });
 
         /// <summary>
         /// Path made of several parts, with the separator of the system. A full path replaces the parts before it.

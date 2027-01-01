@@ -1,0 +1,29 @@
+// A small image in the BMP format, where the numbers start with their lowest byte
+
+func n: int 'short' -> bytes => n bytes 16; #unsigned; #little
+func n: int 'long' -> bytes => n bytes 32; #signed; #little
+func parts: [bytes] 'joined' -> bytes => parts reduce ("" bytes); '++'
+
+let red = "00 00 FF" bytes           // blue, green and red
+let white = "FF FF FF" bytes
+let padding = "00 00" bytes          // a row takes a multiple of 4 bytes
+let pixels = [red, white, padding, white, red, padding] joined
+
+let headerSize = 54
+let header = [
+  "BM" encode #latin1, (headerSize + pixels count) long, 0 long, headerSize long,
+  // width, height, planes and bits for each pixel
+  40 long, 2 long, 2 long, 1 short, 24 short,
+  [0, 0, 0, 0, 0, 0] map long \ joined
+] joined
+let image = header ++ pixels         // writeBytes would put it in a file
+
+image[0..<14] print
+
+// Read it again
+image[0..<2] decode #latin1 \ require \ print
+let size = image[2..<6] int 32; #unsigned; #little
+let width = image[18..<22] int 32; #signed; #little
+let height = image[22..<26] int 32; #signed; #little
+"{width} x {height} pixels in {size} bytes" print
+image[headerSize..<headerSize + 3] = red ? "The first pixel is red" print
