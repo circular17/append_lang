@@ -41,4 +41,4 @@ func b: board 'answer' r: request -> (response, board) => r
   | _ -> (#notFound, b)
 
 let start: board = {. }
-start serve 'answer'; 8080 | #err @message -> message print | #done -> ()
+start serve 'answer'; 8080 | #err @message -> message print

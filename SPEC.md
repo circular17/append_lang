@@ -928,7 +928,7 @@ func s: shape 'area' -> float
 | `#node (#node (_, @x, _), _, _)` | patterns can be nested |
 | `0, 1` | one of the patterns, without captures |
 
-- **All values must be handled**, otherwise it is an error that gives an example of a missing value. For numbers and strings, this requires a case with `_` or `@name`.
+- **All values must be handled**, otherwise it is an error that gives an example of a missing value. Only the [`#done` of an action](#choosing-a-fallback-or-leaving-the-function) can be omitted. For numbers and strings, this requires a case with `_` or `@name`.
 - For a list, all the lengths must be handled, for example with `[]` and `[@first, ...@rest]`.
 - A case that can never be reached is an error, so `| _` comes last.
 - Each case is an instruction or a block `{ ... }`. Another match inside a case needs brackets or a block, otherwise the next `|` would be ambiguous.
@@ -1007,6 +1007,7 @@ age ticketPrice \ require
 - Neither built-in can be passed as a function value. For `map`, write `@x => x default 0`. In `@x; @y => x default y`, both arguments are evaluated before the lambda runs.
 - `require` returns the missing value or error from the current function or lambda. Its declared return type must admit each possibility. A message after `require` converts absence to an error and is evaluated only for absence. An existing error keeps its message.
 - In the main program, a failed `require` stops the program. A result that may be an error cannot be silently discarded.
+- With `#done | err`, the case `#done` can be omitted if the cases do not give a value, as it has nothing to tell. The error must always be handled: `text writeText path | #err @message -> message print`.
 
 ### Blocks and exceptions
 
