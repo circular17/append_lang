@@ -482,6 +482,12 @@ namespace Append
                     play.Type = play.GetSubNode(0).Type;
                     break;
 
+                case ASTServe serve:
+                    for (int i = 0; i < serve.SubNodeCount; i++)
+                        CheckSubNode(serve, i, scope, context, used: true, tail: false);
+                    serve.Type = serve.ResultType;
+                    break;
+
                 case ASTDefinePattern definition:
                     CheckDefinition(definition, scope, context);
                     break;
@@ -3190,12 +3196,14 @@ namespace Append
 
             ASTFunction[] FindDescribed()
                 => [.. scope.FindFunctions(call.FunctionName)
-                    // the dictionary in the type "json" of the library has not been asked by the program
-                    .Where(f => !IsBuiltIn(f) || types.Any(MentionsJson) || !f.Parameters.Any(p => MentionsJson(p.TypeId)))
+                    // the types "json" and "request" of the library contain dictionaries that have not been asked by the program
+                    .Where(f => !IsBuiltIn(f) || (types.Any(MentionsJson) || !f.Parameters.Any(p => MentionsJson(p.TypeId)))
+                        && (types.Any(IsDictionary) || !f.Parameters.Any(p => IsDictionary(p.TypeId))))
                     .Where(f => !f.Parameters.Any(p => TypeName.FindFreeNames(NameOf(p.TypeId)).Length > 0))
                     .Concat(scope.FindGenericFunctions(call.FunctionName))];
 
             bool MentionsJson(TypeId type) => type != TypeId.None && TypeName.FindNames(NameOf(type)).Contains("json");
+            bool IsDictionary(TypeId type) => type != TypeId.None && Types.GetTypeDef(type) is DictionaryTypeDef;
 
             // in "inf - x", the second value tells the type
             IEnumerable<int> order = [.. Enumerable.Range(0, types.Length)];

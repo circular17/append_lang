@@ -1,0 +1,21 @@
+// What the browser or another program asks. HTTP has other methods, that the server refuses by itself.
+type requestMethod = #get | #post | #put | #patch | #delete
+
+// The path "/people/5" is ["people", "5"], and "?page=2" is ["page" -> "2"].
+type request = {.
+  method: requestMethod = #get
+  path: [string]
+  query: [string -> string] = []
+  body: string = ""
+}
+
+// The number of an error goes from 400 to 599.
+type response = #text string | #html string | #json string | #redirect string
+  | #badRequest string | #notFound | #error (int, string)
+
+// Answers to the requests coming from this computer, one after the other, until the program is interrupted.
+func answer: (request => response) 'serve' port: int -> #done | err native
+
+// The same with a state of type T, for example what the visitors have written. The function receives it with the request,
+// and gives the response and the new state. After an exception, the state stays as it was.
+any T func start: T 'serve' answer: (T; request => (response, T)); port: int -> #done | err native

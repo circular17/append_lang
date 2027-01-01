@@ -1,0 +1,33 @@
+// A web server: run it, and open http://localhost:8080/ in a browser
+type person = {. name: string, age: int }
+let people: [person] = [{. name = "Ada", age = 36 }, {. name = "Tim", age = 5 }]
+
+func index: int 'showPerson' -> response
+  => people at index | #ok @p -> #json (p formatJson) | #none -> #notFound
+
+// The body of the request is in JSON
+func body: string 'greet' -> response {
+  let p: person | err = body parseJson
+  p | #err @message -> #badRequest message
+    | @known: person -> #text "Hello {known.name}, you are {known.age}."
+}
+
+func query: [string -> string] 'findPeople' -> response {
+  let part = query["name"] default ""
+  #json (people where @p => (p.name has part) \ formatJson)
+}
+
+func r: request 'answer' -> response
+  | {. path = [] } -> #html "<h1>People</h1><p>There are {people count} of them: <a href='/people'>see the list</a></p>"
+  | {. method = #get, path = ["hello", @name] } -> #text "Hello {name}!"
+  | {. method = #get, path = ["people"], query = @query } -> query findPeople
+  | {. method = #get, path = ["people", @id] } ->
+      (id parseInt | #ok @n -> n showPerson | #none -> #badRequest "A number is needed.")
+  | {. method = #post, path = ["greet"], body = @body } -> body greet
+  | {. path = ["home"] } -> #redirect "/"
+  | _ -> #notFound
+
+// The answers can be tried without starting the server
+{. path = ["hello", "Zoe"] } answer \ print
+
+'answer' serve 8080 | #err @message -> message print | #done -> ()

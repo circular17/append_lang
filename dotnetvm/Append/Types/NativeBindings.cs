@@ -1,5 +1,6 @@
 ﻿using Append.AST;
 using Append.Drawings;
+using Append.Web;
 
 namespace Append.Types
 {
@@ -75,6 +76,11 @@ namespace Append.Types
                 var value = outcome.ValueType;
                 if (name == "readText" && args is [TypeId.String] && value == TypeId.String)
                     return Unary(path => TextFile.ReadText(path, outcome, result));
+                if (name == WebFunctions.Serve && args is [var answer, TypeId.Int] && value == TypeId.Void && types.GetTypeDef(answer) is FunctionTypeDef { Parameters.Length: 1 } responder)
+                    return WebFunctions.Bind(types, responder.Parameters[0], outcome, result);
+                if (name == WebFunctions.Serve && args is [var start, var next, TypeId.Int] && value == TypeId.Void 
+                    && types.GetTypeDef(next) is FunctionTypeDef { Parameters: [var given, var request] } && given == start)
+                    return WebFunctions.Bind(types, request, outcome, result);
                 if (name == "writeText" && args is [TypeId.String, TypeId.String] && value == TypeId.Void)
                     return Binary((text, path) => TextFile.WriteText(text, path, outcome, result));
             }
