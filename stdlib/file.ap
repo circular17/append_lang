@@ -2,6 +2,10 @@ func path: string 'readText' -> string | err native
 func text: string 'writeText' path: string -> #done | err native
 func parts: [string] 'combinePath' -> string native
 
+// Path of a file in the folder, or #none if it is outside, for example with "..", a full path or a link to another folder.
+// It is for a path that comes from someone else. The file may not exist, but the folder must exist.
+func path: [string] 'pathInside' folder: string -> string? native
+
 func path: string 'readLines' -> [string] | err => path readText \ require \ lines
 
 func lines: [string] 'writeLines' path: string -> #done | err {

@@ -44,6 +44,60 @@ namespace Append.Types
         public static Value CombinePath(Value parts)
             => Value.FromString(Path.Combine([.. ListValue.Of(parts).Items.Select(StringTypeDef.GetValue)]));
 
+        /// <summary>
+        /// Path in a folder, given by someone who must not reach other files, or nothing if it goes outside. The file may not exist.
+        /// </summary>
+        /// <exception cref="RunException">The folder does not exist</exception>
+        public static string? FindInside(string folder, string[] parts)
+        {
+            if (!Directory.Exists(folder))
+                throw new RunException($"There is no folder '{folder}'.");
+            if (!parts.All(IsPlainName))
+                return null;
+            var path = Path.Combine([folder, .. parts]);
+            try
+            {
+                var root = Path.TrimEndingDirectorySeparator(Resolve(folder));
+                var target = Path.TrimEndingDirectorySeparator(Resolve(path));
+                var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+                return target.Equals(root, comparison) || target.StartsWith(Path.EndsInDirectorySeparator(root) ? root : root + Path.DirectorySeparatorChar, comparison) 
+                    ? path : null;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+            {
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// Whether it is the name of a file or a folder, the same on all systems: not a path, a drive or a stream.
+        /// Windows ignores a dot or a space at the end, and "SECRET~1" can be another name of a file.
+        /// </summary>
+        private static bool IsPlainName(string name)
+            => name != "" && !name.Any(c => c is '/' or '\\' or ':' || char.IsControl(c)) && name[^1] is not ('.' or ' ')
+                && !name.Zip(name.Skip(1)).Any(pair => pair.First == '~' && char.IsAsciiDigit(pair.Second));
+
+        /// <summary>
+        /// Full path once the links are followed, including the ones to folders
+        /// </summary>
+        private static string Resolve(string path, int linkCount = 0)
+        {
+            if (linkCount > 40)
+                throw new IOException("There are too many links.");
+            var full = Path.GetFullPath(path);
+            var current = Path.GetPathRoot(full)!;
+            var names = full[current.Length..].Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries);
+            for (int i = 0; i < names.Length; i++)
+            {
+                var next = Path.Combine(current, names[i]);
+                FileSystemInfo info = Directory.Exists(next) ? new DirectoryInfo(next) : new FileInfo(next);
+                if (info.LinkTarget != null && info.ResolveLinkTarget(returnFinalTarget: false) is { } target)
+                    return Resolve(Path.Combine([target.FullName, .. names[(i + 1)..]]), linkCount + 1);
+                current = next;
+            }
+            return current;
+        }
+
         private static Value Write(string path, string text)
         {
             File.WriteAllText(path, text, _encoding);

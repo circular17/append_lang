@@ -97,6 +97,7 @@ namespace Append.Test
             TestRawTexts();
             TestHtml();
             TestHtmlRecords();
+            TestServeFiles();
             TestRecordToDictionary();
             TestLines();
             TestBytes();
@@ -4112,6 +4113,61 @@ namespace Append.Test
             Fails("<<{a}>> fillHtml {. a = [\"x\"] }", "line 1, column 9: The field 'a' is of type [string], which is not possible in HTML.");
             Fails("<<{a}>> fillHtml 5", "line 1, column 9: 'fillHtml' needs a record or a dictionary of type [string -> htmlValue], but the value is of type int.");
             Fails("type p = {. a: int, b -> int => a * 2 }\nlet x: p = {. a = 1 }\n<<{a}{b}>> fillHtml x", "line 3, column 12: There is no value for {b} in the HTML. Write for example: {. b = \"...\" }");
+        }
+
+        private void TestServeFiles()
+        {
+            Gives("[\"cat.png\", \"a.b.JPEG\", \"png\", \"x.\", \"s.xyz\", \"\"] map contentType", 
+                "[\"image/png\", \"image/jpeg\", \"application/octet-stream\", \"application/octet-stream\", \"application/octet-stream\", \"application/octet-stream\"]");
+            Gives("(\"a.html\" contentType, \"a.JS\" contentType)", "(\"text/html; charset=utf-8\", \"text/javascript; charset=utf-8\")");
+
+            var folder = Directory.CreateTempSubdirectory("append").FullName.Replace('\\', '/');
+            try
+            {
+                Directory.CreateDirectory($"{folder}/site/sub");
+                Directory.CreateDirectory($"{folder}/site2");
+                File.WriteAllText($"{folder}/site/index.html", "A");
+                File.WriteAllText($"{folder}/site/sub/index.html", "B");
+                File.WriteAllText($"{folder}/site/sub/c.CSS", "C");
+                File.WriteAllText($"{folder}/site/.env", "D");
+                File.WriteAllText($"{folder}/secret.txt", "E");
+                File.WriteAllText($"{folder}/site2/f.txt", "F");
+
+                void Answers(string path, string expected) => Gives($"{path} serveFileFrom \"{folder}/site\"", expected);
+                Answers("[]", "#content (\"text/html; charset=utf-8\", \"41\" bytes)");
+                Answers("[\"sub\"]", "#content (\"text/html; charset=utf-8\", \"42\" bytes)");
+                Answers("[\"sub\", \"c.CSS\"]", "#content (\"text/css; charset=utf-8\", \"43\" bytes)");
+                foreach (var path in new[] { "[\".env\"]", "[\"none.txt\"]", "[\"sub\", \"none\"]", "[\"index.html\", \"index.html\"]", "[\"..\", \"secret.txt\"]", 
+                    "[\"../secret.txt\"]", "[\"sub\", \"..\", \"..\", \"secret.txt\"]", "[\"..\\secret.txt\"]", $"[\"{folder}/secret.txt\"]", "[\"sub/c.CSS\"]", 
+                    "[\"index.html.\"]", "[\"index.html \"]", "[\"index.html::$DATA\"]", "[\"INDEX~1.HTM\"]", "[\"\"]", "[\".\"]", "[\"..\", \"site2\", \"f.txt\"]" })
+                    Answers(path, "#notFound");
+                Gives($"let p = [\"sub\", \"new.txt\"] pathInside \"{folder}/site\" \\ require\np split \"new\" \\ count", "2");
+                Gives($"[\"..\"] pathInside \"{folder}/site\"", "#none");
+                Fails($"[\"a\"] pathInside \"{folder}/none\"", $"line 1, column 7: There is no folder '{folder}/none'.");
+
+                // a link is followed if it stays in the folder. On Windows, making one needs a permission.
+                if (!OperatingSystem.IsWindows())
+                {
+                    Directory.CreateSymbolicLink($"{folder}/site/out", $"{folder}/site2");
+                    Directory.CreateSymbolicLink($"{folder}/site/inner", "sub");
+                    File.CreateSymbolicLink($"{folder}/site/s.txt", "../secret.txt");
+                    Directory.CreateSymbolicLink($"{folder}/site/round", "round");
+                    Directory.CreateSymbolicLink($"{folder}/other", "site");
+                    Answers("[\"out\", \"f.txt\"]", "#notFound");
+                    Answers("[\"s.txt\"]", "#notFound");
+                    Answers("[\"round\"]", "#notFound");
+                    Answers("[\"inner\", \"c.CSS\"]", "#content (\"text/css; charset=utf-8\", \"43\" bytes)");
+                    Gives($"[\"sub\", \"c.CSS\"] serveFileFrom \"{folder}/other\"", "#content (\"text/css; charset=utf-8\", \"43\" bytes)");
+                }
+
+                Compare("files", "200 text/html A\n200 text/css C\n404 text/plain Not found.\n404 text/plain Not found.\nstarted\n",
+                    Serve($"func r: request 'answer' -> response => r | #get {{. path = @path }} -> path serveFileFrom \"{folder}/site\" | _ -> #notFound\n'answer' serve PORT \\ require", 
+                        "GET /", "GET /sub/c.CSS", "GET /.env", "POST /"));
+            }
+            finally
+            {
+                Directory.Delete(folder, recursive: true); // created above
+            }
         }
 
         private void TestRecordToDictionary()

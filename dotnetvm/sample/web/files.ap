@@ -1,0 +1,9 @@
+// A web server that sends the files of the folder "site": run it, and open http://localhost:8080/ in a browser
+let site = [app.folder, "site"] combinePath
+
+func r: request 'answer' -> response
+  | #get {. path = ["hello", @name] } -> #text "Hello {name}!"
+  | #get {. path = @path } -> path serveFileFrom site
+  | _ -> #notFound
+
+'answer' serve 8080 | #err @message -> message print

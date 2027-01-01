@@ -93,6 +93,12 @@ namespace Append.Types
             if (name == ASTJson.Parse && args is [TypeId.String] && types.GetTypeDef(result) is OutcomeTypeDef { CanFail: true } read)
                 return p => new ASTJson(p[0], isParsing: true, read.ValueType, result, types);
 
+            if (name == "pathInside" && args is [var names, TypeId.String] && types.GetTypeDef(names) is ListTypeDef { ElementType: TypeId.String }
+                && types.GetTypeDef(result) is OutcomeTypeDef { CanFail: false, ValueType: TypeId.String } inside)
+                return Binary((parts, folder) => Value.FromObject(TextFile.FindInside(StringTypeDef.GetValue(folder), 
+                    [.. ListValue.Of(parts).Items.Select(StringTypeDef.GetValue)]) is string path 
+                        ? new TagValue(inside.Ok, Value.FromString(path)) : new TagValue(inside.Missing, Value.Void), result));
+
             if (args is [var xs, ..] && types.GetTypeDef(xs) is ListTypeDef list)
             {
                 var element = list.ElementType;
