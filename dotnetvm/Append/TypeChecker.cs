@@ -1240,17 +1240,24 @@ namespace Append
                 {
                     if (type == TypeId.String)
                         throw new CompileException("A string cannot be modified by index.", write.Position);
-                    if (type == TypeId.Bytes)
-                        throw new CompileException("Bytes cannot be modified by index. Join the parts with '++' to make other ones.", write.Position);
-                    type = ElementTypeOf(type, write.Position);
-                    if (access.Index is ASTCall { FunctionName: RangeValue.Included or RangeValue.Excluded })
-                        throw new CompileException("A slice cannot be modified. Assign to a single element.", write.Position);
+                    var elementType = type == TypeId.Bytes ? TypeId.Int : ElementTypeOf(type, write.Position);
+                    if (access.Index is ASTCall { FunctionName: RangeValue.Included or RangeValue.Excluded, Parameters.Length: 2, IsQuoted: false } range)
+                    {
+                        if (access != write.Path[^1])
+                            throw new CompileException("Only a whole slice can be changed. To change one element, write its index directly.", write.Position);
+                        var bounds = new ASTSliceBounds(range.FunctionName, range.Parameters[0], range.Parameters[1]) { Position = range.Position };
+                        write.SetSubNode(indexCount++, bounds);
+                        bounds.Type = FindTupleType([CheckIndexArgument(bounds, 0, scope, context), CheckIndexArgument(bounds, 1, scope, context)]);
+                        access.IndexVariable = context.Container.AddLocalVariable("", "", bounds.Type);
+                        continue;
+                    }
+                    type = elementType;
                     var indexType = CheckIndexArgument(write, indexCount++, scope, context);
                     access.IndexVariable = context.Container.AddLocalVariable("", "", indexType);
                 }
 
             var target = write.Path[^1].FieldName is string fieldName ? $"field '{fieldName}'" 
-                : $"element of '{write.VarName}'";
+                : $"{(write.Path[^1].IsSlice ? "slice" : "element")} of '{write.VarName}'";
             if (write.Assignment == ":=")
             {
                 CheckValue(write, indexCount, scope, context, type, target);

@@ -308,7 +308,16 @@ Bytes are written and shown with two hexadecimal digits for each one. Spaces or 
 
 For example, this changes the bytes one by one: `data flow \ map @b => 255 - b \ bytes`.
 
-Bytes cannot be modified by index.
+The bytes of a variable can be changed, one by one or several at once:
+
+```
+var image = "cat.bmp" readBytes \ require
+image[0] := 66
+image[2..<6] := 1000 bytes 32; #unsigned; #little
+image writeBytes "cat.bmp" \ require
+```
+
+A number that is not between 0 and 255 is an exception. A slice [keeps its size](#indexes-and-slices), so that what follows does not move in the file.
 
 ### Bytes of a text
 
@@ -1123,7 +1132,16 @@ Write the two bounds directly inside the brackets. The collection, start and end
 
 For a stored `range`, use `a slice r` or `s slice r` with the same bounds checks. A range still has integer bounds. A dictionary always interprets the bracket contents as its key, even when the key is a range.
 
-A single list element can be changed with either kind of index, as in `values[#end 0] := 5`. Slices and string positions are read-only.
+An element of a list can be changed with either kind of index, as in `values[#end 0] := 5`. A slice can be changed as well:
+
+```
+var b = [10, 20, 30, 40]
+b[1..<3] := [0, 0]             // [10, 0, 0, 40]
+b[0..<2] \= map @x => x + 1    // [11, 1, 0, 40]
+b[1..<3] := [5]                // runtime exception, as the size must be the same
+```
+
+To change the size, join the parts: `b[0..<1] ++ [5] ++ b[3..<4]`. Strings cannot be modified by index.
 
 For `a slice start; count`, the start and count must be finite and nonnegative. The entire slice must fit in the list. An empty slice at the end is valid. An invalid slice raises a runtime exception.
 

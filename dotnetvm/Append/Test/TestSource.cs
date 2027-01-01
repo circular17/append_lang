@@ -582,7 +582,7 @@ namespace Append.Test
             Fails("[1,2] slice (1..<0)", "line 1, column 7: The end of the slice is before its start.");
             Fails("[1][#end 1.0]", "line 1, column 5: An index must be an int or #end int. This value is of type #end float.");
             Fails("let r = 0..<1\n[1,2][r]", "line 2, column 7: Use 'xs slice r' for a range or write the bounds directly, for example xs[1 ..< 3].");
-            Fails("var a = [1]\na[0..=0] := [2]", "line 2, column 10: A slice cannot be modified. Assign to a single element.");
+            TestWriteSlices();
             Fails("var line = \"hi\"\nline[0] := #35", "line 2, column 9: A string cannot be modified by index.");
         }
 
@@ -4120,8 +4120,67 @@ namespace Append.Test
             Gives("var parts: [bytes]\nparts join", "\"\" bytes");
             Fails(Data + "data[5]", "line 2, column 5: Index 5 is out of bounds for a length of 5.");
             Fails(Data + "data[2..<6]", "line 2, column 5: Index 6 is out of bounds for a length of 5.");
-            Fails("var data = \"00\" bytes\ndata[0] := 1", "line 2, column 9: Bytes cannot be modified by index. Join the parts with '++' to make other ones.");
+            TestWriteBytes();
             Fails("\"00\" bytes \\ formatJson", "line 1, column 14: JSON has no equivalent for the type bytes.");
+        }
+
+        private void TestWriteSlices()
+        {
+            const string List = "var a = [1, 2, 3, 4]\n";
+            Gives(List + "a[1..<3] := [8, 9]\na", "[1, 8, 9, 4]");
+            Gives(List + "a[0..=3] := [5, 6, 7, 8]\na", "[5, 6, 7, 8]");
+            Gives(List + "a[#end 1 ..= #end 0] := [8, 9]\na", "[1, 2, 8, 9]");
+            Gives(List + "a[2..<4] := a[0..<2]\na", "[1, 2, 1, 2]");
+            Gives(List + "a[1..<4] := a[0..<3]\na", "[1, 1, 2, 3]");
+            Gives(List + "a[0..<4] := a\na", "[1, 2, 3, 4]");
+            Gives(List + "a[4..<4] := []\na", "[1, 2, 3, 4]");
+            Gives(List + "a[1..<3] \\= map @x => x * 10\na", "[1, 20, 30, 4]");
+            Gives(List + "a[0..<4] \\= sort '>'\na", "[4, 3, 2, 1]");
+            Gives(List + "let n = 1\na[n ..< n + 2] := [0, 0]\na", "[1, 0, 0, 4]");
+            Gives("type t = {. items: [int] }\nvar x: t = {. items = [1, 2, 3] }\nx.items[0..<2] := [8, 9]\nx.items", "[8, 9, 3]");
+            Gives("var g = [[1, 2], [3, 4]]\ng[1][0..=1] := [8, 9]\ng", "[[1, 2], [8, 9]]");
+            // the other variables do not change
+            Gives(List + "let b = a\nlet c = a[1..=3]\na[1..<3] := [8, 9]\n(a, b, c)", "([1, 8, 9, 4], [1, 2, 3, 4], [2, 3, 4])");
+            Gives("var a = [[1], [2]]\nvar b = [[3], [4]]\na[0..<2] := b\na[0][0] := 9\n(a, b)", "([[9], [4]], [[3], [4]])");
+            // the bounds are evaluated once, before the value
+            Prints("var a = [1, 2, 3]\nfunc n: int 'say' {\n n print\n n\n}\na[(0 say) ..< (2 say)] := [3 say, 4]\na print", "0\n2\n3\n[3, 4, 3]\n");
+            Fails(List + "a[1..<3] := [8]", "line 2, column 10: The size of a slice cannot change: it is 2 but there is 1 to put in it.");
+            Fails(List + "a[1..<2] := []", "line 2, column 10: The size of a slice cannot change: it is 1 but there are 0 to put in it.");
+            Fails(List + "a[1..<2] ++= [5]", "line 2, column 10: The size of a slice cannot change: it is 1 but there are 2 to put in it.");
+            Fails(List + "a[3..<5] := [8, 9]", "line 2, column 10: Index 5 is out of bounds for a length of 4.");
+            Fails(List + "a[3..<2] := []", "line 2, column 10: The end of the slice is before its start.");
+            Fails(List + "a[1..<3] := 5", "line 2, column 13: The slice of 'a' is of type [int] but the value is of type int.");
+            Fails(List + "a[1..<3][0] := 5", "line 2, column 13: Only a whole slice can be changed. To change one element, write its index directly.");
+            Fails("let a = [1]\na[0..=0] := [2]", "line 2, column 10: 'a' cannot be modified, as it is defined with 'let'.");
+            Fails("var s = \"abc\"\ns[0..<2] := \"de\"", "line 2, column 10: A string cannot be modified by index.");
+        }
+
+        private void TestWriteBytes()
+        {
+            const string Data = "var data = \"00 01 02 03\" bytes\n";
+            Gives(Data + "data[0] := 255\ndata", "\"FF 01 02 03\" bytes");
+            Gives(Data + "data[#end 0] += 2\ndata", "\"00 01 02 05\" bytes");
+            Gives(Data + "data[1] \\= max 7\ndata", "\"00 07 02 03\" bytes");
+            Gives(Data + "data[1..<3] := 1000 bytes 16; #unsigned; #little\ndata", "\"00 E8 03 03\" bytes");
+            Gives(Data + "data[0..=3] := data[0..=2] ++ data[0..=0]\ndata", "\"00 01 02 00\" bytes");
+            Gives(Data + "data[1..<4] := data[0..<3]\ndata", "\"00 00 01 02\" bytes");
+            Gives(Data + "0..<4 loop @i { data[i] := 9 - i }\ndata", "\"09 08 07 06\" bytes");
+            Gives("type file = {. content: bytes }\nvar f: file = {. content = \"01 02\" bytes }\nf.content[1] := 9\nf.content", "\"01 09\" bytes");
+            // the other variables do not change
+            Gives(Data + "let copy = data\nlet part = data[1..<3]\ndata[1] := 9\n(data, copy, part)",
+                "(\"00 09 02 03\" bytes, \"00 01 02 03\" bytes, \"01 02\" bytes)");
+            Gives(Data + "var part = data[1..<3]\npart[0] := 9\n(data, part)", "(\"00 01 02 03\" bytes, \"09 02\" bytes)");
+            Gives(Data + "var same = data ++ \"\" bytes\nsame[0] := 9\n(data, same)", "(\"00 01 02 03\" bytes, \"09 01 02 03\" bytes)");
+            Gives(Data + "var all = [data, data]\nall[0][0] := 9\ndata[3] := 8\n(data, all)",
+                "(\"00 01 02 08\" bytes, [\"09 01 02 03\" bytes, \"00 01 02 03\" bytes])");
+            Gives("func b: bytes 'changed' {\n var c = b\n c[0] := 9\n c\n}\nlet b = \"01\" bytes\n(b changed, b)", "(\"09\" bytes, \"01\" bytes)");
+            Gives(Data + "let d = [data -> 1]\ndata[0] := 9\n(d[data], d[\"00 01 02 03\" bytes])", "(#none, #ok 1)");
+            Fails(Data + "data[0] := 256", "line 2, column 9: A byte is between 0 and 255 but there is 256.");
+            Fails(Data + "data[0] -= 1", "line 2, column 9: A byte is between 0 and 255 but there is -1.");
+            Fails(Data + "data[4] := 1", "line 2, column 9: Index 4 is out of bounds for a length of 4.");
+            Fails(Data + "data[0] := \"FF\" bytes", "line 2, column 17: The element of 'data' is of type int but the value is of type bytes.");
+            Fails(Data + "data[0..<2] := \"FF\" bytes", "line 2, column 13: The size of a slice cannot change: it is 2 but there is 1 to put in it.");
+            Fails(Data + "data[0..<2] := [1, 2]", "line 2, column 16: The slice of 'data' is of type bytes but the value is of type [int].");
         }
 
         private void TestEncodings()

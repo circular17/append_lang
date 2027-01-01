@@ -4,15 +4,50 @@ using System.Text;
 namespace Append.Types
 {
     /// <summary>
-    /// Bytes that cannot be modified. A part of them uses the same memory.
+    /// Content of a file or a part of it. Like a list, it is copied when it is modified while something else may refer to it.
     /// </summary>
-    public sealed class BytesValue(ReadOnlyMemory<byte> content) : IEquatable<BytesValue>
+    public sealed class BytesValue(Memory<byte> content) : ContainerValue, IEquatable<BytesValue>
     {
-        public ReadOnlyMemory<byte> Content { get; } = content;
+        private readonly Memory<byte> _content = content;
+
+        /// <summary>
+        /// Whether other bytes may use the same memory
+        /// </summary>
+        private bool _isMemoryShared;
+
+        public ReadOnlyMemory<byte> Content => _content;
 
         public static BytesValue Of(Value value) => (BytesValue)value.Object!;
 
-        public static Value ToValue(ReadOnlyMemory<byte> content) => Value.FromObject(new BytesValue(content), TypeId.Bytes);
+        public static Value ToValue(Memory<byte> content) => Value.FromObject(new BytesValue(content), TypeId.Bytes);
+
+        /// <summary>
+        /// Part of these bytes, which are not copied
+        /// </summary>
+        internal Value Slice(int start, int count)
+        {
+            _isMemoryShared = true;
+            return Value.FromObject(new BytesValue(_content.Slice(start, count)) { _isMemoryShared = true }, TypeId.Bytes);
+        }
+
+        /// <summary>
+        /// These bytes if they can be modified, otherwise a copy
+        /// </summary>
+        internal BytesValue ToModifiable() => IsShared || _isMemoryShared ? new BytesValue(_content.ToArray()) : this;
+
+        /// <summary>
+        /// Changes a byte of this content, which must be modifiable
+        /// </summary>
+        internal void SetByte(int index, Value number) => _content.Span[index] = ToByte(number);
+
+        /// <summary>
+        /// Changes the bytes from this index. This content must be modifiable.
+        /// </summary>
+        internal void SetBytes(int index, BytesValue bytes) => bytes._content.CopyTo(_content[index..]);
+
+        private static byte ToByte(Value number)
+            => number.Data.Int is >= 0 and <= 255 ? (byte)number.Data.Int
+                : throw new RunException($"A byte is between 0 and 255 but there is {number}.");
 
         public bool Equals(BytesValue? other) => other != null && Content.Span.SequenceEqual(other.Content.Span);
 
@@ -72,8 +107,7 @@ namespace Append.Types
             var items = ListValue.Of(numbers).Items;
             var content = new byte[items.Count];
             for (int i = 0; i < content.Length; i++)
-                content[i] = items[i].Data.Int is >= 0 and <= 255 and var number ? (byte)number
-                    : throw new RunException($"A byte is between 0 and 255 but there is {items[i]}.");
+                content[i] = ToByte(items[i]);
             return ToValue(content);
         }
 
@@ -84,9 +118,9 @@ namespace Append.Types
 
         public static Value Concat(Value first, Value second)
         {
-            var (a, b) = (Of(first).Content, Of(second).Content);
+            var (a, b) = (Of(first)._content, Of(second)._content);
             if (a.IsEmpty || b.IsEmpty)
-                return a.IsEmpty ? second : first;
+                return Of(a.IsEmpty ? second : first).Slice(0, a.Length + b.Length);
             var result = new byte[checked(a.Length + b.Length)];
             a.CopyTo(result);
             b.CopyTo(result.AsMemory(a.Length));
