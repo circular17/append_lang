@@ -6,10 +6,10 @@ let page = <<
 >>
 let image = << <img src="/gradient/{red}.bmp" alt="Gradient" width="256"> >>
 
-func () 'home' -> #html string {
-  let images = [0, 85, 170, 255] map @red => image fillHtml ["red" -> red string]
-  page fillHtml ["images" -> images]
-}
+func red: int 'showImage' -> #html string => image fillHtml ["red" -> red string]
+
+func () 'home' -> #html string
+  => page fillHtml ["images" -> [0, 85, 170, 255] map showImage]
 
 func n: int 'short' -> bytes => n bytes 16; #unsigned; #little
 func n: int 'long' -> bytes => n bytes 32; #signed; #little
@@ -19,10 +19,12 @@ let size = 64
 // An image in the BMP format, with more green towards the right and more blue towards the top
 func red: int 'gradient' -> bytes {
   let header = [
-    "BM" encode #latin1, (54 + size * size * 3) long, 0 long, 54 long,
+    "BM" encode #ascii, (54 + size * size * 3) long, 0 long, 54 long,
     40 long, size long, size long, 1 short, 24 short, 0 long, 0 long, 0 long, 0 long, 0 long, 0 long
   ] join
-  let rows = (0..<size) map @y => ((0..<size) map @x => [y * 4, x * 4, red] bytes \ join)
+  let rows = (0..<size) map @y => {
+    (0..<size) map @x => [y * 4, x * 4, red] bytes \ join
+  }
   header ++ rows join
 }
 

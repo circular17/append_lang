@@ -328,7 +328,7 @@ The encoding is always written:
 data decode #utf8                // string?, as the bytes may not be a text
 ```
 
-It is `#utf8` or `#latin1`. A character that does not exist in the encoding is an exception.
+It is `#utf8`, `#ascii` or `#latin1`. `#ascii` only has unaccented letters, digits and usual signs, as at the beginning of many binary files. A character that does not exist in the encoding is an exception.
 
 ### Bytes of an integer
 
@@ -1566,10 +1566,10 @@ If a visitor writes `<script>` in a message, the browser must show it and not ru
 let page = << <h1>Messages</h1> <ul>{messages}</ul> >>
 let line = << <li>{text}</li> >>
 
-func messages: [string] 'show' -> #html string {
-  let lines = messages map @m => line fillHtml ["text" -> m]
-  page fillHtml ["messages" -> lines]
-}
+func text: string 'showLine' -> #html string => line fillHtml ["text" -> text]
+
+func messages: [string] 'show' -> #html string
+  => page fillHtml ["messages" -> messages map showLine]
 ```
 
 - A `string` is shown as it is, whatever it contains: `<` becomes `&lt;`.

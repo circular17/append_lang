@@ -51,6 +51,8 @@ Decide how programs could call external libraries, including .NET APIs, and how 
 - Refuse a form that comes from another web site.
 - Check before running that `fillHtml` has a value for each name.
 - Several threads. What would happen to the state?
+- The method could be the tag of the request, as in `#get {. path = ["people"] }`, rather than a field. Only the requests that send something would then have a body and a form.
+- When `#done` tells that everything went well, a case for it could be optional if no value is expected: `'answer' serve 8080 | #err @message -> message print`.
 
 ## JSON
 
@@ -98,7 +100,7 @@ A pure function only gives a value: it does not write, read a file or change a v
 ## Tools
 
 - defining a type again in the console
-- encodings other than UTF-8 and Latin-1, such as UTF-16 and Windows-1252
+- encodings other than UTF-8, ASCII and Latin-1, such as UTF-16 and Windows-1252
 - operations on bits, with a notation for hexadecimal numbers
 - bytes of a `float`
 - writing programs in another language than English

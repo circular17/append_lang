@@ -4206,6 +4206,10 @@ namespace Append.Test
             Gives("\"\u00E9t\u00E9\" encode #latin1", "\"E9 74 E9\" bytes");
             Gives("\"C3 A9\" bytes \\ decode #utf8", "#ok \"\u00E9\"");
             Gives("\"C3 A9\" bytes \\ decode #latin1", "#ok \"\u00C3\u00A9\"");
+            Gives("\"BM\" encode #ascii", "\"42 4D\" bytes");
+            Gives("\"42 4D 7F\" bytes \\ decode #ascii \\ require \\ take 2", "\"BM\"");
+            Gives("\"42 80\" bytes \\ decode #ascii", "#none");
+            Fails("\"\u00E9\" encode #ascii", "line 1, column 5: The character \"\u00E9\" does not exist in #ascii.");
             Gives("\"E9 74\" bytes \\ decode #utf8", "#none");
             Gives("\"\" bytes \\ decode #utf8", "#ok \"\"");
             Gives("let s = \"a{#128512}\"\n(s encode #utf8 \\ decode #utf8) = #ok s", "yes");

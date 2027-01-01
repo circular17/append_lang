@@ -14,7 +14,7 @@ func body: string 'greet' -> response {
 
 func query: [string -> string] 'findPeople' -> response {
   let part = query["name"] default ""
-  #json (people where @p => (p.name has part) \ formatJson)
+  #json (people where (@p => p.name has part) \ formatJson)
 }
 
 func r: request 'answer' -> response

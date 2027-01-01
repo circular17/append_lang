@@ -34,8 +34,8 @@ func data: bytes 'skip' n: int -> bytes => data slice ((n clamp 0; (data count))
 func data: bytes 'takeLast' n: int -> bytes => data skip (data count - n)
 func data: bytes 'skipLast' n: int -> bytes => data take (data count - n)
 
-func text: string 'encode' encoding: #utf8 | #latin1 -> bytes native
-func data: bytes 'decode' encoding: #utf8 | #latin1 -> string? native
+func text: string 'encode' encoding: #utf8 | #ascii | #latin1 -> bytes native
+func data: bytes 'decode' encoding: #utf8 | #ascii | #latin1 -> string? native
 
 // Integers, with their size in bits.
 func data: bytes 'int' size: int; sign: #signed | #unsigned; order: #little | #big -> int native

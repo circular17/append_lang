@@ -10,7 +10,7 @@ let pixels = [red, white, padding, white, red, padding] join
 
 let headerSize = 54
 let header = [
-  "BM" encode #latin1, (headerSize + pixels count) long, 0 long, headerSize long,
+  "BM" encode #ascii, (headerSize + pixels count) long, 0 long, headerSize long,
   // width, height, planes and bits for each pixel
   40 long, 2 long, 2 long, 1 short, 24 short,
   [0, 0, 0, 0, 0, 0] map long \ join
@@ -20,7 +20,7 @@ var image = header ++ pixels         // writeBytes would put it in a file
 image[0..<14] print
 
 // Read it again
-image[0..<2] decode #latin1 \ require \ print
+image[0..<2] decode #ascii \ require \ print
 let size = image[2..<6] int 32; #unsigned; #little
 let width = image[18..<22] int 32; #signed; #little
 let height = image[22..<26] int 32; #signed; #little

@@ -58,7 +58,7 @@ namespace Append.Types
             if (name == "join" && args is [var parts, TypeId.Bytes] && result == TypeId.Bytes
                 && types.GetTypeDef(parts) is ListTypeDef { ElementType: TypeId.Bytes })
                 return Binary(BytesValue.Join);
-            if (name == "encode" && args is [TypeId.String, var encoding] && result == TypeId.Bytes && IsChoice(encoding, "utf8", "latin1"))
+            if (name == "encode" && args is [TypeId.String, var encoding] && result == TypeId.Bytes && IsChoice(encoding, "utf8", "ascii", "latin1"))
                 return Binary(BytesValue.Encode);
             if (args is [TypeId.Bytes, ..])
                 switch (name, args, result)
@@ -71,7 +71,7 @@ namespace Append.Types
                         return Unary(bytes => BytesValue.ToList(bytes, result));
                     case ("at", [_, TypeId.Int], _) when types.GetTypeDef(result) is OutcomeTypeDef { CanFail: false, ValueType: TypeId.Int } optional:
                         return Binary((bytes, i) => BytesValue.At(bytes, i, optional, result));
-                    case ("decode", [_, var decoded], _) when IsChoice(decoded, "utf8", "latin1") 
+                    case ("decode", [_, var decoded], _) when IsChoice(decoded, "utf8", "ascii", "latin1") 
                         && types.GetTypeDef(result) is OutcomeTypeDef { CanFail: false, ValueType: TypeId.String } text:
                         return Binary((bytes, from) => BytesValue.Decode(bytes, from, text, result));
                     case ("int", _, TypeId.Int) when IsIntegerFormat():
