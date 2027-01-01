@@ -665,16 +665,17 @@ namespace Append.Parsing
             else if (IsListPattern())
                 pattern = ParseListPattern();
             else if (IsToken(TokenKind.OpenRecord))
-                pattern = new RecordPattern([.. ParseFields(_ =>
+                pattern = new RecordPattern([.. ParseFields(name =>
                 {
                     // "age > 18" is shorter than "age = > 18"
+                    if (IsEndOfField())
+                        throw new ParsingException($"In a pattern, the name given to a value starts with '@': '{{. @{name} }}'.", Tokens[_index - 1].Start);
                     var isComparison = IsToken(TokenKind.Operator) && _patternOperators.Contains(Tokens[_index].ToString());
                     if (!isComparison && !TryToken(TokenKind.Operator, "="))
                         throw new ParsingException("Expecting '=' and a pattern, or a comparison.");
                     return TryPattern(out var field) ? field : throw new ParsingException("Pattern expected.");
-                })]);
-            else if (IsToken(TokenKind.OpenBracket) && _index + 1 < Tokens.Count
-                && Tokens[_index + 1].Kind is TokenKind.Tag or TokenKind.Capture or TokenKind.AnyValue)
+                }, parseCapture: ParseCapturedField)]);
+            else if (IsPatternInBrackets())
             {
                 _index++;
                 TryPattern(out pattern);
@@ -697,6 +698,36 @@ namespace Append.Parsing
             }
             pattern!.Position = position;
             return true;
+        }
+
+        /// <summary>
+        /// Whether there is only one pattern between brackets, rather than an expression starting with a bracket
+        /// </summary>
+        private bool IsPatternInBrackets()
+        {
+            if (!IsToken(TokenKind.OpenBracket) || _index + 1 >= Tokens.Count)
+                return false;
+            if (Tokens[_index + 1].Kind is TokenKind.Tag or TokenKind.Capture or TokenKind.AnyValue)
+                return true;
+            // "({. @x })", "((@a, @b))" or "([@a])", but not "((1 + 2) * 3)" nor "((1 + 2)) * 3"
+            return IsOpening(Tokens[_index + 1].Kind) && FindClosing(_index + 1) is int end && IsToken(TokenKind.CloseBracket, end + 1)
+                && !IsToken(TokenKind.Operator, end + 2) && !IsToken(TokenKind.Identifier, end + 2) && !IsToken(TokenKind.Dot, end + 2);
+        }
+
+        /// <summary>
+        /// Index of the token closing the bracket or brace at the given index, or null if there is none
+        /// </summary>
+        private int? FindClosing(int index)
+        {
+            var depth = 0;
+            for (; index < Tokens.Count; index++)
+            {
+                if (IsOpening(Tokens[index].Kind))
+                    depth++;
+                else if (IsClosing(Tokens[index].Kind) && --depth == 0)
+                    return index;
+            }
+            return null;
         }
 
         /// <summary>
@@ -754,7 +785,8 @@ namespace Append.Parsing
         /// Parses what is between "{." and "}": fields separated by commas or ends of line
         /// </summary>
         /// <param name="parseField">Parses what follows the name of the field</param>
-        private List<(string Name, T Field)> ParseFields<T>(Func<string, T> parseField, bool canBeEmpty = false)
+        /// <param name="parseCapture">Parses "@name" instead of the name of a field, if it is possible</param>
+        private List<(string Name, T Field)> ParseFields<T>(Func<string, T> parseField, bool canBeEmpty = false, Func<T>? parseCapture = null)
         {
             ExpectToken(TokenKind.OpenRecord);
             List<(string Name, T Field)> fields = [];
@@ -764,13 +796,34 @@ namespace Append.Parsing
                 if (IsToken(TokenKind.CloseBrace) && (canBeEmpty || fields.Count > 0))
                     break;
                 var position = CurrentPosition;
-                var name = ParseFieldName();
+                var isCapture = IsToken(TokenKind.Capture);
+                var name = isCapture ? Tokens[_index].ToString()[1..] : ParseFieldName();
+                if (isCapture && parseCapture == null)
+                    throw new ParsingException($"The name of a field is written without '@' when it is not inside a pattern: '{Tokenizer.ToName(name)}'.", position);
                 if (fields.Any(f => f.Name == name))
                     throw new ParsingException($"There are several fields named '{name}'.", position);
-                fields.Add((name, parseField(name)));
+                fields.Add((name, isCapture ? parseCapture!() : parseField(name)));
             } while (TryToken(TokenKind.Comma) || IsToken(TokenKind.EndOfLine));
             ExpectToken(TokenKind.CloseBrace);
             return fields;
+        }
+
+        /// <summary>
+        /// Whether there is nothing after the name of a field, which is then also the name of its value: "{. name }"
+        /// </summary>
+        private bool IsEndOfField()
+            => IsToken(TokenKind.Comma) || IsToken(TokenKind.EndOfLine) || IsToken(TokenKind.CloseBrace);
+
+        /// <summary>
+        /// Field of a pattern having the same name as its value: "@name" or "@name: type"
+        /// </summary>
+        private Pattern ParseCapturedField()
+        {
+            var name = Tokenizer.ToName(Tokens[_index].ToString()[1..]);
+            TryPattern(out var pattern);
+            if (IsToken(TokenKind.Operator))
+                throw new ParsingException($"The name of a field is written without '@' before '{Tokens[_index]}': '{name} {Tokens[_index]} ...'.", pattern!.Position);
+            return pattern!;
         }
 
         /// <summary>
@@ -912,9 +965,13 @@ namespace Append.Parsing
         {
             var allowed = (_casesAllowed, _pipeAllowed, _isElse);
             (_casesAllowed, _pipeAllowed, _isElse) = (true, true, false);
-            var fields = ParseFields(_ =>
+            var fields = ParseFields(name =>
             {
                 var position = CurrentPosition;
+                if (IsEndOfField())
+                    return ("", At(Tokens[_index - 1].Start, new ASTReadVar(name)));
+                if (IsToken(TokenKind.Dot))
+                    throw new ParsingException(DescribeUnnamedField(name), position);
                 if (IsToken(TokenKind.DoubleArrow) || IsToken(TokenKind.SingleArrow))
                     throw new ParsingException(CalculatedFieldInType, position);
                 if (IsToken(TokenKind.Colon))
@@ -925,6 +982,22 @@ namespace Append.Parsing
             }, canBeEmpty: true);
             (_casesAllowed, _pipeAllowed, _isElse) = allowed;
             return fields;
+        }
+
+        /// <summary>
+        /// Message when a field of a value is written alone: "{. a.name }"
+        /// </summary>
+        private string DescribeUnnamedField(string owner)
+        {
+            var path = Tokenizer.ToName(owner);
+            var name = owner;
+            while (TryToken(TokenKind.Dot))
+            {
+                name = Tokenizer.ToName(ParseFieldAfterDot());
+                path += "." + name;
+            }
+            return IsEndOfField() ? $"Write the name of the field before its value: '{name} = {path}'." 
+                : $"Write the name of the field before its value: 'name = {path} ...'.";
         }
 
         private void ExpectOperator(string name)
@@ -1245,15 +1318,7 @@ namespace Append.Parsing
                 return index + 1;
             if (!IsToken(TokenKind.OpenBracket, index) && !IsToken(TokenKind.OpenRecord, index))
                 return index > start ? index : null;
-            var depth = 0;
-            for (; index < Tokens.Count; index++)
-            {
-                if (IsOpening(Tokens[index].Kind))
-                    depth++;
-                else if (IsClosing(Tokens[index].Kind) && --depth == 0)
-                    return index + 1;
-            }
-            return null;
+            return FindClosing(index) + 1;
         }
 
         private static bool IsOpening(TokenKind kind)
@@ -1284,6 +1349,7 @@ namespace Append.Parsing
             if (capture < 0 || IsToken(TokenKind.DoubleArrow, capture + 1))
                 return false;
             var start = _index;
+            var outerPosition = _lambdaPatternPosition;
             try
             {
                 return TryPattern(out _) && _index == end;
@@ -1294,6 +1360,7 @@ namespace Append.Parsing
             }
             finally
             {
+                _lambdaPatternPosition = outerPosition;
                 _index = start;
             }
         }
@@ -2023,11 +2090,19 @@ namespace Append.Parsing
         }
 
         /// <summary>
+        /// Position of the pattern being parsed as the parameter of a lambda, or -1
+        /// </summary>
+        private int _lambdaPatternPosition = -1;
+
+        /// <summary>
         /// Function without name: "@a; @b => body" or "(@a, @b) => body". The body stops before a pipe or a case.
         /// </summary>
         private ASTLambda ParseLambda()
         {
             var position = CurrentPosition;
+            // the pattern of the parameter is an expression, like "(x) => ..."
+            if (_lambdaPatternPosition == position)
+                throw new ParsingException("The parameter of a lambda starts with '@', for example '@x => x + 1'.", position);
             List<Parameter> parameters = [];
             if (!TryToken(TokenKind.Void))
                 do
@@ -2036,8 +2111,11 @@ namespace Append.Parsing
                     var parameterPosition = CurrentPosition;
                     if (!TryToken(TokenKind.Capture, out string capture) && !TryToken(TokenKind.AnyValue))
                     {
+                        var outerPosition = _lambdaPatternPosition;
+                        _lambdaPatternPosition = parameterPosition;
                         if (SkipPattern(_index) == null || !TryPattern(out pattern))
                             throw new ExpectedTokenException(TokenKind.Capture);
+                        _lambdaPatternPosition = outerPosition;
                         parameters.Add(new Parameter("", pattern.FindTypeName() ?? "", pattern));
                         continue;
                     }

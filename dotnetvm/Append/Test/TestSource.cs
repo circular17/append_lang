@@ -44,6 +44,8 @@ namespace Append.Test
             TestRecursiveRecords();
             TestTypesInChoices();
             TestRecords();
+            TestSameNames();
+            TestPatternsInBrackets();
             TestPatternsOutsideOfCases();
             TestNumericGenerics();
             TestCodepointLiterals();
@@ -1337,7 +1339,7 @@ namespace Append.Test
             Gives("{. a = yes, b = no } | {. a = no } -> 1 | {. b = yes } -> 2 | {. a = yes, b = no } -> 3", "3");
             Gives("type v = {. x: int } | {. x: int, y: int } | int^2 | int^3\nfunc v: v 'f' => v | {. x = @x } -> x | {. x = @x, y = @y } -> x + y | (@a, _) -> a | (@a, _, _) -> a\n[{. x = 1 } f, {. y = 5, x = 1 } f, (3, 0) f, (4, 0, 0) f]", "[1, 6, 3, 4]");
             Gives("type v = {. x: int } | {. y: int } | int^2 | int^3\nlet l: [v] = [{. x = 1 }, {. y = 1 }, (1, 1), (1, 1, 1)]\n[l[0] = l[1], l[1] = l[2], l[2] = l[3], l[3] = l[3]]", "[no, no, no, yes]");
-            IsFormatted("type person = #person {. name: string, test: int => bool, id: int | string }\nvar p = {. x = 3, y = [1] }\np.x := 4\np.y[0] += p.x\n{. x = yes ? 1 else 2 }.x print\np\n| {. x = 0 } -> 1\n| {. x > 5, y = @y } -> y[0]\n| _ -> 3");
+            IsFormatted("type person = #person {. name: string, test: int => bool, id: int | string }\nvar p = {. x = 3, y = [1] }\np.x := 4\np.y[0] += p.x\n{. x = yes ? 1 else 2 }.x print\np\n| {. x = 0 } -> 1\n| {. x > 5, @y } -> y[0]\n| _ -> 3");
             // errors
             Fails(ada + "ada.agee", "line 3, column 4: There is no field 'agee' in #person {. name: string, age: int }.");
             Fails(ada + "ada.agee := 5", "line 3, column 10: There is no field 'agee' in #person {. name: string, age: int }.");
@@ -1361,6 +1363,74 @@ namespace Append.Test
             Fails("{. a = yes, b = no } | {. a = no } -> 1 | {. b = yes } -> 2", "line 1, column 1: The value {. a = yes, b = no } is not handled.");
             Fails("{. a = 1 } | {. a = _ } -> 1 | _ -> 2", "line 1, column 32: This case is never reached, previous ones already handle it.");
             Fails("type v = {. x: int, a: int } | {. x: int, b: int }\nfunc v: v 'f' => v | {. x = @x } -> x", "line 2, column 22: Several types have these fields: {. x: int, a: int } and {. x: int, b: int }. Mention the other fields, or write '@name: type'.");
+        }
+
+        /// <summary>
+        /// Fields having the same name as their value, written once: "{. name }" and "{. @name }"
+        /// </summary>
+        private void TestSameNames()
+        {
+            const string Ada = "let name = \"Ada\", age = 36\n";
+            Gives(Ada + "{. name, age }", "{. name = \"Ada\", age = 36 }");
+            Gives(Ada + "{. name, age = 5 }", "{. name = \"Ada\", age = 5 }");
+            Gives(Ada + "{. age = 5, name }", "{. age = 5, name = \"Ada\" }");
+            Gives(Ada + "{.\n  name\n  age\n}", "{. name = \"Ada\", age = 36 }");
+            Gives(Ada + "{. name\n  age = 5 }", "{. name = \"Ada\", age = 5 }");
+            Gives(Ada + "{. a = {. name } }", "{. a = {. name = \"Ada\" } }");
+            Gives(Ada + "\"{ {. age } }\"", "\"{{. age = 36 }}\"");
+            Gives("func name: string 'f' age: int => {. name, age }\n\"Tim\" f 5", "{. name = \"Tim\", age = 5 }");
+            Gives("type t = {. x: float, y: int = 2, z -> int => y + 1 }\nlet x = 1.5\nlet r: t = {. x }\n(r, r.z)", "({. x = 1.5, y = 2 }, 3)");
+            Gives("let text = \"a < b\"\n<< {text} >> fillHtml {. text }", "#html \"a &lt; b\"");
+            Gives("let x = 5\nlet r = {. x = 1, y = 2 }\nr with {. x, y += 1 }", "{. x = 5, y = 3 }");
+            Gives("let `next` = 1\n{. `next` } | {. @next } -> `next` + 1", "2");
+            // patterns
+            Gives("{. x = 1, y = 2 } | {. @x, @y } -> (x, y)", "(1, 2)");
+            Gives("{. x = 1, y = 2 } | {. @x, y > 5 } -> x | {. y = @a, @x } -> a * 10 + x", "21");
+            Gives("{. x = 1, y = 2 } | {.\n  @x\n  @y\n} -> x + y", "3");
+            Gives("#p {. x = 1, y = 2 } | #p {. @y } -> y", "2");
+            Gives("{. a = {. x = 1 } } | {. a = {. @x } } -> x", "1");
+            Gives("func {. @x: int, @y: int } 'sum' => x + y\n{. x = 1, y = 2 } sum", "3");
+            Gives("func {. @x: int, y = _: int } 'f' => x\n{. x = 1, y = 2 } f", "1");
+            Gives("any T func {. @x: T, @y: T } 'swap' => {. x = y, y = x }\n{. x = 1, y = 2 } swap", "{. x = 2, y = 1 }");
+            Gives("let {. @x } = {. x = 1, y = 2 }\nx", "1");
+            Gives("[{. x = 1, y = 2 }] map {. @x, @y } => x + y", "[3]");
+            Prints("[{. x = 1, y = 2 }] loop {. @x, @y } { \"{x}{y}\" print }", "12\n");
+            Gives("type v = {. x: int | string }\nlet r: v = {. x = 1 }\nr | {. @x: int } -> x | _ -> 0", "1");
+            IsFormatted("let x = 3\nlet r = {. x, y = x }\nr with {. x, y += 1 }\nr\n| {. @x, y > 5 } -> x\n| {. x = @y } -> y");
+            IsFormatted("func {. @x: int, y = @z: int } 'f' => x + z\n{. x = 1, y = 2 } f");
+            // errors
+            Fails("{. name }", "line 1, column 4: There is no variable 'name' here.");
+            Fails("let a = {. b = 1 }\n{. a.b }", "line 2, column 5: Write the name of the field before its value: 'b = a.b'.");
+            Fails("let a = {. b = {. c = 1 } }\n{. x = 1, a.b.c }", "line 2, column 12: Write the name of the field before its value: 'c = a.b.c'.");
+            Fails("let a = {. b = 1 }\n{. a.b + 1 }", "line 2, column 5: Write the name of the field before its value: 'name = a.b ...'.");
+            Fails("let x = 1\n{. x y }", "line 2, column 6: Expecting '='.");
+            Fails("let x = 1\n{. x, x = 2 }", "line 2, column 7: There are several fields named 'x'.");
+            Fails("let x = 1\n{. @x }", "line 2, column 4: The name of a field is written without '@' when it is not inside a pattern: 'x'.");
+            Fails("type t = {. @x: int }", "line 1, column 13: The name of a field is written without '@' when it is not inside a pattern: 'x'.");
+            Fails("type t = {. x }", "line 1, column 15: The type of a field is written after ':', for example '{. age: int }'.");
+            Fails("{. x = 1 } | {. x } -> 2", "line 1, column 17: In a pattern, the name given to a value starts with '@': '{. @x }'.");
+            Fails("{. x = 1 } | {. @x, x = 2 } -> 2", "line 1, column 21: There are several fields named 'x'.");
+            Fails("{. x = 1 } | {. @x > 1 } -> 2 | _ -> 1", "line 1, column 17: The name of a field is written without '@' before '>': 'x > ...'.");
+            Fails("{. x = 1 } | {. @x = @y } -> y", "line 1, column 17: The name of a field is written without '@' before '=': 'x = ...'.");
+            Fails("{. x = 1 } | {. @y } -> y", "line 1, column 14: There is no field 'y' in {. x: int }.");
+        }
+
+        /// <summary>
+        /// A pattern can be between brackets, in particular as the parameter of a lambda
+        /// </summary>
+        private void TestPatternsInBrackets()
+        {
+            Gives("[{. x = 1, y = 2 }] map ({. @x, @y }) => x + y", "[3]");
+            Gives("[{. x = 1, y = 2 }] map ({. x = @a }) => a", "[1]");
+            Gives("[(1, 2)] map ((@a, @b)) => a + b", "[3]");
+            Gives("{. x = 1 } | ({. @x }) -> x", "1");
+            Gives("[1, 2] | ([@a, ...]) -> a | _ -> 0", "1");
+            // expressions
+            Gives("[3, 4, 9] map @n => (n | ((1 + 2)) -> \"a\" | ((1 + 2)) + 1 -> \"b\" | ((1 + 2) * 3) -> \"c\" | _ -> \"d\")", "[\"a\", \"b\", \"c\"]");
+            const string Parameter = "The parameter of a lambda starts with '@', for example '@x => x + 1'.";
+            Fails("[1] map (x) => x", "line 1, column 9: " + Parameter);
+            Fails("[1] map (5) => 1", "line 1, column 9: " + Parameter);
+            Fails("[1, 2] reduce 0; (x); (y) => x + y", "line 1, column 23: " + Parameter);
         }
 
         private void TestPatternsOutsideOfCases()

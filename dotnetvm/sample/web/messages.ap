@@ -23,7 +23,7 @@ let page = <<
 let line = << <li>{text}</li> >>
 
 // The text of the visitors is a string, so it is shown as it is, even if it contains HTML
-func text: string 'showLine' -> #html string => line fillHtml {. text = text }
+func text: string 'showLine' -> #html string => line fillHtml {. text }
 
 func b: board 'show' -> #html string
   => page fillHtml {. messages = b.messages map showLine, visits = b.visits }
@@ -34,7 +34,7 @@ func b: board 'answer' r: request -> (response, board) => r
       let seen = b with .visits += 1
       (seen show, seen)
     }
-  | #post {. path = [], form = @form } -> {
+  | #post {. path = [], @form } -> {
       let message = form["message"] default "" \ trim
       message isEmpty ? (#badRequest "The message is empty.", b) else (#redirect "/", b with .messages ++= [message])
     }

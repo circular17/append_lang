@@ -52,7 +52,12 @@ namespace Append.AST
         {
             var result = new StringBuilder("\"").Append(StringTypeDef.EscapeText(Texts[0]));
             for (int i = 0; i < Values.Length; i++)
-                result.Append('{').Append(Values[i]).Append('}').Append(StringTypeDef.EscapeText(Texts[i + 1]));
+            {
+                // a double brace would be a character of the text
+                var value = Values[i].ToString()!;
+                result.Append(value.StartsWith('{') ? "{ " : "{").Append(value).Append(value.EndsWith('}') ? " }" : "}")
+                    .Append(StringTypeDef.EscapeText(Texts[i + 1]));
+            }
             return result.Append('"').ToString();
         }
     }

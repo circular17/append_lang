@@ -3,7 +3,7 @@ let site = [app.folder, "site"] combinePath
 
 func r: request 'answer' -> response
   | #get {. path = ["hello", @name] } -> #text "Hello {name}!"
-  | #get {. path = @path } -> path serveFileFrom site
+  | #get {. @path } -> path serveFileFrom site
   | _ -> #notFound
 
 'answer' serve 8080 | #err @message -> message print

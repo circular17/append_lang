@@ -168,7 +168,7 @@ namespace Append.AST
     }
 
     /// <summary>
-    /// Record, only with the fields that matter: "{. name = pattern, name > value }"
+    /// Record, only with the fields that matter: "{. name = pattern, name > value }". The pattern "name = @name" can be written "@name".
     /// </summary>
     public class RecordPattern((string Name, Pattern Pattern)[] fields) : Pattern
     {
@@ -188,8 +188,11 @@ namespace Append.AST
             => Fields.FirstOrDefault(f => f.Name == name).Pattern ?? new AnyPattern();
 
         public override string ToString() 
-            => "{. " + string.Join(", ", Fields.Select(f => Tokenizer.ToName(f.Name) 
-                + (f.Pattern is ComparisonPattern { OperatorName: not "=" } ? " " : " = ") + f.Pattern)) + " }";
+            => "{. " + string.Join(", ", Fields.Select(f => IsNamedAs(f.Pattern, f.Name) ? f.Pattern.ToString() 
+                : Tokenizer.ToName(f.Name) + (f.Pattern is ComparisonPattern { OperatorName: not "=" } ? " " : " = ") + f.Pattern)) + " }";
+
+        private static bool IsNamedAs(Pattern pattern, string name)
+            => pattern is CapturePattern capture && capture.Name == name || pattern is TypePattern typed && typed.Name == name;
     }
 
     /// <summary>

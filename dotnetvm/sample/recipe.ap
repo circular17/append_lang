@@ -22,6 +22,6 @@ func question: string 'askNumber' -> int? {
 let people = "How many people? " askNumber \ default servings
 
 "For {people}:" print
-ingredients loop {. name = @name, quantity = @quantity, unit = @unit } {
+ingredients loop {. @name, @quantity, @unit } {
   "  {name left 8}{quantity * people / servings} {unit}" print
 }

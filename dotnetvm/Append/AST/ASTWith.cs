@@ -97,7 +97,7 @@ namespace Append.AST
             var start = $"{Record.ToString(Operations.Priorty(Operations.FunctionCall))} {Name} ";
             if (IsBetweenBraces)
                 return Operations.Brackets(start + $"{{. {string.Join(", ", Paths.Select((path, i) => 
-                    $"{Tokenizer.ToName(path[0])} {Operators[i]}= {NewValues[i].ToString(Operations.Priorty(Operations.Case))}"))} }}", Operations.FunctionCall, surroundingPriority);
+                    ASTRecord.FieldToString(path[0], Operators[i] + "=", NewValues[i])))} }}", Operations.FunctionCall, surroundingPriority);
             // as in a lambda, the value stops before a pipe
             return Operations.Brackets(start + $"{string.Concat(Paths[0].Select(name => "." + name))} {Operators[0]}= "
                 + NewValues[0].ToString(Operations.Priorty(Operations.Piping)), Operations.Assignment.Split(' ')[0], surroundingPriority);

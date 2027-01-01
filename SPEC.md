@@ -605,6 +605,7 @@ let config = {.
 ```
 
 - Fields are separated by a comma or an end of line. Their order does not matter.
+- If the value is a variable with the same name as the field, it can be written once: `{. name, age = 36 }` is `{. name = name, age = 36 }`. This is only for a name alone: write `{. name = p.name }`.
 - All the fields of the type must be given, and no other one, except the fields with a [default value](#default-values).
 - A field can be changed if the variable is defined with `var`. As with lists, this never changes another variable.
 - The dot goes through a tag, if this is the only possibility. With a choice, use cases to know what the value contains.
@@ -625,7 +626,7 @@ func p: person 'birthday' -> person => p with .age += 1
 
 - The original does not change. To store the copy in the same variable, write `ada \= with .age = 37`, or directly `ada.age := 37`.
 - For one field, write a dot before its name. It can be inside another field: `line with .start.x = 3.0`. The value stops before `\`, as the body of a lambda.
-- For several fields, use braces as in a record. Only the fields to change are written.
+- For several fields, use braces as in a record. Only the fields to change are written, and `ada with {. name, age += 1 }` takes the variable `name`.
 - `+=` calculates from the value of the field in the original, as well as `-=`, `*=`, `/=`, `^=`, `++=` and `&=`: `game with {. x += 5.0, score += 1 }`. There is no `:=`, because no field is modified: `=` gives its value in the copy, as when writing a record.
 - The copy has the same type, so the fields must exist and keep their type. A calculated field follows the other ones and cannot be given.
 
@@ -920,6 +921,7 @@ func s: shape 'area' -> float
 | `< 5` | also `<= > >= !=` |
 | `@name: int`, `_: int` | any value of this type, which can also be a part of a choice |
 | `{. name = @n, age > 18 }` | a record with these values, the other fields being ignored |
+| `{. @name, @age }` | the same as `{. name = @name, age = @age }` |
 | `(@x, 0)` | a tuple, if its values are accepted by the patterns |
 | `[]`, `[@a, @b]` | a list with this number of elements |
 | `[@first, ...@rest]` | a list with at least one element, `rest` being the list of the other ones |
@@ -955,7 +957,7 @@ let (@quotient, @rest) = 17 divide 5
 ```
 
 - All the values must be accepted, so there cannot be comparisons, nor one tag among several ones.
-- The fields of a record are all written in the header of a function: `func {. x = @x: int, y = _: int } 'x'`. Otherwise only the useful ones are: `let {. name = @n } = ada`.
+- The fields of a record are all written in the header of a function: `func {. @x: int, y = _: int } 'left'`. Otherwise only the useful ones are: `let {. @name } = ada`.
 - As `#circle @r => r` is a tag containing a lambda, write `(#circle @r) => r` to have the pattern `#circle @r`.
 
 ## Missing values and errors
@@ -1612,7 +1614,7 @@ If a visitor writes `<script>` in a message, the browser must show it and not ru
 let page = << <h1>Messages</h1> <ul>{messages}</ul> >>
 let line = << <li>{text}</li> >>
 
-func text: string 'showLine' -> #html string => line fillHtml {. text = text }
+func text: string 'showLine' -> #html string => line fillHtml {. text }
 
 func messages: [string] 'show' -> #html string
   => page fillHtml {. messages = messages map showLine }

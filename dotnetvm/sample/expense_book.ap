@@ -26,7 +26,7 @@ func (@day: string, @label: string, @kind: string, @amount: string) 'check' -> e
   let price = amount parseDecimal \ require "{label}: unknown amount ""{amount}"""
   price <= 0 ? return #err "{label}: the amount must be positive"
   let category = categories[kind] require "{label}: unknown category ""{kind}"""
-  {. day = number, label = label, category = category, price = price }
+  {. day = number, label, category, price }
 }
 
 // Text
@@ -54,7 +54,7 @@ lines without "" \ map readExpense \ loop
 | @expense -> expenses ++= [expense]
 
 "Day  Expense" print
-expenses loop {. day = @day, label = @label, price = @price } {
+expenses loop {. @day, @label, @price } {
   "{day string \ right 3}  {label left 15}{price euros \ right 10}" print
 }
 
