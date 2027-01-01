@@ -34,8 +34,8 @@ func name: string 'showGradient' -> response {
 }
 
 func r: request 'answer' -> response
-  | {. method = #get, path = [] } -> () home
-  | {. method = #get, path = ["gradient", @name] } -> name showGradient
+  | #get {. path = [] } -> () home
+  | #get {. path = ["gradient", @name] } -> name showGradient
   | _ -> #notFound
 
 'answer' serve 8080 | #err @message -> message print | #done -> ()

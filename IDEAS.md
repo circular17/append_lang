@@ -51,7 +51,6 @@ Decide how programs could call external libraries, including .NET APIs, and how 
 - Refuse a form that comes from another web site.
 - A function above `serve` that knows the paths with their methods, and so can answer by itself that a method is not possible (405).
 - Several threads. What would happen to the state?
-- The method could be the tag of the request, as in `#get {. path = ["people"] }`, rather than a field. Only the requests that send something would then have a body and a form.
 - When `#done` tells that everything went well, a case for it could be optional if no value is expected: `'answer' serve 8080 | #err @message -> message print`.
 
 ## JSON
