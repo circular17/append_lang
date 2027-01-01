@@ -36,7 +36,7 @@ func c: codepoint 'digit' -> int?
 
 func text: string 'number' -> int? {
   var n = 0
-  text codes \ loop @c { n := n * 10 + (c digit \ require) }
+  text codes loop @c { n := n * 10 + (c digit \ require) }
   text count > 0 ? n else #none
 }
 ["125" number, "12a" number] print

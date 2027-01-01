@@ -271,7 +271,7 @@ namespace Append.Test
         private void TestLoopFunction()
         {
             Prints("[1, 2] loop 'print'", "1\n2\n");
-            Prints("[\"a\", \"b\"]\n\\ map @x => x ++ \"!\"\n\\ loop 'print'\n5 print", "a!\nb!\n5\n");
+            Prints("[\"a\", \"b\"]\n\\ map @x => x ++ \"!\" loop 'print'\n5 print", "a!\nb!\n5\n");
             Prints("1..=2 loop 'print'", "1\n2\n");
             Prints("[1, 2] loop @x => (x * 2) print", "2\n4\n");
             Prints("[1, 2] loop @x: int => { x print }", "1\n2\n");
@@ -326,11 +326,12 @@ namespace Append.Test
             Gives(f + "[1, 9] map @x => x > 5 ? 0 else x \\ count", "2");
             Gives(f + "[1, 9] map @x => (x > 5 ? 0 else x \\ inc)", "[2, 1]");
             Gives(f + "1 | 1 -> yes ? 1 else 5 \\ inc | _ -> 0", "2");
-            Prints("yes ? [1, 2] else [3] \\ loop 'print'", "1\n2\n");
+            Prints("(yes ? [1, 2] else [3]) loop 'print'", "1\n2\n");
+            Fails("yes ? [1, 2] else [3] loop 'print'", "line 1, column 1: The value is of type [int] or void depending on the condition.");
             // without "else" there is no value, so the pipe is inside
             Prints("yes ? \"a\" \\ print\nno ? \"b\" \\ print", "a\n");
             Prints("no ? \"a\" print else yes ? \"b\" \\ print", "b\n");
-            Prints("yes ? [1, 2] \\ loop 'print'", "1\n2\n");
+            Prints("yes ? [1, 2] loop 'print'", "1\n2\n");
             // the same for assignments and returns
             Gives(f + "var a = 0\nyes ? a := 1 else a := 5 \\ inc\na", "1");
             Gives(f + "var a = 0\nno ? a := 1 \\ inc else a := 5 \\ inc\na", "6");
@@ -346,7 +347,7 @@ namespace Append.Test
             Gives(f + "func n: int 'g' -> int {\n n > 3 ? return n \\ inc else return 0\n}\n5 g", "6");
             Gives(f + "var a = [0]\nyes ? a[0] := 1 \\ inc else a[0] := 5\na", "[2]");
             Fails(f + "no ? 1 else no ? 2 \\ inc else 3", "line 2, column 20: " + message);
-            Fails("yes ? [1] \\ loop 'print' else [2] \\ loop 'print'", "line 1, column 11: " + message);
+            Prints("yes ? [1] loop 'print' else [2] loop 'print'", "1\n");
         }
 
         /// <summary>
@@ -673,9 +674,9 @@ namespace Append.Test
         {
             Prints("[1, 2] loop @x { x print }", "1\n2\n");
             Prints("[1, 2] loop @x { x print }", "1\n2\n");
-            Prints("[1, 2]\n\\ where @x => x > 1\n\\ loop @x { x print }", "2\n");
-            Prints("1..=2 \\ loop @x { [x] map @y => y * 2 \\ loop @y { y print } }", "2\n4\n");
-            Prints("var i = 0\ni < 1 \\ loop { i += 1 }\n5 print", "5\n");
+            Prints("[1, 2]\n\\ where @x => x > 1 loop @x { x print }", "2\n");
+            Prints("1..=2 loop @x { [x] map @y => y * 2 loop @y { y print } }", "2\n4\n");
+            Prints("var i = 0\ni < 1 loop { i += 1 }\n5 print", "5\n");
             Prints("1..=3 loop @i { i print }", "1\n2\n3\n");
             Prints("0..<3 loop { \"a\" print }", "a\na\na\n");
             Prints("3..=1 loop @i { i print }", "");
@@ -729,12 +730,35 @@ namespace Append.Test
             // after a lambda
             Prints("[2, 1] sort @a; @b => { a < b } loop @x { x print }", "1\n2\n");
             Prints("[2, 1] sort (@a; @b => a < b) loop @x { x print }", "1\n2\n");
-            Prints("[2, 1] sort @a; @b => a < b \\ loop @x { x print }", "1\n2\n");
+            Prints("[2, 1] sort @a; @b => a < b loop @x { x print }", "1\n2\n");
             Prints("[1, 2] map @x => {\n  x * 2\n} loop print", "2\n4\n");
-            const string InLambda = " The loop is inside the lambda here. To have it after, write the body of the lambda between braces: '=> { ... } loop'.";
-            Fails("[2, 1] sort @a; @b => a < b loop @x { x print }", "line 1, column 23: There is no value to use, as the loop repeats while a condition is true." + InLambda);
-            Fails("[1, 2] map @x => x * 2 loop @y { y print }", "line 1, column 20: 'loop' applies to a condition, a list, a range, a dictionary or a flow but the value is of type int." + InLambda);
-            Fails("[1, 2] map (@x => x * 2 loop @y { y print })", "line 1, column 21: 'loop' applies to a condition, a list, a range, a dictionary or a flow but the value is of type int.");
+            Prints("[1, 2] map @x => x * 2 loop @y { y print }", "2\n4\n");
+            Prints("[1, 2] map @x => x = 1 ? 5 else 6 loop print", "5\n6\n");
+            Prints("[1, 2] map @x => x = 1 ? 5 else 6 loop\n| 5 -> \"five\" print\n| _ -> \"other\" print", "five\nother\n");
+            Prints("[[1, 2], [3]] map @l => l map @x => x * 2 loop print", "[2, 4]\n[6]\n");
+            // inside a lambda
+            const string Braces = "To have a loop inside a lambda, write braces around it: '=> { ... loop ... }'.";
+            Prints("let f = @l: [int] => { l loop print }\n[1, 2] f", "1\n2\n");
+            Prints("let f = () => { loop { 1 print\nbreak } }\n() f", "1\n");
+            Fails("let f = @l: [int] => l loop print", "line 1, column 24: " + Braces);
+            Fails("let f = (@l: [int] => l loop print)", "line 1, column 25: " + Braces);
+            Fails("@l: [int] => l loop print", "line 1, column 16: " + Braces);
+            Fails("let f = () => loop { break }", "line 1, column 15: " + Braces);
+            Fails("[1] loop @x => [x] loop print", "line 1, column 20: " + Braces);
+            Fails("func l: [int] 'f' g: ([int] => [int]) -> int => 1\n[1] f @l => l loop print", 
+                "line 2, column 5: 'loop' applies to a condition, a list, a range, a dictionary or a flow but the value is of type int. The lambda stops before 'loop'. " + Braces);
+            // not a function
+            const string NoPipe = "Write 'loop' without a pipe, on the same line as the end of the value.";
+            Fails("[1] \\ loop print", "line 1, column 7: " + NoPipe);
+            Fails("[1]\n\\ map @x => x\n\\ loop print", "line 3, column 3: " + NoPipe);
+            Fails("[1]\nloop print", "line 2, column 1: Without a value before it, 'loop' repeats forever: 'loop { ... }'. "
+                + "To go through a list, write 'loop' on the same line as the end of the list.");
+            Prints("loop\n{\n 1 print\n break }", "1\n");
+            // the value before can have an alternative
+            Prints("[1, 2] except [3] loop print", "1\n2\n");
+            Prints("[1, 2] map @x => x except [3] loop print", "1\n2\n");
+            Prints("(no ? [1] else [2]) loop print", "2\n");
+            IsFormatted("(no ? [1] else [2]) loop 'print'");
             Fails("yes loop @x { }", "line 1, column 1: There is no value to use, as the loop repeats while a condition is true.");
             Fails("[1] loop @x { }\nx", "line 2, column 1: There is no variable 'x' here.");
             Fails("[1] loop | 1 -> ()", "line 1, column 10: Some values are not handled, add a case '| _ -> ...'.");
@@ -1933,7 +1957,7 @@ namespace Append.Test
             Prints("[\"a\" -> 1, \"b\" -> 2] loop (@k, @v); @i {\n i = 0 ? next\n \"{i} {k} {v}\" print\n}", "1 b 2\n");
             Prints("5..=6 loop @n; @i { (n, i) print }", "(5, 0)\n(6, 1)\n");
             Prints("5..=6 loop _; @i { i print }", "0\n1\n");
-            Prints("1 flow @x => x * 2 \\ loop @x; @i {\n i = 3 ? break\n (x, i) print\n}", "(1, 0)\n(2, 1)\n(4, 2)\n");
+            Prints("1 flow @x => x * 2 loop @x; @i {\n i = 3 ? break\n (x, i) print\n}", "(1, 0)\n(2, 1)\n(4, 2)\n");
             Prints("[[1, 2], [3]] loop @row; @y { row loop @v; @x { \"{x},{y}={v}\" print } }", "0,0=1\n1,0=2\n0,1=3\n");
             Gives("var fs: [(() => int)] = []\n[5, 6] loop _; @i { fs ++= [() => i] }\nfs map (@f => () f)", "[0, 1]");
             Gives("func xs: [int] 'find' n: int -> int? {\n xs loop @x; @i { x = n ? return #ok i }\n #none\n}\n([5, 6] find 6, [5] find 7)", "(#ok 1, #none)");
@@ -2368,11 +2392,11 @@ namespace Append.Test
             Gives("inf codepoint", "#none");
             Gives("233 codepoint \\ default \"?\" \\ ordinal", "233");
             Gives("(-1) codepoint \\ default \"?\"", "\"?\"");
-            Gives("func c: codepoint 'digit' -> int?\n  => c >= \"0\" & c <= \"9\" ? c ordinal - \"0\" ordinal else #none\nfunc text: string 'number' -> int? {\n  var n = 0\n  text codes \\ loop @c { n := n * 10 + (c digit \\ require) }\n  text count > 0 ? n else #none\n}\n\"125\" number", "#ok 125");
-            Gives("func c: codepoint 'digit' -> int?\n  => c >= \"0\" & c <= \"9\" ? c ordinal - \"0\" ordinal else #none\nfunc text: string 'number' -> int? {\n  var n = 0\n  text codes \\ loop @c { n := n * 10 + (c digit \\ require) }\n  text count > 0 ? n else #none\n}\n\"12a\" number", "#none");
-            Gives("func c: codepoint 'digit' -> int?\n  => c >= \"0\" & c <= \"9\" ? c ordinal - \"0\" ordinal else #none\nfunc text: string 'number' -> int? {\n  var n = 0\n  text codes \\ loop @c { n := n * 10 + (c digit \\ require) }\n  text count > 0 ? n else #none\n}\n\"\" number", "#none");
+            Gives("func c: codepoint 'digit' -> int?\n  => c >= \"0\" & c <= \"9\" ? c ordinal - \"0\" ordinal else #none\nfunc text: string 'number' -> int? {\n  var n = 0\n  text codes loop @c { n := n * 10 + (c digit \\ require) }\n  text count > 0 ? n else #none\n}\n\"125\" number", "#ok 125");
+            Gives("func c: codepoint 'digit' -> int?\n  => c >= \"0\" & c <= \"9\" ? c ordinal - \"0\" ordinal else #none\nfunc text: string 'number' -> int? {\n  var n = 0\n  text codes loop @c { n := n * 10 + (c digit \\ require) }\n  text count > 0 ? n else #none\n}\n\"12a\" number", "#none");
+            Gives("func c: codepoint 'digit' -> int?\n  => c >= \"0\" & c <= \"9\" ? c ordinal - \"0\" ordinal else #none\nfunc text: string 'number' -> int? {\n  var n = 0\n  text codes loop @c { n := n * 10 + (c digit \\ require) }\n  text count > 0 ? n else #none\n}\n\"\" number", "#none");
             Gives("func c: codepoint 'shifted' {\n  c < \"a\" or c > \"z\" ? return c\n  (c ordinal - \"a\" ordinal + 3) mod 26 + \"a\" ordinal \\ codepoint \\ default c\n}\n\"hello xyz\" codes \\ map 'shifted' \\ join \"\"", "\"khoor abc\"");
-            Gives("var counts: [codepoint -> int]\n\"hello\" codes \\ loop @c { counts[c] default 0 += 1 }\n(counts[\"l\"], counts)", "(#ok 2, [\"h\" -> 1, \"e\" -> 1, \"l\" -> 2, \"o\" -> 1])");
+            Gives("var counts: [codepoint -> int]\n\"hello\" codes loop @c { counts[c] default 0 += 1 }\n(counts[\"l\"], counts)", "(#ok 2, [\"h\" -> 1, \"e\" -> 1, \"l\" -> 2, \"o\" -> 1])");
             Gives("\"hello\" has \"l\"", "yes");
             Gives("\"hello\" has \"lo\"", "yes");
             Gives("\"hello\" has \"ol\"", "no");
@@ -3418,15 +3442,15 @@ namespace Append.Test
             // nothing is calculated before it is needed, and it is calculated again each time
             Prints("let f = 1..=inf \\ flow \\ map @x => { \"get {x}\" print\nx }\n\"start\" print\nf take 2 \\ list \\ print\nf first \\ print", "start\nget 1\nget 2\n[1, 2]\nget 1\n#ok 1\n");
 
-            Prints("1..=inf \\ flow \\ loop @x {\n  x = 2 ? next\n  x > 4 ? break\n  x print\n}", "1\n3\n4\n");
-            Prints("[\"a\", \"b\"] flow \\ loop | \"a\" -> \"first\" print | _ -> \"other\" print", "first\nother\n");
-            Prints("(1..=2) flow \\ loop print", "1\n2\n");
-            Prints("(1..=2) flow \\ loop { \"hip\" print }", "hip\nhip\n");
-            Prints("[(1, \"a\"), (2, \"b\")] flow \\ loop (@n, @s) { \"{n}{s}\" print }", "1a\n2b\n");
+            Prints("1..=inf \\ flow loop @x {\n  x = 2 ? next\n  x > 4 ? break\n  x print\n}", "1\n3\n4\n");
+            Prints("[\"a\", \"b\"] flow loop | \"a\" -> \"first\" print | _ -> \"other\" print", "first\nother\n");
+            Prints("(1..=2) flow loop print", "1\n2\n");
+            Prints("(1..=2) flow loop { \"hip\" print }", "hip\nhip\n");
+            Prints("[(1, \"a\"), (2, \"b\")] flow loop (@n, @s) { \"{n}{s}\" print }", "1a\n2b\n");
             Prints("let f = (1..=2) flow\nf loop @x { f loop @y { \"{x}{y}\" print } }", "11\n12\n21\n22\n");
             Gives("func f: int-flow 'find' -> int {\n  f loop @x { x > 5 ? return x }\n  0\n}\n(1..=inf) flow \\ find", "6");
             Gives("{ (0..<3) flow \\ map @i => [1, 2][i] \\ list } \\ catch", "#err \"There is no element 2: the list goes from 0 to 1.\"");
-            Gives("func () 'total' { var t = 0\n(0..<9) flow \\ map @i => [1, 2][i] \\ loop @x { t += x }\nt }\n() total except 7", "7");
+            Gives("func () 'total' { var t = 0\n(0..<9) flow \\ map @i => [1, 2][i] loop @x { t += x }\nt }\n() total except 7", "7");
 
             Gives("((5..=7) at 1, (5..=7) at 3, (5..=7) at (-1), (1..=inf) at 9, (3..<3) at 0)", "(#ok 6, #none, #none, #ok 10, #none)");
 
@@ -4329,7 +4353,7 @@ namespace Append.Test
             Gives(Data + "data list \\ where @x => x > 1 \\ bytes", "\"02 03 FF\" bytes");
             Gives(Data + "data flow \\ map @b => 255 - b \\ bytes", "\"FF FE FD FC 00\" bytes");
             Gives(Data + "data flow \\ while @b => b < 3 \\ list", "[0, 1, 2]");
-            Gives(Data + "var total = 0\ndata flow \\ loop @b { total += b }\ntotal", "261");
+            Gives(Data + "var total = 0\ndata flow loop @b { total += b }\ntotal", "261");
             Gives("\"\" bytes \\ flow \\ bytes", "\"\" bytes");
             Gives("1..=3 \\ flow \\ bytes", "\"01 02 03\" bytes");
             Fails("254..=256 \\ flow \\ bytes", "line 1, column 20: A byte is between 0 and 255 but there is 256.");

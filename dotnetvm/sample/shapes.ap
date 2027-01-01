@@ -22,7 +22,7 @@ func d: element 'describe' -> string
   | _ -> "a shape: {d}"
 
 let circles = [#circle 1.0, #circle 2.0]
-circles map describe \ loop print
+circles map describe loop print
 #text "hello" \ describe \ print
 
 // A tag can be used without defining a type, and be written directly as a type
