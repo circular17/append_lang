@@ -20,11 +20,47 @@ namespace Append.AST
         /// </summary>
         public Variable? IndexVariable { get; set; }
 
+        /// <summary>
+        /// Whether the whole slice is changed: "a[1 ..< 3] := b"
+        /// </summary>
+        public bool IsSlice => Index is ASTSliceBounds;
+
         public override string ToString() => FieldName != null ? "." + FieldName : $"[{Index}]";
     }
 
     /// <summary>
-    /// Changes an element of a list, a field of a record or the value of a key in a dictionary: 
+    /// Bounds of the slice that is changed, which are evaluated only once. They can be ints or #end ints.
+    /// </summary>
+    internal class ASTSliceBounds(string op, ASTNode start, ASTNode end) : ASTNode
+    {
+        private readonly ASTNode[] _bounds = [start, end];
+
+        public bool IsEndIncluded => op == RangeValue.Included;
+
+        internal override int SubNodeCount => 2;
+        internal override ASTNode GetSubNode(int index) => _bounds[index];
+        internal override void SetSubNode(int index, ASTNode node) => _bounds[index] = node;
+
+        internal override (ASTSignal, ASTNode?) Step(VMThread context, ref int step)
+        {
+            if (step < 2)
+            {
+                if (step == 1)
+                    context.PushValue();
+                return (ASTSignal.Enter, _bounds[step++]);
+            }
+            var end = context.Value;
+            context.PopValue();
+            context.Value = Value.FromObject(new TupleValue([context.Value, end]), Type);
+            return (ASTSignal.Done, null);
+        }
+
+        internal override string ToString(int surroundingPriority) 
+            => Parsing.Operations.CallToString(op, _bounds, surroundingPriority);
+    }
+
+    /// <summary>
+    /// Changes an element or a slice of a list or of bytes, a field of a record or the value of a key in a dictionary: 
     /// "a[index] := value", "a.name[index] += value"
     /// </summary>
     internal class ASTWriteElement(string VarName, ElementAccess[] Path, string Assignment, ASTNode NewValue) : ASTNode
@@ -124,8 +160,16 @@ namespace Append.AST
             }
             if (access.FieldName == null)
             {
+                var place = context.ReadVariable(access.IndexVariable!, 0);
+                if (access.Index is ASTSliceBounds slice)
+                {
+                    var bounds = ((TupleValue)place.Object!).Items;
+                    return Indexing.WriteSlice(value, bounds[0], bounds[1], slice.IsEndIncluded, newValue);
+                }
+                if (value.Object is BytesValue)
+                    return Indexing.WriteByte(value, place, newValue);
                 var list = ListValue.Of(value).ToModifiable();
-                var index = list.CheckIndex(context.ReadVariable(access.IndexVariable!, 0), Position);
+                var index = list.CheckIndex(place, Position);
                 list.SetItem(index, Modify(context, list.Items[index], pathIndex + 1, newValue));
                 return Value.FromObject(list, value.TypeId);
             }
@@ -154,8 +198,16 @@ namespace Append.AST
                         ? new TagValue(Outcome!.Ok, found.Share()) : new TagValue(Outcome!.Missing, Value.Void), type);
                 else
                 {
+                    var place = context.ReadVariable(access.IndexVariable!, 0);
+                    if (access.Index is ASTSliceBounds slice)
+                    {
+                        var bounds = ((TupleValue)place.Object!).Items;
+                        return Indexing.Slice(value, bounds[0], bounds[1], slice.IsEndIncluded);
+                    }
+                    if (value.Object is BytesValue)
+                        return Indexing.Byte(value, place);
                     var list = ListValue.Of(value);
-                    value = list.Items[list.CheckIndex(context.ReadVariable(access.IndexVariable!, 0), Position)];
+                    value = list.Items[list.CheckIndex(place, Position)];
                 }
             return value;
         }

@@ -73,10 +73,21 @@
 
         public static Value Slice(Value source, Value start, Value end, bool included)
         {
-            var text = source.TypeId == TypeId.String ? StringTypeDef.GetValue(source) : null;
-            var bytes = (source.Object as BytesValue)?.Content;
+            var (first, last) = FindBounds(source, start, end, included);
+            return source.Object switch
+            {
+                string text => Value.FromString(text[first..last]),
+                BytesValue bytes => bytes.Slice(first, last - first),
+                _ => ListValue.Part(source, first, last - first)
+            };
+        }
+
+        /// <returns>Positions of the slice, the last one being excluded</returns>
+        private static (int First, int Last) FindBounds(Value source, Value start, Value end, bool included)
+        {
+            var text = source.Object as string;
             int Position(Value index) => text != null ? TextPosition(text, index, !included)
-                : Resolve(index, bytes?.Length ?? ListValue.Of(source).Items.Count, !included);
+                : Resolve(index, (source.Object as BytesValue)?.Content.Length ?? ListValue.Of(source).Items.Count, !included);
 
             int first = Position(start);
             int last = Position(end);
@@ -84,8 +95,37 @@
                 throw new RunException("The end of the slice is before its start.");
             if (included)
                 last += text == null ? 1 : TextFunctions.CodeLength(text, last);
-            return text != null ? Value.FromString(text[first..last])
-                : bytes != null ? BytesValue.ToValue(bytes.Value[first..last]) : ListValue.Part(source, first, last - first);
+            return (first, last);
+        }
+
+        /// <summary>
+        /// Puts other elements in a slice of a list or of bytes. Its size stays the same, so what follows does not move.
+        /// </summary>
+        internal static Value WriteSlice(Value target, Value start, Value end, bool included, Value elements)
+        {
+            var (first, last) = FindBounds(target, start, end, included);
+            var given = (elements.Object as BytesValue)?.Content.Length ?? ListValue.Of(elements).Items.Count;
+            if (given != last - first)
+                throw new RunException($"The size of a slice cannot change: it is {last - first} but there {(given == 1 ? "is" : "are")} {given} to put in it.");
+
+            if (target.Object is BytesValue bytes)
+            {
+                bytes = bytes.ToModifiable();
+                bytes.SetBytes(first, BytesValue.Of(elements));
+                return Value.FromObject(bytes, target.TypeId);
+            }
+            var list = ListValue.Of(target).ToModifiable();
+            var items = ListValue.Of(elements).Items;
+            for (int i = 0; i < items.Count; i++)
+                list.SetItem(first + i, items[i].Share());
+            return Value.FromObject(list, target.TypeId);
+        }
+
+        internal static Value WriteByte(Value target, Value index, Value number)
+        {
+            var bytes = BytesValue.Of(target).ToModifiable();
+            bytes.SetByte(Resolve(index, bytes.Content.Length, allowEnd: false), number);
+            return Value.FromObject(bytes, target.TypeId);
         }
     }
 }
