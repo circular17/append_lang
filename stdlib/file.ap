@@ -2,17 +2,7 @@ func path: string 'readText' -> string | err native
 func text: string 'writeText' path: string -> #done | err native
 func parts: [string] 'combinePath' -> string native
 
-func path: string 'readLines' -> [string] | err {
-  let text = path readText \ require
-  let cr = #13
-  let lf = #10
-
-  // Normalize pairs before lone CRs. A final separator ends the last line.
-  let normalized = text has cr ?
-    (text split "{cr}{lf}" \ join lf \ split cr \ join lf) else text
-  let lines = normalized split lf
-  lines last = #ok "" ? lines skipLast 1 else lines
-}
+func path: string 'readLines' -> [string] | err => path readText \ require \ lines
 
 func lines: [string] 'writeLines' path: string -> #done | err {
   let ending = app.lineEnding

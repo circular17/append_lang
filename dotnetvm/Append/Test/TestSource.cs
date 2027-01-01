@@ -96,6 +96,7 @@ namespace Append.Test
             TestStrings();
             TestRawTexts();
             TestHtml();
+            TestLines();
             TestFunctions();
             TestNestedFunctions();
             TestFormatting();
@@ -4035,6 +4036,22 @@ namespace Append.Test
                 "\"There is no value for {{b}} in the HTML. Write for example: [\"\"b\"\" -> \"\"...\"\"]\"");
             Fails("<<{a}>> fillHtml [\"a\" -> [\"b\"]]", null);
             Fails("<<{a}>> fillHtml [\"a\" -> 1]", null);
+        }
+
+        private void TestLines()
+        {
+            Gives("\"a{#10}b\" lines", "[\"a\", \"b\"]");
+            Gives("\"a{#13}{#10}b{#13}c\" lines", "[\"a\", \"b\", \"c\"]");
+            Gives("\"{#13}{#10}one{#13}two{#10}{#10}three{#13}{#10}{#13}\" lines", "[\"\", \"one\", \"two\", \"\", \"three\", \"\"]");
+            // a final separator ends the last line
+            Gives("\"a{#10}\" lines", "[\"a\"]");
+            Gives("\"a{#13}{#10}{#13}{#10}\" lines", "[\"a\", \"\"]");
+            Gives("\"{#10}\" lines", "[\"\"]");
+            Gives("\"\" lines", "[]");
+            Gives("\"abc\" lines", "[\"abc\"]");
+            Gives("<<\n  a\n    b\n>> lines", "[\"a\", \"  b\"]");
+            Gives("[\"x{#10}y\", \"z\"] map lines", "[[\"x\", \"y\"], [\"z\"]]");
+            Gives("let lines = \"a{#10}b\" lines\nlines count", "2");
         }
 
         private void TestFunctions()
