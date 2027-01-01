@@ -1,4 +1,5 @@
 ﻿using System.Net;
+using System.Net.Http.Headers;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -116,6 +117,7 @@ namespace Append.Web
                 "text" => new(200, Plain, Text()),
                 "html" => new(200, "text/html", Text()),
                 "json" => new(200, "application/json", Text()),
+                "content" => ReadContent(((TupleValue)tag.Content.Object!).Items),
                 "redirect" => new(303, Plain, "", EncodeAddress(Text())),
                 "badRequest" => new(400, Plain, Text()),
                 "notFound" => new(404, Plain, "Not found."),
@@ -124,6 +126,15 @@ namespace Append.Web
             };
 
             string Text() => StringTypeDef.GetValue(tag.Content);
+
+            static WebResponse ReadContent(Value[] items)
+            {
+                var type = StringTypeDef.GetValue(items[0]);
+                if (!MediaTypeHeaderValue.TryParse(type, out _) || type.Any(c => c is < ' ' or > '~'))
+                    throw new RunException($"The type of a content is for example \"image/png\", but it is {StringTypeDef.Escape(type)}.");
+                // it is sent while the program continues
+                return new(200, type, BytesValue.Of(items[1].Share()).Content);
+            }
 
             static WebResponse ReadError(Value[] items)
                 => items[0].Data.Int is >= 400 and <= 599 and var status ? new((int)status, Plain, StringTypeDef.GetValue(items[1]))

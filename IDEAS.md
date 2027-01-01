@@ -45,7 +45,8 @@ Decide how programs could call external libraries, including .NET APIs, and how 
 
 `answer serve port` handles one request at a time. It could be extended:
 
-- Accept requests from other computers, headers and cookies, and send files such as images.
+- Accept requests from other computers, and use headers and cookies.
+- Send all the files of a folder, with their type according to their name.
 - Receive the files that are sent with a form.
 - Refuse a form that comes from another web site.
 - Check before running that `fillHtml` has a value for each name.

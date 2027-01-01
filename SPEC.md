@@ -1517,6 +1517,7 @@ func r: request 'answer' -> response
 | `response` | |
 |---|---|
 | `#text string`, `#html string`, `#json string` | the content, for example `#json (people formatJson)` |
+| `#content (string, bytes)` | another content, for example an image: `#content ("image/png", data)` |
 | `#redirect string` | goes to another address |
 | `#badRequest string` | the request is not correct (400) |
 | `#notFound` | there is nothing at this address (404) |
@@ -1529,6 +1530,19 @@ func r: request 'answer' -> response
 - `serve` waits for requests until the program is interrupted with Ctrl+C. It gives an error if the port is already used.
 - The server only accepts requests from the same computer, at the address `localhost`.
 - What is in a request can come from anyone. In particular, compare the name of a file with the ones that are allowed before reading it, and use [`fillHtml`](#html) to put a text in a page. A path with `..` is refused.
+
+To send an image, read it as [bytes](#bytes). Here it is read only once, before starting the server:
+
+```
+let cat = [app.folder, "cat.png"] combinePath \ readBytes \ require
+
+func r: request 'answer' -> response
+  | {. path = [] } -> #html << <h1>My cat</h1> <img src="/cat.png"> >>
+  | {. path = ["cat.png"] } -> #content ("image/png", cat)
+  | _ -> #notFound
+```
+
+The type of a file is not guessed from its name. Some usual ones are `image/png`, `image/jpeg`, `image/gif`, `image/svg+xml`, `text/css`, `text/csv` and `application/pdf`. [images.ap](dotnetvm/sample/web/images.ap) makes the images itself.
 
 As any function given as a value, `answer` cannot modify the variables of the program. To keep something between the requests, `serve` can start with a state. The function then receives it before the request, and gives the response and the new state:
 
