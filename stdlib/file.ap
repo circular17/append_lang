@@ -9,3 +9,6 @@ func lines: [string] 'writeLines' path: string -> #done | err {
   let text = lines isEmpty ? "" else (lines join ending) ++ ending
   text writeText path
 }
+
+func path: string 'readBytes' -> bytes | err native
+func data: bytes 'writeBytes' path: string -> #done | err native

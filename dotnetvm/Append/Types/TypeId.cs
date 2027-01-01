@@ -20,6 +20,7 @@
 
         String = RefTypeFlag + 4,
         Range = RefTypeFlag + 5,
-        Drawing = RefTypeFlag + 6
+        Drawing = RefTypeFlag + 6,
+        Bytes = RefTypeFlag + 7
     }
 }

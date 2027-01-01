@@ -119,7 +119,7 @@
 		},
 		"types": {
 			"name": "support.type.append",
-			"match": "(?<!\\.)\\b(int|float|decimal|percent|angle|bool|string|codepoint|range|drawing|void|err)\\b"
+			"match": "(?<!\\.)\\b(int|float|decimal|percent|angle|bool|string|codepoint|bytes|range|drawing|void|err)\\b"
 		},
 		"operators": {
 			"name": "keyword.operator.append",

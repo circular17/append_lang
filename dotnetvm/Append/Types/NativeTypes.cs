@@ -28,6 +28,7 @@ namespace Append.Types
             RegisterType(typeManager, scope, TypeId.String, stringType);
             RegisterType(typeManager, scope, TypeId.Range, new RangeTypeDef());
             RegisterType(typeManager, scope, TypeId.Drawing, new DrawingTypeDef());
+            RegisterType(typeManager, scope, TypeId.Bytes, new BytesTypeDef());
 
             foreach (var operation in BinaryIntrinsic.BinaryIntrinsics)
                 AddIntrinsic(typeManager, scope, operation.Name, [operation.LeftType, operation.RightType],
@@ -41,6 +42,7 @@ namespace Append.Types
                 AddDetails(typeManager, scope, type);
             AddCommonFunctions(typeManager, scope, TypeId.Range);
             AddCommonFunctions(typeManager, scope, TypeId.Drawing);
+            AddCommonFunctions(typeManager, scope, TypeId.Bytes);
             AddUnary(typeManager, scope, new("count", TypeId.Range, r => Value.FromInt(RangeValue.Of(r).Count), TypeId.Int));
             AddBinary(typeManager, scope, new(RangeValue.Included, TypeId.Int, TypeId.Int, 
                 (start, end) => MakeRange(start, end, true), TypeId.Range));

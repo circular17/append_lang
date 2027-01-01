@@ -29,7 +29,7 @@ func c: codepoint 'shifted' {
   (c ordinal - "a" ordinal + 3) mod 26 + "a" ordinal \ codepoint \ default c
 }
 "hello" codes \ map ordinal \ print
-"hello" codes \ map shifted \ join "" \ print
+"hello" codes \ map shifted \ join \ print
 
 func c: codepoint 'digit' -> int?
   => c >= "0" & c <= "9" ? c ordinal - "0" ordinal else #none

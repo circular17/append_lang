@@ -1,5 +1,9 @@
 # Change Log
 
+## 0.1.15
+
+- Highlight the type `bytes`.
+
 ## 0.1.14
 
 - Highlight the texts between `<<` and `>>`.

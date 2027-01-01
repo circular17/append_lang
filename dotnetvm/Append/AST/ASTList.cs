@@ -149,6 +149,11 @@ namespace Append.AST
                         context.Value = Indexing.Character(context.Value, key);
                         return (ASTSignal.Done, null);
                     }
+                    if (context.Value.TypeId == TypeId.Bytes)
+                    {
+                        context.Value = Indexing.Byte(context.Value, key);
+                        return (ASTSignal.Done, null);
+                    }
                     var list = ListValue.Of(context.Value);
                     context.Value = list.Items[list.CheckIndex(key, Position)];
                     if (!IsBorrowed)
