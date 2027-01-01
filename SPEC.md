@@ -543,6 +543,7 @@ func l: [int] 'countIf' test: (int => bool) -> int {
 ```
 
 - **The body of a lambda stops before `\`, `except` and `|`**, so `a map @x => x * 2 \ print` prints the whole list. To have a pipe or cases inside the lambda, put brackets or braces: `a map @x => (x | 0 -> "zero" | _ -> "other")`.
+- Braces also show where the body ends, so `loop` can follow directly: `a sort @x; @y => { x > y } loop @x { ... }`. Without them, write `\ loop`, otherwise it would be in the lambda.
 - A function used as a value keeps the variables that it uses outside of it, **as they were when it was created**. Changing them afterwards has no effect on it.
 - It cannot modify the variables outside of it. An existing function that does so can only be called.
 - `return` and `require` leave the lambda, not the function around it.

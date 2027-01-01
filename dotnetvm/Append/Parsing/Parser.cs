@@ -2131,9 +2131,12 @@ namespace Append.Parsing
 
             var allowed = (_casesAllowed, _pipeAllowed, _isElse);
             (_casesAllowed, _pipeAllowed) = (false, false);
+            var hasBraces = IsToken(TokenKind.OpenBrace);
             if (!TryBlockOrInstruction(out var body))
                 throw new InstructionExpectedException();
             (_casesAllowed, _pipeAllowed, _isElse) = allowed;
+            if (body is ASTLoop loop && !hasBraces && !IsToken(TokenKind.CloseBracket))
+                loop.IsInLambda = true;
             return At(position, new ASTLambda([.. parameters], body));
         }
 

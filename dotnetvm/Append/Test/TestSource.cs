@@ -726,6 +726,15 @@ namespace Append.Test
             Fails("var a: [int]\na[0] := 1", "line 2, column 6: There is no element 0: the list is empty.");
             Fails("var a = [1]\na[3] += 1", null);
             Fails("5 loop { }", "line 1, column 1: 'loop' applies to a condition, a list, a range, a dictionary or a flow but the value is of type int.");
+            // after a lambda
+            Prints("[2, 1] sort @a; @b => { a < b } loop @x { x print }", "1\n2\n");
+            Prints("[2, 1] sort (@a; @b => a < b) loop @x { x print }", "1\n2\n");
+            Prints("[2, 1] sort @a; @b => a < b \\ loop @x { x print }", "1\n2\n");
+            Prints("[1, 2] map @x => {\n  x * 2\n} loop print", "2\n4\n");
+            const string InLambda = " The loop is inside the lambda here. To have it after, write the body of the lambda between braces: '=> { ... } loop'.";
+            Fails("[2, 1] sort @a; @b => a < b loop @x { x print }", "line 1, column 23: There is no value to use, as the loop repeats while a condition is true." + InLambda);
+            Fails("[1, 2] map @x => x * 2 loop @y { y print }", "line 1, column 20: 'loop' applies to a condition, a list, a range, a dictionary or a flow but the value is of type int." + InLambda);
+            Fails("[1, 2] map (@x => x * 2 loop @y { y print })", "line 1, column 21: 'loop' applies to a condition, a list, a range, a dictionary or a flow but the value is of type int.");
             Fails("yes loop @x { }", "line 1, column 1: There is no value to use, as the loop repeats while a condition is true.");
             Fails("[1] loop @x { }\nx", "line 2, column 1: There is no variable 'x' here.");
             Fails("[1] loop | 1 -> ()", "line 1, column 10: Some values are not handled, add a case '| _ -> ...'.");
