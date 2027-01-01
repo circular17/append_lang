@@ -1,1 +1,5 @@
+// The names of the fields of a record, with their values. The type V is the one that is expected where the function
+// is called, otherwise it is a choice between the types of the fields.
+any T, V func record: T 'dictionary' -> [string -> V] native
+
 any K, V func d: [K -> V] 'isEmpty' -> bool => d count = 0

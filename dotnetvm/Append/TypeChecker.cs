@@ -4,6 +4,7 @@ using Append.AST;
 using Append.Parsing;
 using Append.Drawings;
 using Append.Types;
+using Append.Web;
 
 namespace Append
 {
@@ -857,7 +858,10 @@ namespace Append
 
             definition.Variable = context.Container.AddLocalVariable(definition.Name, definition.TypeName, type);
             if (definition.IsConstant)
+            {
                 definition.Variable.Kind = VariableKind.Constant;
+                definition.Variable.Text = definition.InitialValue is ASTConst { Value.TypeId: TypeId.String } text ? StringTypeDef.GetValue(text.Value) : null;
+            }
             if (!scope.TryAddVariable(definition.Variable))
                 throw new CompileException(
                     $"The variable '{definition.Name}' is already defined in this block.", definition.Position);
@@ -1140,6 +1144,77 @@ namespace Append
         }
 
         /// <summary>
+        /// Type of the values of a dictionary having all the fields of the record
+        /// </summary>
+        private TypeId FindCommonFieldType(TypeId type, int position)
+        {
+            var record = FindRecordToConvert(type, position);
+            if (record.FieldTypes.Length == 0)
+                throw new CompileException("This record has no field to put in a dictionary.", position);
+            string[] names = [.. record.FieldTypes.Distinct().Select(NameOf)];
+            return names.Length == 1 ? record.FieldTypes[0] 
+                : FindChoiceType(FindPossibilities(names, "the dictionary", new ASTConst(Value.Void) { Position = position }), null);
+        }
+
+        private RecordTypeDef FindRecordToConvert(TypeId type, int position)
+            => Types.GetTypeDef(type) as RecordTypeDef 
+                ?? throw new CompileException($"'{ASTRecordToDictionary.Name}' applies to a record but the value is of type {NameOf(type)}.", position);
+
+        /// <summary>
+        /// Checks that the fields of a record can be put in the dictionary
+        /// </summary>
+        /// <returns>Always false, as no function of the program is needed</returns>
+        private bool PrepareDictionary(ASTRecordToDictionary conversion, int position)
+        {
+            if (Types.GetTypeDef(conversion.RecordType) is OpaqueTypeDef)
+                return false; // it is checked for each type that is used
+            var types = FindRecordToConvert(conversion.RecordType, position).FieldTypes;
+            var valueType = Types.GetTypeDef(conversion.ResultType).Parameters[1];
+            CheckFields(conversion.RecordType, valueType, "a dictionary of type " + NameOf(conversion.ResultType), position);
+            conversion.Convert = (i, value) => ChangeType(value, types[i], valueType);
+            return false;
+        }
+
+        private void CheckFields(TypeId type, TypeId valueType, string target, int position)
+        {
+            var record = (RecordTypeDef)Types.GetTypeDef(type);
+            foreach (var (name, fieldType) in record.FieldNames.Zip(record.FieldTypes))
+                if (fieldType != valueType && !IsConvertible(fieldType, valueType))
+                    throw new CompileException($"The field '{name}' is of type {NameOf(fieldType)}, which is not possible in {target}.", position);
+        }
+
+        /// <summary>
+        /// Checks that each name in braces has a field, and the other way round, if the HTML is written in the program
+        /// </summary>
+        private void CheckFillHtml(ASTCall call, TypeId type, TypeId dictionaryType)
+        {
+            if (type == TypeId.None || Types.GetTypeDef(type) is OpaqueTypeDef)
+                return;
+            if (Types.GetTypeDef(type) is not RecordTypeDef record)
+                throw new CompileException($"'{WebFunctions.Fill}' needs a record or a dictionary of type {NameOf(dictionaryType)}, "
+                    + $"but the value is of type {NameOf(type)}.", call.Position);
+            CheckFields(type, Types.GetTypeDef(dictionaryType).Parameters[1], "HTML", call.Position);
+
+            var html = call.Parameters[0];
+            var text = html switch
+            {
+                ASTConst { Value.TypeId: TypeId.String } constant => StringTypeDef.GetValue(constant.Value),
+                ASTReadVar { Variable.Text: string constant } => constant,
+                ASTInterpolation interpolation => interpolation.WrittenText,
+                _ => null
+            };
+            if (text == null)
+                return;
+            string[] places = WebFunctions.FindPlaces(text);
+            if (places.Except(record.FieldNames).FirstOrDefault() is string missing)
+                throw new CompileException(WebFunctions.DescribeMissing(missing) + $" Write for example: {{. {missing} = \"...\" }}", call.Position);
+            // what is inserted in the text could also contain names, except if it is the same value
+            if (record.FieldNames.Except(places).FirstOrDefault(name => html is not ASTInterpolation 
+                || Enumerable.Range(0, html.SubNodeCount).Any(i => html.GetSubNode(i) is ASTReadVar read && read.VarName == name)) is string unused)
+                throw new CompileException(WebFunctions.DescribeUnused(unused, html is ASTInterpolation), call.Position);
+        }
+
+        /// <summary>
         /// Finds the functions of the calculated fields that a value of this type can contain, to be able to show them
         /// </summary>
         /// <param name="container">Function where the value is shown</param>
@@ -1379,7 +1454,7 @@ namespace Append
         private bool HasNoEffect(ASTNode node)
             => node is ASTConst or ASTNativeValue or ASTReadVar or ASTMatchedValue or ASTCurrentElement or ASTMakeFunction
                 || (node is ASTResolvedCall call && IsBuiltIn(call.Function) && FindOutcome(call.Type)?.CanFail != true
-                    || node is ASTUnaryIntrinsic { Operation.Name: not "ask" } or ASTBinaryIntrinsic or ASTTernaryIntrinsic or ASTNativeCall or ASTFallback or ASTLogical or ASTIndex or ASTField or ASTCalculatedField or ASTJson { IsParsing: false }
+                    || node is ASTUnaryIntrinsic { Operation.Name: not "ask" } or ASTBinaryIntrinsic or ASTTernaryIntrinsic or ASTNativeCall or ASTFallback or ASTLogical or ASTIndex or ASTField or ASTCalculatedField or ASTJson { IsParsing: false } or ASTRecordToDictionary
                     or ASTInterpolation or ASTList or ASTDictionary or ASTTuple or ASTRecord or ASTWith or ASTTag or ASTConvert)
                 && Enumerable.Range(0, node.SubNodeCount).All(i => HasNoEffect(node.GetSubNode(i)));
 
@@ -2957,6 +3032,7 @@ namespace Append
                 new ASTReadVar(p.Name) { Variable = p, Type = p.TypeId })]);
             function.Body.Type = function.ReturnType;
             if (IsNativeDetails(intrinsic) && PrepareDetails(function.Variables[0].TypeId, function)
+                || function.Body is ASTRecordToDictionary conversion && PrepareDictionary(conversion, position)
                 || function.Body is ASTJson json && PrepareJson(json, function, position))
             {
                 // the calculated fields and default values can use functions reading variables of the main program
@@ -3195,9 +3271,14 @@ namespace Append
 
             // checking a parameter can create types, and thus new functions
             ASTFunction[] FindCandidates() 
-                => [.. scope.FindFunctions(call.FunctionName).Where(f => f.ParameterCount == types.Length
+            {
+                ASTFunction[] accepted = [.. scope.FindFunctions(call.FunctionName).Where(f => f.ParameterCount == types.Length
                     && Enumerable.Range(0, types.Length).All(i => types[i] == TypeId.None || f.Variables[i].TypeId == types[i]
                         || IsConvertible(types[i], f.Variables[i].TypeId)))];
+                // a type having both an int and a float does not change how they are compared
+                var precise = PreferPrecise(accepted, types);
+                return precise.Length > 0 || !types.Contains(TypeId.None) ? precise : accepted;
+            }
 
             var generic = scope.FindGenericFunctions(call.FunctionName).Where(f => f.ParameterCount == types.Length)
                 .Select(f => new GenericCall(f)).ToList();
@@ -3237,6 +3318,11 @@ namespace Append
                 // a list written in the call is not a flow, so the versions for flows do not hide the expected type
                 if (call.Parameters[i] is ASTList)
                     generic.RemoveAll(c => IsBuiltIn(c.Function) && FindFlowItemType(c.Function.Variables[i].TypeId) != TypeId.None);
+
+                // a dictionary written in the call is the one that is declared, rather than anything
+                if ((call.Parameters[i] is ASTDictionary or ASTList { SubNodeCount: 0 } || FindDependingOnExpected(call.Parameters[i], scope) != null)
+                    && FindCandidates().Any(f => Types.GetTypeDef(f.Variables[i].TypeId) is DictionaryTypeDef))
+                    generic.RemoveAll(c => IsBuiltIn(c.Function) && Types.GetTypeDef(c.Function.Variables[i].TypeId) is OpaqueTypeDef);
 
                 TypeId[] suitable = [.. FindCandidates().Select(f => f.Variables[i].TypeId)
                     .Concat(generic.Select(c => FindExpectedType(c, i, call, scope))).Distinct()];
@@ -3302,6 +3388,10 @@ namespace Append
                 if (scope.FindFunctions(call.FunctionName).Any(f => IsBuiltIn(f) && f.SameParameterTypes([other, other])))
                     call.Parameters[index] = PromoteInt(call.Parameters[index], types[index] = other);
             }
+
+            if (call.FunctionName == WebFunctions.Fill && types.Length == 2 && generic.Any(c => IsBuiltIn(c.Function)) && FindCandidates().Length == 0
+                && scope.FindFunctions(WebFunctions.Fill).FirstOrDefault(IsBuiltIn) is { } fill)
+                CheckFillHtml(call, types[1], fill.Variables[1].TypeId);
 
             var function = ChooseFunction(FindCandidates(), types, call)
                 ?? ChooseGeneric(generic, types, call.FunctionName, call.Position, call);
@@ -3369,6 +3459,8 @@ namespace Append
                 if (function.ReturnType == TypeId.Bytes && call.Parameters is [ASTConst { Value.TypeId: TypeId.String } written])
                     CheckBytes(written);
                 resolved = function.Intrinsic(call.Parameters);
+                if (resolved is ASTRecordToDictionary conversion)
+                    PrepareDictionary(conversion, call.Position);
                 if (resolved is ASTJson json)
                     PrepareJson(json, context.Container, call.Position);
                 if (function.Name == Operations.Exponentiation && types is [TypeId.Int, TypeId.Int] 
@@ -3472,9 +3564,6 @@ namespace Append
         private ASTFunction? ChooseFunction(ASTFunction[] candidates, TypeId[] types, ASTCall call)
         {
             // for precise types, a native function is not replaced by the one of a choice.
-            // Comparing values of two different types is not a comparison of choices.
-            candidates = [.. candidates.Where(f => !IsBuiltIn(f) || types.Length < 2
-                || types.Where((t, i) => f.Variables[i].TypeId == t).Any())];
             if (types.All(IsPrecise) && candidates.FirstOrDefault(f => f.SameParameterTypes(types)) is ASTFunction precise)
                 return precise;
             foreach (var builtIn in new[] { false, true })
@@ -3489,6 +3578,14 @@ namespace Append
             }
             return null;
         }
+
+        /// <summary>
+        /// Comparing values of two different types is not a comparison of choices, so one of the types must be the one of the function
+        /// </summary>
+        /// <param name="types">None for the ones that are not known yet</param>
+        private ASTFunction[] PreferPrecise(ASTFunction[] candidates, TypeId[] types)
+            => types.Length < 2 || types.All(t => t == TypeId.None) ? candidates
+                : [.. candidates.Where(f => !IsBuiltIn(f) || types.Where((t, i) => f.Variables[i].TypeId == t).Any())];
 
         /// <summary>
         /// Finds the function for exactly these types, otherwise the one which types are accepted by all the other ones

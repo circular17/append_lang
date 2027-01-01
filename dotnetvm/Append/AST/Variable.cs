@@ -36,6 +36,11 @@ namespace Append.AST
         public VariableKind Kind { get; internal set; }
 
         /// <summary>
+        /// For a constant, its text if it is written in the program
+        /// </summary>
+        internal string? Text { get; set; }
+
+        /// <summary>
         /// For a parameter without name, gives names to the values it contains
         /// </summary>
         internal Pattern? Pattern { get; init; }

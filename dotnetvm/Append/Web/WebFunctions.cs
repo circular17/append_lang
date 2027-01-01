@@ -82,22 +82,38 @@ namespace Append.Web
         public static Value FillHtml(Value html, Value values, Tag tag, TypeId type)
         {
             var dictionary = DictionaryValue.Of(values);
-            var filled = _places.Replace(StringTypeDef.GetValue(html), place =>
+            var text = StringTypeDef.GetValue(html);
+            if (dictionary.Keys.Select(StringTypeDef.GetValue).Except(FindPlaces(text)).FirstOrDefault() is string unused)
+                throw new RunException(DescribeUnused(unused, isReplaced: false));
+            var filled = _places.Replace(text, place =>
             {
                 var name = place.Groups[1].Value;
                 if (!dictionary.TryGet(Value.FromString(name), out var value))
-                    throw new RunException($"There is no value for {{{name}}} in the HTML. Write for example: [\"{name}\" -> \"...\"]");
+                    throw new RunException(DescribeMissing(name) + $" Write for example: [\"{name}\" -> \"...\"]");
                 return value.Object switch
                 {
                     string text => EscapeHtml(text),
                     ListValue list => string.Concat(list.Items.Select(ReadHtml)),
-                    _ => ReadHtml(value)
+                    TagValue => ReadHtml(value),
+                    _ => EscapeHtml(value.ToString()) // number
                 };
             });
             return Value.FromObject(new TagValue(tag, Value.FromString(filled)), type);
 
             static string ReadHtml(Value value) => StringTypeDef.GetValue(((TagValue)value.Object!).Content);
         }
+
+        /// <summary>
+        /// Names in braces
+        /// </summary>
+        public static string[] FindPlaces(string html) => [.. _places.Matches(html).Select(m => m.Groups[1].Value).Distinct()];
+
+        public static string DescribeMissing(string name) => $"There is no value for {{{name}}} in the HTML.";
+
+        /// <param name="isReplaced">Whether the name was in the text, but has been replaced before calling the function</param>
+        public static string DescribeUnused(string name, bool isReplaced)
+            => isReplaced ? $"Between quotes, {{{name}}} is replaced before '{Fill}', without protection. Write the HTML between '<<' and '>>'."
+                : $"The value '{name}' is not used, as there is no {{{name}}} in the HTML.";
 
         private static readonly Regex _places = new(@"\{([\p{L}_]\w*)\}", RegexOptions.CultureInvariant);
 

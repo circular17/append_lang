@@ -96,6 +96,8 @@ namespace Append.Test
             TestStrings();
             TestRawTexts();
             TestHtml();
+            TestHtmlRecords();
+            TestRecordToDictionary();
             TestLines();
             TestBytes();
             TestEncodings();
@@ -4060,7 +4062,48 @@ namespace Append.Test
             Gives("<<{a} {b}>> fillHtml [\"a\" -> \"1\"] \\ catch | #err @m -> m | _ -> \"\"", 
                 "\"There is no value for {{b}} in the HTML. Write for example: [\"\"b\"\" -> \"\"...\"\"]\"");
             Fails("<<{a}>> fillHtml [\"a\" -> [\"b\"]]", null);
-            Fails("<<{a}>> fillHtml [\"a\" -> 1]", null);
+            Gives("<<{a} {b}>> fillHtml [\"a\" -> 1, \"b\" -> \"<\"]", "#html \"1 &lt;\"");
+            Gives("<<{a}>> fillHtml [\"a\" -> 1, \"b\" -> 2] \\ catch | #err @m -> m | _ -> \"\"", "\"The value 'b' is not used, as there is no {{b}} in the HTML.\"");
+            Gives("\"<a b=''>\" escapeHtml", "#html \"&lt;a b=&#39;&#39;&gt;\"");
+            Gives("[\"<\", \"b\"] map escapeHtml", "[#html \"&lt;\", #html \"b\"]");
+        }
+
+        /// <summary>
+        /// Record given to fillHtml, whose names are checked before running
+        /// </summary>
+        private void TestHtmlRecords()
+        {
+            Gives("<< <p>{a} {b} {c}</p> >> fillHtml {. a = \"<b>\", b = 2, c = #html \"<i>\" }", "#html \"<p>&lt;b&gt; 2 <i></p>\"");
+            Gives("func s: string 'line' -> #html string => << <li>{s}</li> >> fillHtml {. s = s }\n<<{l}>> fillHtml {. l = [\"a\", \"<\"] map line }", "#html \"<li>a</li><li>&lt;</li>\"");
+            Gives("any T func h: string 'page' x: T -> #html string => h fillHtml x\n<<{a}>> page {. a = \"&\" }", "#html \"&amp;\"");
+            Gives("let f: (string; {. a: int } => #html string) = 'fillHtml'\n<<{a}>> f {. a = 3 }", "#html \"3\"");
+            Gives("let d: [string -> string] = [\"a\" -> \"b\"]\n<<{a}>> fillHtml d", "#html \"b\"");
+            Fails("let page = <<{a}{b}>>\npage fillHtml {. a = 1 }", "line 2, column 6: There is no value for {b} in the HTML. Write for example: {. b = \"...\" }");
+            Fails("let page = <<{a}>>\npage fillHtml {. a = 1, b = 2 }", "line 2, column 6: The value 'b' is not used, as there is no {b} in the HTML.");
+            Fails("let what = \"<\"\n\"<p>{what}</p>\" fillHtml {. what = what }", "line 2, column 17: Between quotes, {what} is replaced before 'fillHtml', without protection. Write the HTML between '<<' and '>>'.");
+            // what is inserted in the text can contain names
+            Gives("let body = <<{x}>>\n\"<p>{body}</p>\" fillHtml {. x = 1 }", "#html \"<p>1</p>\"");
+            // this text is only known when running
+            Gives("var h = <<{a}>>\nh ++= <<{b}>>\nh fillHtml {. a = 1, b = 2 }", "#html \"12\"");
+            Gives("var h = <<{a}>>\nh fillHtml {. a = 1, b = 2 } \\ catch | #err @m -> m | _ -> \"\"", "\"The value 'b' is not used, as there is no {{b}} in the HTML.\"");
+            Fails("<<{a}>> fillHtml {. a = [\"x\"] }", "line 1, column 9: The field 'a' is of type [string], which is not possible in HTML.");
+            Fails("<<{a}>> fillHtml 5", "line 1, column 9: 'fillHtml' needs a record or a dictionary of type [string -> htmlValue], but the value is of type int.");
+            Fails("type p = {. a: int, b -> int => a * 2 }\nlet x: p = {. a = 1 }\n<<{a}{b}>> fillHtml x", "line 3, column 12: There is no value for {b} in the HTML. Write for example: {. b = \"...\" }");
+        }
+
+        private void TestRecordToDictionary()
+        {
+            // a type having both does not change how they are compared
+            Gives("type mix = int | float | decimal | string\nlet n = 3\nlet x = 3.0\nvar m: mix = 3\n(n = x, n != x, x = 3, 1.2 decimal = 1.2, m = 3, 3 = m, m = x)", "(yes, no, yes, yes, yes, yes, no)");
+            Gives("{. a = 1, b = 2 } dictionary", "[\"a\" -> 1, \"b\" -> 2]");
+            Gives("let d = {. name = \"Ada\", age = 36 } dictionary\n(d[\"age\"], d[\"name\"], d[\"x\"], d count)", "(#ok 36, #ok \"Ada\", #none, 2)");
+            Gives("let d: [string -> int | string | bool] = {. a = 1 } dictionary\nd", "[\"a\" -> 1]");
+            Gives("[{. a = 1 }, {. a = 3 }] map dictionary", "[[\"a\" -> 1], [\"a\" -> 3]]");
+            Gives("{. a = #none, b = 3 } dictionary", "[\"a\" -> #none, \"b\" -> 3]");
+            Gives("var r = {. xs = [1, 2] }\nlet d = r dictionary\nr.xs[0] := 9\n(d, r)", "([\"xs\" -> [1, 2]], {. xs = [9, 2] })");
+            Gives("type p = {. a: int = 1, b -> int => a * 2 }\nlet x: p = {. }\nx dictionary", "[\"a\" -> 1]");
+            Fails("let d: [string -> int] = {. a = 1, b = \"x\" } dictionary", "line 1, column 46: The field 'b' is of type string, which is not possible in a dictionary of type [string -> int].");
+            Fails("5 dictionary", "line 1, column 3: 'dictionary' applies to a record but the value is of type int.");
         }
 
         private void TestLines()

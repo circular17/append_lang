@@ -1,7 +1,7 @@
 // A server that keeps a state: run it, and open http://localhost:8080/ in a browser
 type board = {. messages: [string] = [], visits: int = 0 }
 
-// The names in braces are replaced by fillHtml
+// The names in braces are replaced by fillHtml, with the fields of a record
 let page = <<
   <!DOCTYPE html>
   <html>
@@ -23,10 +23,10 @@ let page = <<
 let line = << <li>{text}</li> >>
 
 // The text of the visitors is a string, so it is shown as it is, even if it contains HTML
-func text: string 'showLine' -> #html string => line fillHtml ["text" -> text]
+func text: string 'showLine' -> #html string => line fillHtml {. text = text }
 
 func b: board 'show' -> #html string
-  => page fillHtml ["messages" -> b.messages map showLine, "visits" -> b.visits string]
+  => page fillHtml {. messages = b.messages map showLine, visits = b.visits }
 
 // The function receives the state with the request, and gives the response and the new state
 func b: board 'answer' r: request -> (response, board) => r

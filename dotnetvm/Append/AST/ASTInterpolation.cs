@@ -8,6 +8,11 @@ namespace Append.AST
     /// </summary>
     public class ASTInterpolation(string[] Texts, ASTNode[] Values) : ASTNode
     {
+        /// <summary>
+        /// What is written in the program, without the values
+        /// </summary>
+        internal string WrittenText => string.Concat(Texts);
+
         internal override int SubNodeCount => Values.Length;
         internal override ASTNode GetSubNode(int index)
         {
