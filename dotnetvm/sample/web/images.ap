@@ -6,7 +6,7 @@ let page = <<
 >>
 let image = << <img src="/gradient/{red}.bmp" alt="Gradient" width="256"> >>
 
-func red: int 'showImage' -> #html string => image fillHtml {. red = red }
+func red: int 'showImage' -> #html string => image fillHtml {. red }
 
 func () 'home' -> #html string
   => page fillHtml {. images = [0, 85, 170, 255] map showImage }

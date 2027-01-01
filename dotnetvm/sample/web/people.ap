@@ -20,10 +20,10 @@ func query: [string -> string] 'findPeople' -> response {
 func r: request 'answer' -> response
   | #get {. path = [] } -> #html "<h1>People</h1><p>There are {people count} of them: <a href='/people'>see the list</a></p>"
   | #get {. path = ["hello", @name] } -> #text "Hello {name}!"
-  | #get {. path = ["people"], query = @query } -> query findPeople
+  | #get {. path = ["people"], @query } -> query findPeople
   | #get {. path = ["people", @id] } ->
       (id parseInt | #ok @n -> n showPerson | #none -> #badRequest "A number is needed.")
-  | #post {. path = ["greet"], body = @body } -> body greet
+  | #post {. path = ["greet"], @body } -> body greet
   | #get {. path = ["home"] } -> #redirect "/"
   | _ -> #notFound
 

@@ -12,11 +12,18 @@ before with {. name = "Alan", age += 5 } \ print
 
 // Only the useful fields are written in a case
 func p: person 'describe' -> string
-  | {. age < 18, name = @n } -> "{n} is a minor"
-  | {. name = @n } -> "{n} is an adult"
+  | {. age < 18, @name } -> "{name} is a minor"
+  | {. @name } -> "{name} is an adult"
 
 let people = [ada, {. name = "Tom", age = 12 }]
 people map describe \ loop print
+
+// A field with the same name as its variable is written once
+func name: string 'baby' -> person {
+  let age = 0
+  {. name, age }
+}
+"Lea" baby \ describe \ print
 
 // A tag is useful when there is something to distinguish
 type contact = #relative person | #star person

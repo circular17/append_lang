@@ -4,7 +4,7 @@ using Append.Types;
 namespace Append.AST
 {
     /// <summary>
-    /// Creates a record: "{. name = a, name = b }"
+    /// Creates a record: "{. name = a, name = b }". If a value is a variable with the same name, it can be written once: "{. name }"
     /// </summary>
     public class ASTRecord(string[] FieldNames, ASTNode[] Items) : ASTItems(Items)
     {
@@ -31,8 +31,11 @@ namespace Append.AST
                 : [.. OrderedNames.Select(name => items[Array.IndexOf(FieldNames, name)])]);
 
         internal override string ToString(int surroundingPriority)
-            => _writtenCount == 0 ? "{. }" : $"{{. {string.Join(", ", FieldNames.Take(_writtenCount).Select((name, i) => $"{Tokenizer.ToName(name)} = "
-                + GetSubNode(i).ToString(Operations.Priorty(Operations.Case))))} }}";
+            => _writtenCount == 0 ? "{. }" : $"{{. {string.Join(", ", FieldNames.Take(_writtenCount).Select((name, i) => FieldToString(name, "=", GetSubNode(i))))} }}";
+
+        internal static string FieldToString(string name, string operation, ASTNode value)
+            => operation == "=" && value is ASTReadVar variable && variable.VarName == name ? Tokenizer.ToName(name)
+                : $"{Tokenizer.ToName(name)} {operation} {value.ToString(Operations.Priorty(Operations.Case))}";
     }
 
     /// <summary>
