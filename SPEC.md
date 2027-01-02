@@ -469,7 +469,7 @@ A call without parameters ends after the name, so it needs no brackets. Both `na
 
 In `names map trim`, the function `trim` is the argument. To chain calls, write `5 inc \ inc`.
 
-Other expressions need brackets, including negative numbers: `n f (a + 1)`, `n f (-1)`. `n f - 1` is a subtraction.
+Other expressions need brackets, including negative numbers: `n f (a + 1)`, `n f (-1)`. `n f - 1` is a subtraction. `n f -1` is an error, as it would be easily confused with one of them.
 
 ## Priorities
 
