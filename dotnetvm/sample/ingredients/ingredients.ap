@@ -1,0 +1,79 @@
+// Suggests ingredients according to a diet, to what the body needs, to the climate and to social considerations.
+// Run it, and open http://localhost:8080/ in a browser
+use "foods"
+use "needs"
+use "suggestions"
+use "pages"
+
+let foods = [app.folder, "ciqual2025.csv"] combinePath \ readFoods \ require
+let style = [app.folder, "style.css"] combinePath \ readText \ require
+
+// What the person has chosen is kept in a file
+let path = [app.folder, "profile.json"] combinePath
+func () 'readProfile' -> profile | err {
+  let text = path readText \ recover ""
+  text isEmpty ? {. } else text parseJson
+}
+
+// A number written with a comma or a point, which cannot be negative
+func text: string 'readNumber' -> float? {
+  let x = (text split "," \ join ".") parseFloat \ require
+  x >= 0.0 & x < inf ? x else #none
+}
+
+func form: [string -> string] 'number' name: string -> float? => form[name] require \ readNumber
+
+func form: [string -> string] 'level' name: string -> int => form number name \ default 5.0 \ round \ clamp 0; 10
+
+func form: [string -> string] 'readSupplement' -> supplement? {
+  let name = form["name"] default "" \ trim
+  let perWeek = form number "perWeek" \ require
+  var amounts: [string -> float] = []
+  nutrients loop @n {
+    form number n.id | #ok @amount -> amounts[n.id] := amount | #none -> ()
+  }
+  name isEmpty or amounts isEmpty ? #none else {. name, perWeek, amounts }
+}
+
+// The changes that a form can ask, or nothing if it is not correct
+func p: profile 'change' (@action: string, @form: [string -> string]) -> profile? {
+  let code = form["code"] default ""
+  action
+  | "settings" -> p with {.
+      diet = form["diet"] default p.diet
+      rare = form has "rare"      // the browser sends nothing for a box that is not checked
+      weights = {. nutrition = form level "nutrition", climate = form level "climate", social = form level "social" }
+    }
+  | "add" -> {
+      let grams = form number "grams" \ require
+      foods where (@f => f.code = code) \ isEmpty ? return #none
+      p with .chosen = (p.chosen where @c => c.code != code) ++ [{. code, grams }]
+    }
+  | "change" -> {
+      let grams = form number "grams" \ require
+      p with .chosen = p.chosen map @c => c.code = code ? (c with .grams = grams) else c
+    }
+  | "remove" -> p with .chosen = p.chosen where @c => c.code != code
+  | "supplements" -> p with .supplements ++= [form readSupplement \ require]
+  | "removeSupplement" -> {
+      let index = form["index"] default "" \ parseInt \ require
+      p.supplements at index \ require
+      p with .supplements = p.supplements dropAt index
+    }
+  | _ -> #none
+}
+
+func p: profile 'answer' r: request -> (response, profile) => r
+  | #get {. path = [], @query } -> (p showPage (foods, query["search"] default ""), p)
+  | #get {. path = ["style.css"] } -> (#content ("text/css; charset=utf-8", style encode #utf8), p)
+  | #post {. path = [@action], @form } -> (p change (action, form)
+      | #ok @new -> {
+          new formatJson \ writeText path | #err @message -> message print
+          (#redirect "/", new)
+        }
+      | #none -> (#badRequest "Cette demande n'est pas correcte.", p))
+  | _ -> (#notFound, p)
+
+let start: profile = () readProfile \ require
+"{foods count} ingrédients : http://localhost:8080/" print
+start serve 'answer'; 8080 | #err @message -> message print
