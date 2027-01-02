@@ -53,6 +53,7 @@ namespace Append.AST
                 new BinaryIntrinsic("decimals", TypeId.Decimal, TypeId.Int, DecimalNumber.ToText, TypeId.String),
                 new BinaryIntrinsic("decimals", TypeId.Float, TypeId.Int, DecimalNumber.ToText, TypeId.String),
                 new BinaryIntrinsic("round", TypeId.Decimal, TypeId.Int, DecimalNumber.Round, TypeId.Decimal),
+                new BinaryIntrinsic("round", TypeId.Float, TypeId.Int, DecimalNumber.RoundFloat, TypeId.Float),
                 new BinaryIntrinsic("string", TypeId.Decimal, TypeId.String, CultureFormat.ToText, TypeId.String),
 
                 new BinaryIntrinsic("+", TypeId.Percent, TypeId.Percent, PercentNumber.Add, TypeId.Percent),

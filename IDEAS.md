@@ -55,6 +55,16 @@ Decide how programs could call external libraries, including .NET APIs, and how 
 
 - Writing on several lines, to be read by people.
 - A usual form for tags such as `#circle 5`. There are several conventions, for example `["circle", 5]` or `{"type": "circle", "radius": 5}`. Today the program chooses with a function.
+- A choice of tags without content, such as `#vegan | #omnivore`, as a text. Another text would be refused when reading, as the type tells what is possible.
+
+## Texts
+
+- Comparing without taking account of capitals or accents, and sorting in the order of a dictionary: today, `"Z" < "a"` and `"z" < "é"`. .NET has this with `CompareOptions` and cultures. It should apply to `=`, `has`, `startsWith`, `endsWith`, `split` and `sort`.
+- Regular expressions, in particular to find whole words: `"pélardon" has "lardon"` is true.
+
+## Archives and XML
+
+Reading the files of a ZIP archive, and XML, which would also be enough for XLSX spreadsheets. The program `prepare.py` of the sample about ingredients could then be written in Append.
 
 ## 3D
 

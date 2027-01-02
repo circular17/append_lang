@@ -58,3 +58,9 @@ any T func xs: [T] 'indexed' -> [(T, int)] {
   xs loop @x; @i { result ++= [(x, i)] }
   result
 }
+
+// The elements of all the lists, one list after the other. Only one level is removed.
+any T func lists: [[T]] 'flatten' -> [T] {
+  let empty: [T] = []
+  lists reduce empty; '++'
+}

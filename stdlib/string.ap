@@ -10,6 +10,11 @@ func s: string 'last' -> codepoint? => s at (s count - 1)
 func s: string 'takeLast' n: int -> string => s skip (s count - n)
 func s: string 'skipLast' n: int -> string => s take (s count - n)
 
+func s: string 'startsWith' part: string -> bool => s take (part count) = part
+func s: string 'startsWith' c: codepoint -> bool => s first = #ok c
+func s: string 'endsWith' part: string -> bool => s takeLast (part count) = part
+func s: string 'endsWith' c: codepoint -> bool => s last = #ok c
+
 // The lines of a text from any system: they are separated by LF, CRLF or CR. A final separator ends the last line.
 func s: string 'lines' -> [string] {
   let cr = #13, lf = #10
