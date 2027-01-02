@@ -1990,6 +1990,16 @@ namespace Append.Test
             Gives("5..=6 \\ indexed", "[(5, 0), (6, 1)]");
             Gives("[\"a\", \"b\", \"c\"] indexed \\ where (_, @i) => i mod 2 = 0 \\ map (@x, _) => x", "[\"a\", \"c\"]");
             Gives("1 flow @x => x * 2 \\ indexed \\ take 3 \\ list", "[(1, 0), (2, 1), (4, 2)]");
+
+            Gives("[[1, 2], [], [3]] flatten", "[1, 2, 3]");
+            Gives("[[[1]], [[2, 3]]] flatten", "[[1], [2, 3]]");
+            Gives("let e: [[int]] = []\ne flatten", "[]");
+            Fails("[1] flatten", "line 1, column 5: There is no function 'flatten' for ([int]). "
+                + "It exists for (any T-flow-flow) or ([any T]-flow) or ([[any T]]).");
+            Gives("1..=inf \\ flow \\ map @n => [n, n * 10] \\ flatten \\ take 5 \\ list", "[1, 10, 2, 20, 3]");
+            Gives("1..=inf \\ flow \\ map @n => { 1..=n \\ flow } \\ flatten \\ take 6 \\ list", "[1, 1, 2, 1, 2, 3]");
+            Gives("1..=5 \\ flow \\ map @n => { 1..=(n - 3) \\ flow } \\ flatten \\ list", "[1, 1, 2]");
+            Gives("1..=5000 \\ flow \\ map @n => [n] \\ flatten \\ count", "5000");
             Fails("1..=inf \\ indexed", "line 1, column 11: The range is too long to be a list.");
         }
 
@@ -2369,6 +2379,12 @@ namespace Append.Test
             Gives("\"hello\" take 3", "\"hel\"");
             Gives("\"hello\" skip 3", "\"lo\"");
             Gives("\"hello\" takeLast 3", "\"llo\"");
+            Gives("(\"été\" startsWith \"é\", \"ab\" startsWith \"ab\", \"ab\" startsWith \"b\", \"ab\" startsWith \"abc\")", "(yes, yes, no, no)");
+            Gives("(\"été\" endsWith \"é\", \"ab\" endsWith \"ab\", \"ab\" endsWith \"a\", \"ab\" endsWith \"cab\")", "(yes, yes, no, no)");
+            Gives("(\"\" startsWith \"a\", \"\" endsWith \"a\", \"ab\" startsWith \"\", \"ab\" endsWith \"\")", "(no, no, yes, yes)");
+            Gives("let s = \"cd\"\n(\"cde\" startsWith s, \"abcd\" endsWith s)", "(yes, yes)");
+            Fails("\"ab\" startsWith 5", "line 1, column 6: There is no function 'startsWith' for (string, int). "
+                + "It exists for (string, string) or (string, codepoint).");
             Gives("\"hello\" skipLast 3", "\"he\"");
             Gives("\"hello\" take 9", "\"hello\"");
             Gives("\"\" takeLast 2", "\"\"");
@@ -2756,6 +2772,15 @@ namespace Append.Test
             Gives("inf decimal \\ decimals 2", "\"inf\"");
             Gives("2.5 decimal \\ round 0", "3");
             Gives("-0.125 decimal \\ round 2", "-0.13");
+            Gives("(2.5 decimals 0, 0.5 decimals 0, 0.125 decimals 2, -2.5 decimals 0)", "(\"3\", \"1\", \"0.13\", \"-3\")");
+            Gives("(0.1 decimals 20, 1e22 decimals 1)", "(\"0.10000000000000000555\", \"10000000000000000000000.0\")");
+            Gives("(0.49999999999999994 decimals 0, 5e-324 decimals 2, 0.0 decimals 1)", "(\"0\", \"0.00\", \"0.0\")");
+            Gives("(2.5 round 0, -2.5 round 0, 1.25 round 1, 5 round 1)", "(3.0, -3.0, 1.3, 5.0)");
+            Gives("(-0.01 round 1, 1 / 3 \\ round 3, 1e300 round 2)", "(0.0, 0.333, 1E+300)");
+            Gives("(inf float \\ round 1, undef float \\ round 1)", "(inf, undef)");
+            Fails("1.5 round (-1)", "line 1, column 5: The number of decimals must be between 0 and 1000 but it is -1.");
+            Fails("let d: decimal = 2.345 round 2", "line 1, column 24: The variable 'd' is of type decimal but the value is of type float. "
+                + "Write 'decimal' after the first number to calculate exactly.");
             Gives("let l: [decimal] = [1, 2.5]\nl", "[1, 2.5]");
             Gives("let p: decimal = 23.40\n[1, 2.5, p]", "[1, 2.5, 23.4]");
             Gives("let p: decimal = 23.40\n[p] has 23.4", "yes");

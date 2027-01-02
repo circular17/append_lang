@@ -60,7 +60,7 @@ price * quantity \ decimals 2     // "70.20"
 - A number written in the program is a `decimal` where one is expected, and where an `int` or a `float` is not suitable. Otherwise, write `23.40 decimal`. In particular, `1.20 * 3` alone is a calculation with a `float`, even to store it in a `decimal`: write `1.20 decimal * 3`.
 - A calculation accepts a `decimal` with an `int`, and it stays exact. A `float` must be converted: `price * rate decimal`.
 - Zeros at the end are not written, as they do not tell the precision: `price` is written `23.4`, which is equal to `23.40`.
-- `x decimals 2` gives a string with this number of decimals, also for a `float`. `x round 2` gives a `decimal`. A half is rounded away from zero: `2.5 round 0` is `3`.
+- `x decimals 2` gives a string with this number of decimals, also for a `float`. `x round 2` gives a number of the same type, so a `decimal` or a `float`. A half is rounded away from zero: `2.5 round 0` is `3.0`. As many `float` are not exactly what is written, `1.005 round 2` is `1.0`.
 - A division that has no end is rounded to 28 digits.
 
 ### Divisions
@@ -239,6 +239,7 @@ let ada: person = << {"name": "Ada", "age": 36} >> parseJson \ require
 | `["a", "b"] join ", "` | `"a, b"`. The list can also be a `[codepoint]` and the separator a `codepoint`. Without a separator, `["a", "b"] join` is `"ab"`. |
 | `"a;;b" split ";"` | `["a", "", "b"]`, the empty strings being kept |
 | `text lines` | `[string]`, whether the lines are separated by `#10`, `#13#10` or `#13`. Empty lines are kept. A final separator ends the last line, and an empty text gives an empty list. |
+| `s startsWith "ab"`, `s endsWith "ab"` | whether it begins or ends with this string or `codepoint` |
 | `s trim` | without the spaces around |
 | `s isEmpty` | whether it is `""` |
 | `"12" parseInt` | `int?`: `#ok 12`, or `#none` if it is not a number |
@@ -1080,7 +1081,7 @@ grid[1][0] := 9
 
 | Function | |
 |---|---|
-| `a count`, `a isEmpty` | number of elements, whether there is none |
+| `a count`, `a isEmpty` | number of elements, whether there is none. To know whether there is an element with a condition: `a where @x => x > 1 \ !isEmpty` |
 | `a first`, `a last`, `a at 5`, `a at #end 1` | optional value: `#ok` or `#none` |
 | `a slice 1; 3` | exactly three elements starting at index 1 |
 | `a take 3`, `a takeLast 3` | the first or last elements, or all of them if there are fewer |
@@ -1094,6 +1095,7 @@ grid[1][0] := 9
 | `a while @x => x > 1` | elements before the first one for which it is false |
 | `a first '<'`, `a last '<'` | optional value: the element that `a sort '<'` would put first or last |
 | `a indexed` | list of pairs with each element and its index: `["a"] indexed` gives `[("a", 0)]`. In a loop, write [`a loop @x; @i { ... }`](#control-flow) instead. |
+| `a flatten` | elements of a list of lists, one list after the other: `[[1, 2], [3]] flatten` is `[1, 2, 3]`. Only one level is removed. |
 | `a sort '<'` | sorted list, the function telling if the first value goes before the second. Equal elements stay in the same order. |
 | `a reduce 0; '+'` | combines all the elements, starting with a value: `((0 + a) + b) + c` |
 
@@ -1254,6 +1256,7 @@ The type is written `int-flow`, like any [generic type](#generics).
 |---|---|
 | `f map g`, `f where g`, `f take 3`, `f skip 3` | another flow. Nothing is calculated yet. |
 | `f indexed` | flow of pairs, with each value and its index |
+| `f flatten` | flow with the values of a flow of lists, or of a flow of flows, one after the other |
 | `f while @x => x < 100` | another flow, that stops at the first value for which it is false, whereas `where` continues |
 | `f first` | optional value, calculating only what is needed to find it |
 | `f isEmpty` | whether there is no value, in the same way |

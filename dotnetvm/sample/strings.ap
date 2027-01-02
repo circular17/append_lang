@@ -19,6 +19,8 @@ func value: int 'bar' => "[" ++ "#" repeat value ++ "]"
 "hello" take 1 \ print
 "hello" chars \ sort '<' \ join "-" \ print
 
+["cat.png", "notes.txt"] where (@name => name endsWith ".png") \ print
+
 // A code point can also be written by its number.
 let lf = #10
 ["first line", "second line"] join lf \ print
