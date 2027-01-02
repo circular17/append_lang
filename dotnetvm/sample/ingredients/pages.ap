@@ -68,6 +68,8 @@ let page = <<
           <h2>Besoins de la journée</h2>
           <table>{needs}</table>
           {tips}
+          <h2>À ne pas dépasser</h2>
+          <table>{limits}</table>
           <p class="note">Ce sont des valeurs de référence pour un adulte en général. Elles ne remplacent pas un avis médical.
           Une valeur inconnue dans la table compte pour zéro : le signe ≥ indique alors que le total peut être plus élevé.
           Entre parenthèses : tout ce qui est mangé, quand le corps ne peut en utiliser qu'une partie.</p>
@@ -167,7 +169,7 @@ func n: nutrient 'showNeed' (@intake: [string -> float], @eaten: [string -> floa
   needLine fillHtml {.
     name = n.name, unit = n.unit, state
     part = part min 1.0, percent = part percentage
-    amount = "{partial ? "≥ " else ""}{amount short}", goal = "{limitOnly ? "max. " else ""}{goal short}"
+    amount = "{partial ? "≥ " else ""}{amount short}", goal = goal short
     eaten = all > amount * 1.001 ? " (sur {all short})" else ""
   }
 }
@@ -199,6 +201,7 @@ func p: profile 'showPage' (@foods: [food], @search: string) -> #html string {
 
   let lowIron = nutrients where (@n => n.id = "fer" & (intake coverage (n, vegan)) < 1.0) \ !isEmpty
   let otherIron = day where (@f => f.usable has "fer") \ !isEmpty
+  let show = @n: nutrient => n showNeed (intake, eaten, vegan, day where (@f => !(f.amounts has n.id)) \ !isEmpty)
   let suggestions = foods where (@f => !f.isPart & (p.rare or !f.rare)) \ suggest (diet, p.weights, intake, families) \ map showSuggestion
   page fillHtml {.
     diets = diets map @d => d.name showDiet p.diet
@@ -209,7 +212,8 @@ func p: profile 'showPage' (@foods: [food], @search: string) -> #html string {
     supplements = p.supplements indexed \ map showSupplement
     amounts = nutrients where (@n => n.need > 0.0) \ map showAmount
     suggestions = suggestions isEmpty ? [nothingMissing] else suggestions
-    needs = nutrients map @n => n showNeed (intake, eaten, vegan, day where (@f => !(f.amounts has n.id)) \ !isEmpty)
+    needs = nutrients where (@n => n.need > 0.0) \ map show
+    limits = nutrients where (@n => n.need = 0.0) \ map show
     tips = lowIron & otherIron ? ironTip else nothing
   }
 }
