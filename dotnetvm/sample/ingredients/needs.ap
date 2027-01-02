@@ -1,5 +1,7 @@
 // What is needed each day, and what the foods and the supplements bring
-export nutrient, nutrients, goal, supplement, daily, portionOf, coverage
+export nutrient, nutrients, goal, supplement, daily, portionOf, brings, coverage
+
+use "foods"
 
 // "id" is the name of the column in the table. What is written in the table is multiplied by "factor" to have the unit.
 // The needs are the reference intakes of the European regulation 1169/2011 for an adult, except for:
@@ -68,6 +70,13 @@ func amounts: [string -> float] 'portionOf' grams: float -> [string -> float] {
     | #ok @amount -> result[n.id] := amount * n.factor * grams / 100
     | #none -> ()
   }
+  result
+}
+
+// The same with only what the body can use, compared to usual foods
+func f: food 'brings' grams: float -> [string -> float] {
+  var result = f.amounts portionOf grams
+  f.usable loop @id -> @part { result has id ? result[id] default 0.0 *= part }
   result
 }
 

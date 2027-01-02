@@ -16,7 +16,7 @@ type gain = {. food: food, total: float, parts: [(string, float)] }
 // What a portion brings among what is missing, and not what there is already enough of. Going over a maximum costs a lot.
 func f: food 'gainAfter' intake: [string -> float]; vegan: bool -> gain {
   var total = 0.0, parts: [(string, float)] = []
-  let added = f.amounts portionOf f.kind.portion
+  let added = f brings f.kind.portion
   nutrients loop @n {
     let more = added[n.id] default 0.0
     more = 0.0 ? next

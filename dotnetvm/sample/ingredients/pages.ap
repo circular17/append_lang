@@ -65,8 +65,10 @@ let page = <<
         <section>
           <h2>Besoins de la journée</h2>
           <table>{needs}</table>
+          {tips}
           <p class="note">Ce sont des valeurs de référence pour un adulte en général. Elles ne remplacent pas un avis médical.
-          Une valeur inconnue dans la table compte pour zéro : le signe ≥ indique alors que le total peut être plus élevé.</p>
+          Une valeur inconnue dans la table compte pour zéro : le signe ≥ indique alors que le total peut être plus élevé.
+          Entre parenthèses : tout ce qui est mangé, quand le corps ne peut en utiliser qu'une partie.</p>
         </section>
       </main>
       <footer>Composition : Anses. 2025. Table de composition nutritionnelle des aliments Ciqual.
@@ -116,8 +118,11 @@ let suggestionLine = <<
   </li>
 >>
 
+let ironTip: #html string = #html << <p class="note">Le fer des végétaux, des œufs et du lait est moins bien absorbé. Un aliment riche en
+  vitamine C au même repas peut aider, et il vaut mieux boire le thé et le café en dehors des repas.</p> >>
+
 let needLine = <<
-  <tr class="{state}"><td>{name}</td><td><meter max="1" value="{part}"></meter></td><td>{percent}</td><td><small>{amount} / {goal} {unit}</small></td></tr>
+  <tr class="{state}"><td>{name}</td><td><meter max="1" value="{part}"></meter></td><td>{percent}</td><td><small>{amount} / {goal} {unit}{eaten}</small></td></tr>
 >>
 
 // With one decimal only for small numbers
@@ -147,17 +152,20 @@ func s: suggestion 'showSuggestion' -> #html string => suggestionLine fillHtml {
   reasons = s.reasons map (@name, @part) => "{name} +{part percentage}" \ join ", "
 }
 
-// "partial" tells that the amount is unknown for a food of the day
-func n: nutrient 'showNeed' (@intake: [string -> float], @vegan: bool, @partial: bool) -> #html string {
+// "eaten" also contains what the body cannot use. "partial" tells that the amount is unknown for a food of the day.
+func n: nutrient 'showNeed' (@intake: [string -> float], @eaten: [string -> float], @vegan: bool, @partial: bool) -> #html string {
   let amount = intake[n.id] default 0.0
+  let all = eaten[n.id] default 0.0
   let limitOnly = n.need = 0.0
   let goal = limitOnly ? n.most else n goal vegan
   let part = amount / goal
-  let state = amount > n.most ? "over" else (limitOnly or part >= 1.0 ? "good" else (part >= 0.5 ? "half" else "low"))
+  // Half of a reference intake is already reassuring for a single day
+  let state = amount > n.most ? "over" else (limitOnly or part >= 0.5 ? "good" else (part >= 0.25 ? "half" else "low"))
   needLine fillHtml {.
     name = n.name, unit = n.unit, state
     part = part min 1.0, percent = part percentage
     amount = "{partial ? "≥ " else ""}{amount short}", goal = "{limitOnly ? "max. " else ""}{goal short}"
+    eaten = all > amount * 1.001 ? " (sur {all short})" else ""
   }
 }
 
@@ -166,21 +174,27 @@ func p: profile 'showPage' (@foods: [food], @search: string) -> #html string {
   let vegan = diet.level = 0
 
   // The foods of the day, and what everything brings
-  var intake: [string -> float] = [], lines: [#html string], families: [string], day: [food]
+  var intake: [string -> float] = [], eaten: [string -> float] = [], lines: [#html string], families: [string], day: [food]
   p.chosen loop @c {
     let f = foods where (@f => f.code = c.code) \ first | #ok @f -> f | #none -> next
     day ++= [f]
     families ++= [f family]
     lines ++= [chosenLine fillHtml {. code = c.code, name = f.name, grams = c.grams exact }]
-    f.amounts portionOf c.grams loop @id -> @amount { intake[id] default 0.0 += amount }
+    f brings c.grams loop @id -> @amount { intake[id] default 0.0 += amount }
+    f.amounts portionOf c.grams loop @id -> @amount { eaten[id] default 0.0 += amount }
   }
   p.supplements loop @s {
-    s daily loop @id -> @amount { intake[id] default 0.0 += amount }
+    s daily loop @id -> @amount {
+      intake[id] default 0.0 += amount
+      eaten[id] default 0.0 += amount
+    }
   }
 
   let words = search trim \ simplified
   let found: [food] = words isEmpty ? [] else { foods where (@f => f isAllowed diet & (f.name simplified \ has words)) \ take 15 }
 
+  let lowIron = nutrients where (@n => n.id = "fer" & (intake coverage (n, vegan)) < 1.0) \ !isEmpty
+  let otherIron = day where (@f => f.usable has "fer") \ !isEmpty
   let suggestions = foods suggest (diet, p.weights, intake, families) \ map showSuggestion
   page fillHtml {.
     diets = diets map @d => d.name showDiet p.diet
@@ -190,6 +204,7 @@ func p: profile 'showPage' (@foods: [food], @search: string) -> #html string {
     supplements = p.supplements indexed \ map showSupplement
     amounts = nutrients where (@n => n.need > 0.0) \ map showAmount
     suggestions = suggestions isEmpty ? [nothingMissing] else suggestions
-    needs = nutrients map @n => n showNeed (intake, vegan, day where (@f => !(f.amounts has n.id)) \ !isEmpty)
+    needs = nutrients map @n => n showNeed (intake, eaten, vegan, day where (@f => !(f.amounts has n.id)) \ !isEmpty)
+    tips = lowIron & otherIron ? ironTip else nothing
   }
 }
