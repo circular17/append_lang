@@ -8,7 +8,8 @@ use "needs"
 type weights = {. nutrition: int = 10, climate: int = 5, social: int = 5 }
 
 // "score" is from 0 to 100. "reasons" are the nutrients that it brings the most, with the part of the need.
-type suggestion = {. food: food, score: float, nutrition: float, climate: float, social: float, reasons: [(string, float)] }
+// "nutrition" is compared to the best food of the diet, whereas "filled" is the part of everything that is missing.
+type suggestion = {. food: food, score: float, nutrition: float, filled: float, climate: float, social: float, reasons: [(string, float)] }
 
 type gain = {. food: food, total: float, parts: [(string, float)] }
 
@@ -32,7 +33,11 @@ func f: food 'gainAfter' intake: [string -> float]; vegan: bool -> gain {
   {. food = f, total, parts }
 }
 
-func g: gain 'rate' best: float; weights: weights -> suggestion {
+// How much is missing, in number of days of a nutrient
+func intake: [string -> float] 'missing' vegan: bool -> float
+  => nutrients where (@n => n.need > 0.0) \ map @n => { 1.0 - (intake coverage (n, vegan)) \ max 0.0 } \ sum
+
+func g: gain 'rate' best: float; missing: float; weights: weights -> suggestion {
   let nutrition = best > 0.0 ? (g.total / best \ max 0.0) else 0.0
   let carbon = g.food.kind.carbon * g.food.kind.portion / 1000      // kg for a portion
   let climate = 1 / (1 + 2 * carbon)                                // 50% for 500 g
@@ -41,6 +46,7 @@ func g: gain 'rate' best: float; weights: weights -> suggestion {
   let score = nutrition * weights.nutrition + climate * weights.climate + social * weights.social
   {.
     food = g.food, nutrition, climate, social
+    filled = missing > 0.0 ? (g.total / missing \ max 0.0) else 0.0
     score = all = 0 ? 0.0 else 100 * score / all
     reasons = g.parts sort (_, @a); (_, @b) => a > b \ take 3
   }
@@ -50,8 +56,9 @@ func g: gain 'rate' best: float; weights: weights -> suggestion {
 func foods: [food] 'suggest' (@diet: diet, @weights: weights, @intake: [string -> float], @chosen: [string]) -> [suggestion] {
   let gains = foods where (@f => f isAllowed diet & !(chosen has (f family))) \ map @f => f gainAfter intake; (diet.level = 0)
   let best = gains map @.total \ max
+  let missing = intake missing (diet.level = 0)
   var result: [suggestion], families: [string]
-  gains map @g => g rate best; weights \ where @s => s.nutrition > 0.0 \ sort @a; @b => { a.score > b.score } loop @s {
+  gains map @g => g rate best; missing; weights \ where @s => s.nutrition > 0.0 \ sort @a; @b => { a.score > b.score } loop @s {
     families has (s.food family) ? next
     families ++= [s.food family]
     result ++= [s]

@@ -112,7 +112,7 @@ let suggestionLine = <<
       <strong>{score}</strong><span>{name} <small>({grams} g)</small></span><button>Ajouter</button>
     </form>
     <small>{reasons}</small>
-    <small>nutrition {nutrition} · climat {climate}{social}</small>
+    <small>couvre {filled} de tout ce qui manque · climat {climate}{social}</small>
   </li>
 >>
 
@@ -142,7 +142,7 @@ func (@s: supplement, @index: int) 'showSupplement' -> #html string {
 func s: suggestion 'showSuggestion' -> #html string => suggestionLine fillHtml {.
   code = s.food.code, name = s.food.name, grams = s.food.kind.portion exact
   score = s.score round
-  nutrition = s.nutrition percentage, climate = s.climate percentage
+  filled = s.filled percentage, climate = s.climate percentage
   social = s.food.social | #ok @word -> " · origine à vérifier ({word})" | #none -> ""
   reasons = s.reasons map (@name, @part) => "{name} +{part percentage}" \ join ", "
 }

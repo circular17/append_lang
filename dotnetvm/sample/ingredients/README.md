@@ -27,6 +27,8 @@ Then open http://localhost:8080/. The choices are kept in `profile.json`, beside
 
 - **Climate for each food**, with [Agribalyse](https://agribalyse.ademe.fr/) of ADEME, which uses the same codes as Ciqual
 - **Social**: a list with its sources
+- **Animals**: a weight for their suffering, according to how sentient they are and how many of them a portion needs, instead of only a diet
+- **Exclusions**: choosing what is not eaten (red meat, fish, oysters, eggs, milk...), as four diets are too simple. A diet would only be a quick way to fill this choice.
 - **Other foods**, with the tables of the USDA
 - **Needs**: vitamins D2 and D3 separately, forms of vitamin A, absorption of B12 at each meal, age and sex
 - **`prepare.py` in Append**: an XLSX file is an archive containing XML, and Append cannot read either of them

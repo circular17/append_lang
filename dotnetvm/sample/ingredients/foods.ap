@@ -97,7 +97,7 @@ func s: string 'words' -> string {
 func words: string 'hasOneOf' parts: [string] -> bool => parts where @p => words has " {p} " \ !isEmpty
 func words: string 'realLevel' level: int -> int {
   words hasOneOf ["canard", "viande", "lardon", "lardons"] ? return 3
-  words hasOneOf ["oeuf", "oeufs", "lait", "au beurre", "a la creme", "brioche"] ? level max 1 else level
+  words hasOneOf ["oeuf", "oeufs", "lait", "au beurre", "a la creme", "brioche", "gnocchi"] ? level max 1 else level
 }
 
 // "-" is unknown. "traces" and "< 0,5" are so small that they count as nothing, to promise nothing wrong.
