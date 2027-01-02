@@ -5,3 +5,6 @@ highlight/vscode/append-lang-0.0.1.vsix
 /dotnetvm/.vs
 /dotnetvm/Append/obj
 /dotnetvm/Append/bin
+
+# Data of the application of dotnetvm/sample/ingredients
+/dotnetvm/sample/ingredients/profile.json

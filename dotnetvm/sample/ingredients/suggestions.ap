@@ -1,0 +1,61 @@
+// Gives a score to the foods, according to what is still missing and to what matters for the person
+export weights, suggestion, suggest
+
+use "foods"
+use "needs"
+
+// What matters, from 0 to 10
+type weights = {. nutrition: int = 10, climate: int = 5, social: int = 5 }
+
+// "score" is from 0 to 100. "reasons" are the nutrients that it brings the most, with the part of the need.
+type suggestion = {. food: food, score: float, nutrition: float, climate: float, social: float, reasons: [(string, float)] }
+
+type gain = {. food: food, total: float, parts: [(string, float)] }
+
+// What a portion brings among what is missing, and not what there is already enough of. Going over a maximum costs a lot.
+func f: food 'gainAfter' intake: [string -> float]; vegan: bool -> gain {
+  var total = 0.0, parts: [(string, float)] = []
+  let added = f.amounts portionOf f.kind.portion
+  nutrients loop @n {
+    let more = added[n.id] default 0.0
+    more = 0.0 ? next
+    let before = intake[n.id] default 0.0
+    let after = before + more
+    let needed = n goal vegan
+    before < needed ? {
+      let part = ((after min needed) - before) / needed
+      total += part
+      parts ++= [(n.name, part)]
+    }
+    after > n.most ? total -= 3 * (after - (before max n.most)) / n.most
+  }
+  {. food = f, total, parts }
+}
+
+func g: gain 'rate' best: float; weights: weights -> suggestion {
+  let nutrition = best > 0.0 ? (g.total / best \ max 0.0) else 0.0
+  let carbon = g.food.kind.carbon * g.food.kind.portion / 1000      // kg for a portion
+  let climate = 1 / (1 + 2 * carbon)                                // 50% for 500 g
+  let social = g.food.social = #none ? 1.0 else 0.3
+  let all = weights.nutrition + weights.climate + weights.social
+  let score = nutrition * weights.nutrition + climate * weights.climate + social * weights.social
+  {.
+    food = g.food, nutrition, climate, social
+    score = all = 0 ? 0.0 else 100 * score / all
+    reasons = g.parts sort (_, @a); (_, @b) => a > b \ take 3
+  }
+}
+
+// The best foods for this diet, without those that are already chosen, and only one of each family
+func foods: [food] 'suggest' (@diet: diet, @weights: weights, @intake: [string -> float], @chosen: [string]) -> [suggestion] {
+  let gains = foods where (@f => f isAllowed diet & !(chosen has (f family))) \ map @f => f gainAfter intake; (diet.level = 0)
+  let best = gains map @.total \ max
+  var result: [suggestion], families: [string]
+  gains map @g => g rate best; weights \ where @s => s.nutrition > 0.0 \ sort @a; @b => { a.score > b.score } loop @s {
+    families has (s.food family) ? next
+    families ++= [s.food family]
+    result ++= [s]
+    result count = 12 ? break
+  }
+  result
+}

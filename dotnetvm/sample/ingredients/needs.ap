@@ -1,0 +1,76 @@
+// What is needed each day, and what the foods and the supplements bring
+export nutrient, nutrients, goal, supplement, daily, portionOf, coverage
+
+// "id" is the name of the column in the table. What is written in the table is multiplied by "factor" to have the unit.
+// The needs are the reference intakes of the European regulation 1169/2011 for an adult, except for:
+// - fibres, omega 3 and DHA, which are not in it. DHA has its own line, as plants contain nearly none.
+// - salt and saturated fat, which only have a maximum
+// The maximums for minerals and vitamins are the ones of the EFSA for an adult. There is no line for the ones that a
+// usual day does not reach.
+type nutrient = {. id: string, name: string, unit: string, need: float = 0.0, most: float = inf, factor: float = 1.0 }
+let nutrients: [nutrient] = [
+  {. id = "énergie", name = "Énergie", unit = "kcal", need = 2000, most = 2200 }
+  {. id = "protéines", name = "Protéines", unit = "g", need = 50 }
+  {. id = "fibres", name = "Fibres", unit = "g", need = 30 }
+  {. id = "ala", name = "Oméga 3 (ALA)", unit = "g", need = 2 }
+  {. id = "dha", name = "Oméga 3 (DHA)", unit = "mg", need = 250, factor = 1000 }
+  {. id = "calcium", name = "Calcium", unit = "mg", need = 800, most = 2500 }
+  {. id = "fer", name = "Fer", unit = "mg", need = 14 }
+  {. id = "iode", name = "Iode", unit = "µg", need = 150, most = 600 }
+  {. id = "zinc", name = "Zinc", unit = "mg", need = 10, most = 25 }
+  {. id = "sélénium", name = "Sélénium", unit = "µg", need = 55, most = 255 }
+  {. id = "magnésium", name = "Magnésium", unit = "mg", need = 375 }
+  {. id = "potassium", name = "Potassium", unit = "mg", need = 2000 }
+  {. id = "phosphore", name = "Phosphore", unit = "mg", need = 700 }
+  {. id = "cuivre", name = "Cuivre", unit = "mg", need = 1, most = 5 }
+  {. id = "manganèse", name = "Manganèse", unit = "mg", need = 2 }
+  {. id = "a", name = "Vitamine A", unit = "µg", need = 800 }
+  {. id = "b1", name = "Vitamine B1", unit = "mg", need = 1.1 }
+  {. id = "b2", name = "Vitamine B2", unit = "mg", need = 1.4 }
+  {. id = "b3", name = "Vitamine B3", unit = "mg", need = 16 }
+  {. id = "b5", name = "Vitamine B5", unit = "mg", need = 6 }
+  {. id = "b6", name = "Vitamine B6", unit = "mg", need = 1.4, most = 12 }
+  {. id = "b9", name = "Vitamine B9", unit = "µg", need = 200 }
+  {. id = "b12", name = "Vitamine B12", unit = "µg", need = 2.5 }
+  {. id = "c", name = "Vitamine C", unit = "mg", need = 80 }
+  {. id = "d", name = "Vitamine D", unit = "µg", need = 5, most = 100 }
+  {. id = "e", name = "Vitamine E", unit = "mg", need = 12 }
+  {. id = "k1", name = "Vitamine K1", unit = "µg", need = 75 }
+  {. id = "sel", name = "Sel", unit = "g", most = 6 }
+  {. id = "saturés", name = "Graisses saturées", unit = "g", most = 20 }
+  {. id = "rétinol", name = "Rétinol", unit = "µg", most = 3000 }
+]
+
+// With only plants, the need of calcium is lower: in the study EPIC-Oxford (Appleby and others, 2007), vegans with
+// at least 525 mg had no more fractures than the other people.
+func n: nutrient 'goal' vegan: bool -> float => n.id = "calcium" & vegan ? 525.0 else n.need
+
+// "amounts" is what there is in one dose, in the units of the nutrients
+type supplement = {. name: string, perWeek: float, amounts: [string -> float] }
+
+// The body takes about half of the B12 of a small dose, but not more than 1.5 µg at once, and then only 1% of the rest.
+// So 1000 µg once a week are not 143 µg each day. This gives the amount of B12 in food that has the same effect.
+func dose: float 'sameAsFood' -> float => ((dose / 2 \ min 1.5) + (dose - 3 \ max 0.0) * 1%) * 2
+
+func s: supplement 'daily' -> [string -> float] {
+  var result: [string -> float] = []
+  s.amounts loop @id -> @amount {
+    result[id] := (id = "b12" ? amount sameAsFood else amount) * s.perWeek / 7
+  }
+  result
+}
+
+// What there is in some grams, in the units of the nutrients. What is unknown is left out.
+func amounts: [string -> float] 'portionOf' grams: float -> [string -> float] {
+  var result: [string -> float] = []
+  nutrients loop @n {
+    amounts[n.id]
+    | #ok @amount -> result[n.id] := amount * n.factor * grams / 100
+    | #none -> ()
+  }
+  result
+}
+
+// From 0 to 1, and more than 1 if it is more than what is needed
+func intake: [string -> float] 'coverage' (@n: nutrient, @vegan: bool) -> float
+  => (intake[n.id] default 0.0) / (n goal vegan)

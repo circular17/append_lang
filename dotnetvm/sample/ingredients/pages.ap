@@ -1,0 +1,193 @@
+// The page of the application
+export profile, chosen, showPage
+
+use "foods"
+use "needs"
+use "suggestions"
+
+type chosen = {. code: string, grams: float }
+
+// What is kept in the file
+type profile = {.
+  diet: string = "omnivore"
+  weights: weights = {. }
+  chosen: [chosen] = []
+  supplements: [supplement] = []
+}
+
+let page = <<
+  <!DOCTYPE html>
+  <html lang="fr">
+    <head>
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width, initial-scale=1">
+      <title>Ingrédients</title>
+      <link rel="stylesheet" href="/style.css">
+    </head>
+    <body>
+      <h1>Ingrédients</h1>
+      <main>
+        <section>
+          <h2>Ce qui compte pour moi</h2>
+          <form method="post" action="/settings">
+            <label>Régime <select name="diet" onchange="this.form.submit()">{diets}</select></label>
+            <label>Nutrition <input type="range" name="nutrition" min="0" max="10" value="{nutrition}" onchange="this.form.submit()"></label>
+            <label>Climat <input type="range" name="climate" min="0" max="10" value="{climate}" onchange="this.form.submit()"></label>
+            <label>Social <input type="range" name="social" min="0" max="10" value="{social}" onchange="this.form.submit()"></label>
+            <noscript><button>Appliquer</button></noscript>
+          </form>
+
+          <h2>Ma journée</h2>
+          <form action="/"><input name="search" value="{search}" placeholder="Chercher un ingrédient"><button>Chercher</button></form>
+          {found}
+          <table>{chosen}</table>
+
+          <h2>Mes compléments</h2>
+          <table>{supplements}</table>
+          <details>
+            <summary>Ajouter un complément</summary>
+            <form method="post" action="/supplements" class="supplement">
+              <label>Nom <input name="name" required></label>
+              <label>Prises par semaine <input name="perWeek" value="7" size="4"></label>
+              <p>Contenu d'une prise, en laissant vide ce qui n'y est pas :</p>
+              <div class="amounts">{amounts}</div>
+              <button>Ajouter</button>
+            </form>
+          </details>
+        </section>
+
+        <section>
+          <h2>Suggestions</h2>
+          <p class="note">Pour une portion, selon ce qui manque encore.</p>
+          <ol>{suggestions}</ol>
+        </section>
+
+        <section>
+          <h2>Besoins de la journée</h2>
+          <table>{needs}</table>
+          <p class="note">Ce sont des valeurs de référence pour un adulte en général. Elles ne remplacent pas un avis médical.
+          Une valeur inconnue dans la table compte pour zéro : le signe ≥ indique alors que le total peut être plus élevé.</p>
+        </section>
+      </main>
+      <footer>Composition : Anses. 2025. Table de composition nutritionnelle des aliments Ciqual.
+      Climat : ordre de grandeur par famille d'aliments. Social : denrées souvent concernées par le travail forcé
+      ou le travail des enfants dans certains pays, à vérifier selon l'origine ou le label.</footer>
+    </body>
+  </html>
+>>
+
+let option = << <option {selected}>{name}</option> >>
+let selected: #html string = #html "selected"
+let nothing: #html string = #html ""
+
+let nothingMissing: #html string = #html "<li>Un ingrédient de plus dépasserait les limites, ou il ne manque plus rien.</li>"
+
+let foundLine = <<
+  <form method="post" action="/add" class="line">
+    <input type="hidden" name="code" value="{code}"><span>{name}</span>
+    <input name="grams" value="{grams}" size="4"> g <button>Ajouter</button>
+  </form>
+>>
+
+let chosenLine = <<
+  <tr><td>{name}</td><td><form method="post" action="/change">
+    <input type="hidden" name="code" value="{code}"><input name="grams" value="{grams}" size="4" onchange="this.form.submit()"> g
+  </form></td><td><form method="post" action="/remove">
+    <input type="hidden" name="code" value="{code}"><button title="Enlever">×</button>
+  </form></td></tr>
+>>
+
+let supplementLine = <<
+  <tr><td>{name}<br><small>{content}, {perWeek} fois par semaine</small></td><td><form method="post" action="/removeSupplement">
+    <input type="hidden" name="index" value="{index}"><button title="Enlever">×</button>
+  </form></td></tr>
+>>
+
+let amountLine = << <label>{name} <span><input name="{id}" size="5"> {unit}</span></label> >>
+
+let suggestionLine = <<
+  <li>
+    <form method="post" action="/add" class="line">
+      <input type="hidden" name="code" value="{code}"><input type="hidden" name="grams" value="{grams}">
+      <strong>{score}</strong><span>{name} <small>({grams} g)</small></span><button>Ajouter</button>
+    </form>
+    <small>{reasons}</small>
+    <small>nutrition {nutrition} · climat {climate}{social}</small>
+  </li>
+>>
+
+let needLine = <<
+  <tr class="{state}"><td>{name}</td><td><meter max="1" value="{part}"></meter></td><td>{percent}</td><td><small>{amount} / {goal} {unit}</small></td></tr>
+>>
+
+func x: float 'short' -> string => x decimal \ round (x < 10.0 ? 1 else 0) \ string "fr-FR"
+// A decimal is written without useless zeros: "150" and not "150.0"
+func x: float 'exact' -> string => x decimal \ string "fr-FR"
+func x: float 'percentage' -> string => "{x * 100 \ decimals 0} %"
+
+func name: string 'showDiet' chosen: string -> #html string
+  => option fillHtml {. name, selected = name = chosen ? selected else nothing }
+
+func f: food 'showFound' -> #html string => foundLine fillHtml {. code = f.code, name = f.name, grams = f.kind.portion exact }
+
+func n: nutrient 'showAmount' -> #html string => amountLine fillHtml {. id = n.id, name = n.name, unit = n.unit }
+
+func (@s: supplement, @index: int) 'showSupplement' -> #html string {
+  let content = nutrients where (@n => s.amounts has n.id) \ map (@n => "{n.name} {s.amounts[n.id] default 0.0 \ exact} {n.unit}") \ join ", "
+  supplementLine fillHtml {. name = s.name, content, perWeek = s.perWeek exact, index }
+}
+
+func s: suggestion 'showSuggestion' -> #html string => suggestionLine fillHtml {.
+  code = s.food.code, name = s.food.name, grams = s.food.kind.portion exact
+  score = s.score decimals 0
+  nutrition = s.nutrition percentage, climate = s.climate percentage
+  social = s.food.social | #ok @word -> " · origine à vérifier ({word})" | #none -> ""
+  reasons = s.reasons map (@name, @part) => "{name} +{part percentage}" \ join ", "
+}
+
+// "partial" tells that the amount is unknown for a food of the day
+func n: nutrient 'showNeed' (@intake: [string -> float], @vegan: bool, @partial: bool) -> #html string {
+  let amount = intake[n.id] default 0.0
+  let limitOnly = n.need = 0.0
+  let goal = limitOnly ? n.most else n goal vegan
+  let part = amount / goal
+  let state = amount > n.most ? "over" else (limitOnly or part >= 1.0 ? "good" else (part >= 0.5 ? "half" else "low"))
+  needLine fillHtml {.
+    name = n.name, unit = n.unit, state
+    part = part min 1.0, percent = part percentage
+    amount = "{partial ? "≥ " else ""}{amount short}", goal = "{limitOnly ? "max. " else ""}{goal short}"
+  }
+}
+
+func p: profile 'showPage' (@foods: [food], @search: string) -> #html string {
+  let diet = diets where (@d => d.name = p.diet) \ first \ default diets[#end 0]
+  let vegan = diet.level = 0
+
+  // The foods of the day, and what everything brings
+  var intake: [string -> float] = [], lines: [#html string], families: [string], day: [food]
+  p.chosen loop @c {
+    let f = foods where (@f => f.code = c.code) \ first | #ok @f -> f | #none -> next
+    day ++= [f]
+    families ++= [f family]
+    lines ++= [chosenLine fillHtml {. code = c.code, name = f.name, grams = c.grams exact }]
+    f.amounts portionOf c.grams loop @id -> @amount { intake[id] default 0.0 += amount }
+  }
+  p.supplements loop @s {
+    s daily loop @id -> @amount { intake[id] default 0.0 += amount }
+  }
+
+  let words = search trim \ simplified
+  let found: [food] = words isEmpty ? [] else { foods where (@f => f isAllowed diet & (f.name simplified \ has words)) \ take 15 }
+
+  let suggestions = foods suggest (diet, p.weights, intake, families) \ map showSuggestion
+  page fillHtml {.
+    diets = diets map @d => d.name showDiet p.diet
+    nutrition = p.weights.nutrition, climate = p.weights.climate, social = p.weights.social
+    search, found = found map showFound
+    chosen = lines
+    supplements = p.supplements indexed \ map showSupplement
+    amounts = nutrients where (@n => n.need > 0.0) \ map showAmount
+    suggestions = suggestions isEmpty ? [nothingMissing] else suggestions
+    needs = nutrients map @n => n showNeed (intake, vegan, !(day where (@f => !(f.amounts has n.id)) \ isEmpty))
+  }
+}

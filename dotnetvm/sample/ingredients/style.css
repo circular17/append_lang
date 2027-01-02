@@ -1,0 +1,32 @@
+:root { color-scheme: light dark; --line: color-mix(in srgb, currentColor 18%, transparent); --green: #2e8b57; --orange: #d98a1f; --red: #c8453b }
+* { box-sizing: border-box }
+body { font: 15px/1.45 system-ui, sans-serif; margin: 0 auto; max-width: 84rem; padding: 1.5rem }
+h1 { font-size: 1.6rem; margin: 0 0 1rem }
+h2 { font-size: 1.05rem; margin: 1.5rem 0 .5rem }
+section > h2:first-child { margin-top: 0 }
+main { display: grid; gap: 2.5rem; grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr)); align-items: start }
+label { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin: .3rem 0 }
+table { border-collapse: collapse; width: 100% }
+td { border-top: 1px solid var(--line); padding: .3rem .4rem .3rem 0 }
+td:last-child { text-align: right }
+td form { white-space: nowrap }
+form { margin: 0 }
+input, select, button { font: inherit; padding: .2rem .45rem }
+input[type=range] { padding: 0; width: 55% }
+button { cursor: pointer }
+ol { list-style: none; margin: 0; padding: 0 }
+li { border-top: 1px solid var(--line); padding: .5rem 0 }
+li small { display: block }
+li .line small { display: inline }
+.line { display: flex; align-items: center; gap: .5rem; margin: .2rem 0 }
+.line span { flex: 1 }
+.line strong { color: var(--green); font-size: 1.2rem; min-width: 2rem }
+small, .note, footer { opacity: .75; font-size: .85rem }
+.amounts { columns: 2 12rem }
+.amounts label { break-inside: avoid }
+footer { border-top: 1px solid var(--line); margin-top: 2rem; padding-top: 1rem }
+meter { width: 100%; min-width: 5rem; height: .8rem }
+.good meter::-webkit-meter-optimum-value { background: var(--green) }
+.half meter::-webkit-meter-optimum-value { background: var(--orange) }
+.low meter::-webkit-meter-optimum-value, .over meter::-webkit-meter-optimum-value { background: var(--red) }
+.over td { color: var(--red); font-weight: 600 }

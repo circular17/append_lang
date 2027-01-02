@@ -1,0 +1,121 @@
+// The foods of the table Ciqual that can be ingredients
+export diet, diets, kind, kinds, food, readFoods, isAllowed, family, simplified
+
+// What is eaten, from the most restrictive diet to the least one
+type diet = {. name: string, level: int }
+let diets: [diet] = [
+  {. name = "végétalien", level = 0 }
+  {. name = "végétarien", level = 1 }
+  {. name = "pescétarien", level = 2 }
+  {. name = "omnivore", level = 3 }
+]
+
+// The names of the group and of the details are the ones of the table. Without details, the whole group is taken,
+// except the foods containing one of the words of "without".
+// "level" is the one of the first diet that accepts it. "carbon" is in kg of CO2 equivalent for a kilogram: these are
+// rough values for a whole kind, rounded from the world averages of Poore and Nemecek (2018).
+type kind = {. group: string, details: [string] = [], without: [string] = [], level: int = 0, portion: float, carbon: float }
+let kinds: [kind] = [
+  {. group = "légumes", details = ["légumes crus", "légumes cuits"], portion = 150, carbon = 0.6 }
+  {. group = "fruits", details = ["fruits crus"], portion = 150, carbon = 0.7 }
+  {. group = "fruits", details = ["fruits séchés"], portion = 30, carbon = 3 }
+  {. group = "légumineuses", details = ["légumineuses cuites"], portion = 150, carbon = 0.8 }
+  {. group = "pommes de terre et autres tubercules", without = ["flocons", "chips", "frites", "crue", "cru", "a cuire", "tapioca", "surgele", "dauphine", "duchesse", "rosti"], portion = 180, carbon = 0.5 }
+  {. group = "fruits à coque et graines oléagineuses", portion = 30, carbon = 1.5 }
+  {. group = "pâtes, riz et céréales", details = ["pâtes, riz et céréales cuits"], portion = 180, carbon = 1 }
+  {. group = "pains et assimilés", details = ["pains"], portion = 60, carbon = 1.5 }
+  {. group = "huiles et graisses végétales", portion = 10, carbon = 4.5 }
+  {. group = "ingrédients pour végétariens", without = ["isolat"], portion = 100, carbon = 3 }
+  {. group = "boissons sans alcool", details = ["boissons végétales"], portion = 200, carbon = 1 }
+  {. group = "produits laitiers frais et alternatives végétales", details = ["desserts végétaux"], portion = 125, carbon = 1.2 }
+  {. group = "algues", portion = 3, carbon = 2 }
+  {. group = "herbes", details = ["herbes fraîches"], portion = 5, carbon = 0.6 }
+  {. group = "oeufs", details = ["oeufs cuits"], level = 1, portion = 100, carbon = 4.7 }
+  {. group = "laits", details = ["laits de vaches liquides (non concentrés)", "laits autres que de vache"], level = 1,
+     portion = 200, carbon = 3.2 }
+  {. group = "fromages et alternatives végétales", details = ["alternatives végétales aux fromages"], portion = 30, carbon = 3 }
+  {. group = "fromages et alternatives végétales", level = 1, portion = 30, carbon = 24 }
+  {. group = "produits laitiers frais et alternatives végétales", details = ["yaourts et spécialités laitières type yaourt"],
+     level = 1, portion = 125, carbon = 3.5 }
+  {. group = "poissons cuits", level = 2, portion = 100, carbon = 8 }
+  {. group = "mollusques et crustacés cuits", level = 2, portion = 100, carbon = 10 }
+  {. group = "viandes cuites", details = ["boeuf et veau"], level = 3, portion = 100, carbon = 60 }
+  {. group = "viandes cuites", details = ["agneau et mouton"], level = 3, portion = 100, carbon = 40 }
+  {. group = "viandes cuites", details = ["porc"], level = 3, portion = 100, carbon = 12 }
+  {. group = "viandes cuites", details = ["poulet", "dinde"], level = 3, portion = 100, carbon = 10 }
+]
+
+// "amounts" gives what is in 100 g, with the names of the columns. What is unknown is not in it.
+// "social" tells why the origin of the food deserves attention.
+type food = {.
+  code: string, name: string, kind: kind, level: int, social: string?
+  amounts: [string -> float]
+}
+
+// Foods often produced with child labour or forced labour in some countries. This is not the case of all of them:
+// the origin or a fair trade label tells more.
+let watched = ["cacao", "cajou", "noix du brésil", "de coco", "(coco", "noisette", "banane", "crevette", "vanille", "palme", "palmiste", "sésame"]
+
+let accents: [codepoint -> string] = [
+  "à" -> "a", "â" -> "a", "ä" -> "a", "ç" -> "c", "é" -> "e", "è" -> "e", "ê" -> "e", "ë" -> "e", "î" -> "i", "ï" -> "i"
+  "ô" -> "o", "ö" -> "o", "ù" -> "u", "û" -> "u", "ü" -> "u", "œ" -> "oe", "É" -> "e", "È" -> "e", "Ê" -> "e", "À" -> "a", "Œ" -> "oe"
+]
+
+func c: codepoint 'simplified' -> string {
+  c >= "A" & c <= "Z" ? return (c ordinal + 32) codepoint \ default c \ string
+  accents[c] default (c string)
+}
+
+// Without capitals or accents, to search a text
+func s: string 'simplified' -> string => s codes \ map @c => c simplified \ join
+
+// "Épinard" for "Épinard, cru", to avoid suggesting the same thing several times
+func f: food 'family' -> string => f.name split "," \ first \ default f.name \ simplified
+
+func f: food 'isAllowed' d: diet -> bool => f.level <= d.level
+
+// Some words tell that what should come from plants contains something else
+func words: string 'hasOneOf' parts: [string] -> bool {
+  parts loop @p { words has p ? return yes }
+  no
+}
+func words: string 'realLevel' level: int -> int {
+  words hasOneOf ["canard", "viande", "lardon"] ? return 3
+  words hasOneOf [" oeuf", " lait ", "au beurre", "a la creme", "brioche"] ? level max 1 else level
+}
+
+// "-" is unknown. "traces" and "< 0,5" are so small that they count as nothing, to promise nothing wrong.
+func text: string 'readAmount' -> float? {
+  text has "<" or text has "traces" ? return 0.0
+  text parseFloat "fr-FR"
+}
+
+func group: string 'findKind' detail: string -> kind?
+  => kinds where @k => k.group = group & (k.details isEmpty or k.details has detail) \ first
+
+func line: string 'readFood' names: [string] -> food? {
+  let cells = line split ";"
+  let kind = cells[1] findKind cells[2] \ require
+  let name = cells[3]
+  let words = name simplified
+  words hasOneOf (["aliment moyen"] ++ kind.without) ? return #none
+
+  var amounts: [string -> float] = []
+  4..<cells count loop @i {
+    cells[i] readAmount
+    | #ok @amount -> amounts[names[i]] := amount
+    | #none -> ()
+  }
+  let social: string? = watched where @w => words has (w simplified) \ first
+  {. code = cells[0], name, kind, level = words realLevel kind.level, social, amounts }
+}
+
+func path: string 'readFoods' -> [food] | err {
+  let lines = path readLines \ require
+  let names = lines[0] split ";"
+  var foods: [food]
+  lines skip 1 \ map @l => l readFood names loop
+  | #ok @f -> foods ++= [f]
+  | #none -> ()
+  foods
+}
