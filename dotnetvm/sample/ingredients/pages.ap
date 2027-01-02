@@ -108,7 +108,7 @@ let supplementLine = <<
   </form></td></tr>
 >>
 
-let amountLine = << <label>{name} <span><input name="{id}" size="5"> {unit}</span></label> >>
+let amountLine = << <label>{name}<input name="{id}" inputmode="decimal"><small>{unit}</small></label> >>
 
 let suggestionLine = <<
   <li>

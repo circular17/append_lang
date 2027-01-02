@@ -14,8 +14,8 @@ let nutrients: [nutrient] = [
   {. id = "énergie", name = "Énergie", unit = "kcal", need = 2000, most = 2200 }
   {. id = "protéines", name = "Protéines", unit = "g", need = 50 }
   {. id = "fibres", name = "Fibres", unit = "g", need = 30 }
-  {. id = "ala", name = "Oméga 3 (ALA)", unit = "g", need = 2 }
-  {. id = "dha", name = "Oméga 3 (DHA)", unit = "mg", need = 250, factor = 1000 }
+  {. id = "ala", name = "Oméga 3 ALA", unit = "g", need = 2 }
+  {. id = "dha", name = "Oméga 3 DHA", unit = "mg", need = 250, factor = 1000 }
   {. id = "calcium", name = "Calcium", unit = "mg", need = 800, most = 2500 }
   {. id = "fer", name = "Fer", unit = "mg", need = 14 }
   {. id = "iode", name = "Iode", unit = "µg", need = 150, most = 600 }
@@ -26,18 +26,18 @@ let nutrients: [nutrient] = [
   {. id = "phosphore", name = "Phosphore", unit = "mg", need = 700 }
   {. id = "cuivre", name = "Cuivre", unit = "mg", need = 1, most = 5 }
   {. id = "manganèse", name = "Manganèse", unit = "mg", need = 2 }
-  {. id = "a", name = "Vitamine A", unit = "µg", need = 800 }
-  {. id = "b1", name = "Vitamine B1", unit = "mg", need = 1.1 }
-  {. id = "b2", name = "Vitamine B2", unit = "mg", need = 1.4 }
-  {. id = "b3", name = "Vitamine B3", unit = "mg", need = 16 }
-  {. id = "b5", name = "Vitamine B5", unit = "mg", need = 6 }
-  {. id = "b6", name = "Vitamine B6", unit = "mg", need = 1.4, most = 12 }
-  {. id = "b9", name = "Vitamine B9", unit = "µg", need = 200 }
-  {. id = "b12", name = "Vitamine B12", unit = "µg", need = 2.5 }
-  {. id = "c", name = "Vitamine C", unit = "mg", need = 80 }
-  {. id = "d", name = "Vitamine D", unit = "µg", need = 5, most = 100 }
-  {. id = "e", name = "Vitamine E", unit = "mg", need = 12 }
-  {. id = "k1", name = "Vitamine K1", unit = "µg", need = 75 }
+  {. id = "a", name = "Vit. A", unit = "µg", need = 800 }
+  {. id = "b1", name = "Vit. B1", unit = "mg", need = 1.1 }
+  {. id = "b2", name = "Vit. B2", unit = "mg", need = 1.4 }
+  {. id = "b3", name = "Vit. B3", unit = "mg", need = 16 }
+  {. id = "b5", name = "Vit. B5", unit = "mg", need = 6 }
+  {. id = "b6", name = "Vit. B6", unit = "mg", need = 1.4, most = 12 }
+  {. id = "b9", name = "Vit. B9", unit = "µg", need = 200 }
+  {. id = "b12", name = "Vit. B12", unit = "µg", need = 2.5 }
+  {. id = "c", name = "Vit. C", unit = "mg", need = 80 }
+  {. id = "d", name = "Vit. D", unit = "µg", need = 5, most = 100 }
+  {. id = "e", name = "Vit. E", unit = "mg", need = 12 }
+  {. id = "k1", name = "Vit. K1", unit = "µg", need = 75 }
   {. id = "sel", name = "Sel", unit = "g", most = 6 }
   {. id = "saturés", name = "Graisses saturées", unit = "g", most = 20 }
   {. id = "rétinol", name = "Rétinol", unit = "µg", most = 3000 }
