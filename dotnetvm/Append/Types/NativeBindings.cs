@@ -42,6 +42,11 @@ namespace Append.Types
             if (name == GameFunctions.Play && args is [var state, var functions, _] && state == result && types.GetTypeDef(functions) is RecordTypeDef game)
                 return GameFunctions.Bind(types, game);
 
+            if (name == Rounding.Name && args is [var number, .. var rounding] && number is TypeId.Float or TypeId.Decimal or TypeId.Percent or TypeId.Angle
+                && (rounding is [TypeId.Int] or [] || rounding is [.. [] or [TypeId.Int], var mode] && IsChoice(mode, Rounding.Modes))
+                && result == (rounding is not [TypeId.Int, ..] && number is TypeId.Float or TypeId.Decimal ? TypeId.Int : number))
+                return p => new ASTNativeCall(name, p, values => Rounding.Round(values, result));
+
             if (name == "slice" && args is [var source, TypeId.Range] && source == result
                 && (source is TypeId.String or TypeId.Bytes || types.GetTypeDef(source) is ListTypeDef))
                 return Binary(Indexing.Slice);

@@ -60,7 +60,7 @@ price * quantity \ decimals 2     // "70.20"
 - A number written in the program is a `decimal` where one is expected, and where an `int` or a `float` is not suitable. Otherwise, write `23.40 decimal`. In particular, `1.20 * 3` alone is a calculation with a `float`, even to store it in a `decimal`: write `1.20 decimal * 3`.
 - A calculation accepts a `decimal` with an `int`, and it stays exact. A `float` must be converted: `price * rate decimal`.
 - Zeros at the end are not written, as they do not tell the precision: `price` is written `23.4`, which is equal to `23.40`.
-- `x decimals 2` gives a string with this number of decimals, also for a `float`. `x round 2` gives a `decimal`. A half is rounded away from zero: `2.5 round 0` is `3`.
+- `x decimals 2` gives a string with this number of decimals, also for a `float`. To have a number, see [Rounding](#rounding).
 - A division that has no end is rounded to 28 digits.
 
 ### Divisions
@@ -80,6 +80,31 @@ var d: decimal = 1 / 2      // 0.5
 d := d * (3 / 4)            // 0.375
 d := d * (2 * 4 / 3)        // error: this is a calculation, which gives a float
 ```
+
+### Rounding
+
+```
+2.5 round                 // 3, an int
+2.1 round #up             // 3
+2.345 round 2             // 2.35, a float like 2.345
+2.345 round 2; #down      // 2.34
+```
+
+Without a number of decimals, the result is the nearest `int`. With it, the type does not change. A half is rounded away from zero, as well as with `decimals`. A tag of type `roundingMode` tells to do otherwise:
+
+| | | `2.1` | `2.5` | `3.5` | `-2.5` |
+|---|---|---|---|---|---|
+| | nearest, a half going away from zero | `2` | `3` | `4` | `-3` |
+| `#up` | towards `inf` | `3` | `3` | `4` | `-2` |
+| `#down` | towards `-inf` | `2` | `2` | `3` | `-3` |
+| `#halfUp` | nearest, a half going towards `inf` | `2` | `3` | `4` | `-2` |
+| `#halfDown` | nearest, a half going towards `-inf` | `2` | `2` | `3` | `-3` |
+| `#halfEven` | nearest, a half going to the even digit, as some banks do | `2` | `2` | `4` | `-2` |
+
+- This applies to a `float`, a `decimal`, a `percent` and an `angle`. The last two keep their unit: `12.5% round` is `13%`.
+- `x int` does not round but truncates, so towards zero: `2.9 int` is `2` and `-2.9 int` is `-2`.
+- If the number is too large for an `int`, the result is `inf`: `1e100 round`.
+- Many `float` are not exactly what is written, so `1.005 round 2` is `1.0`, as its value is slightly less than 1.005. A `decimal` is exact: `1.005 decimal \ round 2` is `1.01`.
 
 ### Powers
 
@@ -113,7 +138,7 @@ margin += 20%             // 30%
 - Percentages can be added and compared. `50% * 20%` is `10%`, `30% / 4` is `7.5%`, and `20% / 40%` is the `decimal` `0.5`.
 - `price + 20%` is an error, as it could be understood as an increase of the price. Write `price * 120%`.
 - `20% decimal` and `20% float` are `0.2`. The other way round, `0.2 percent` is `20%`. For an `int` variable containing the number before the sign, write `(n / 100) percent`.
-- `x round 1` gives a `percent` and `x decimals 1` a string, for example `"33.3%"`.
+- `x round 1` gives a [rounded](#rounding) `percent` and `x decimals 1` a string, for example `"33.3%"`.
 - `%` only follows a number written in the program. The remainder of a division is written with `mod`.
 
 ### Angles
@@ -139,7 +164,7 @@ margin += 20%             // 30%
 - `°` only follows a number written in the program. If a variable contains a number of degrees, multiply it: `n * 1°`. The other way round, `a / 1°` is the number of degrees.
 - An integer is refused where radians are possible, as it is easy to forget the sign: `90 sin` is an error. Write `90°` or `90.0`.
 - With `°`, the usual angles have the most exact result: `90° cos` is `0.0`, and `45° sin` is the same as `45° cos`. The functions that give an angle keep 15 digits. For `asin` and `acos`, if several angles have the same sine or cosine as a `float`, it is the one with the fewest decimals. So `a sin \ asin` gives back the angle `a` when it has only a few decimals.
-- `x round 1` gives an `angle` and `x decimals 1` a string, for example `"33.3°"`.
+- `x round 1` gives a [rounded](#rounding) `angle` and `x decimals 1` a string, for example `"33.3°"`.
 
 ### Other calculations
 
@@ -239,6 +264,7 @@ let ada: person = << {"name": "Ada", "age": 36} >> parseJson \ require
 | `["a", "b"] join ", "` | `"a, b"`. The list can also be a `[codepoint]` and the separator a `codepoint`. Without a separator, `["a", "b"] join` is `"ab"`. |
 | `"a;;b" split ";"` | `["a", "", "b"]`, the empty strings being kept |
 | `text lines` | `[string]`, whether the lines are separated by `#10`, `#13#10` or `#13`. Empty lines are kept. A final separator ends the last line, and an empty text gives an empty list. |
+| `s startsWith "ab"`, `s endsWith "ab"` | whether it begins or ends with this string or `codepoint` |
 | `s trim` | without the spaces around |
 | `s isEmpty` | whether it is `""` |
 | `"12" parseInt` | `int?`: `#ok 12`, or `#none` if it is not a number |
@@ -443,7 +469,7 @@ A call without parameters ends after the name, so it needs no brackets. Both `na
 
 In `names map trim`, the function `trim` is the argument. To chain calls, write `5 inc \ inc`.
 
-Other expressions need brackets, including negative numbers: `n f (a + 1)`, `n f (-1)`. `n f - 1` is a subtraction.
+Other expressions need brackets, including negative numbers: `n f (a + 1)`, `n f (-1)`. `n f - 1` is a subtraction. `n f -1` is an error, as it would be easily confused with one of them.
 
 ## Priorities
 
@@ -1080,7 +1106,7 @@ grid[1][0] := 9
 
 | Function | |
 |---|---|
-| `a count`, `a isEmpty` | number of elements, whether there is none |
+| `a count`, `a isEmpty` | number of elements, whether there is none. To know whether there is an element with a condition: `a where @x => x > 1 \ !isEmpty` |
 | `a first`, `a last`, `a at 5`, `a at #end 1` | optional value: `#ok` or `#none` |
 | `a slice 1; 3` | exactly three elements starting at index 1 |
 | `a take 3`, `a takeLast 3` | the first or last elements, or all of them if there are fewer |
@@ -1094,6 +1120,7 @@ grid[1][0] := 9
 | `a while @x => x > 1` | elements before the first one for which it is false |
 | `a first '<'`, `a last '<'` | optional value: the element that `a sort '<'` would put first or last |
 | `a indexed` | list of pairs with each element and its index: `["a"] indexed` gives `[("a", 0)]`. In a loop, write [`a loop @x; @i { ... }`](#control-flow) instead. |
+| `a flatten` | elements of a list of lists, one list after the other: `[[1, 2], [3]] flatten` is `[1, 2, 3]`. Only one level is removed. |
 | `a sort '<'` | sorted list, the function telling if the first value goes before the second. Equal elements stay in the same order. |
 | `a reduce 0; '+'` | combines all the elements, starting with a value: `((0 + a) + b) + c` |
 
@@ -1254,6 +1281,7 @@ The type is written `int-flow`, like any [generic type](#generics).
 |---|---|
 | `f map g`, `f where g`, `f take 3`, `f skip 3` | another flow. Nothing is calculated yet. |
 | `f indexed` | flow of pairs, with each value and its index |
+| `f flatten` | flow with the values of a flow of lists, or of a flow of flows, one after the other |
 | `f while @x => x < 100` | another flow, that stops at the first value for which it is false, whereas `where` continues |
 | `f first` | optional value, calculating only what is needed to find it |
 | `f isEmpty` | whether there is no value, in the same way |

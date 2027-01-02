@@ -2070,6 +2070,8 @@ namespace Append.Parsing
                 CheckMissingPipe(called.Name, arguments);
                 expr = MakeCall(called, [expr, .. arguments]);
                 CheckPowerOfCall(called.Name);
+                if (arguments.Length == 0)
+                    CheckMinusAfterCall();
             }
             return true;
         }
@@ -2191,6 +2193,21 @@ namespace Append.Parsing
                 or TokenKind.OpenBracket or TokenKind.OpenRecord or TokenKind.Void
                 || new[] { Types.Number.InfinityName, Types.Number.UndefinedName, "yes", "no" }.Any(IsKeyword)))
                 throw MissingPipe(functionName, next.VarName, next.Position);
+        }
+
+        /// <summary>
+        /// "a f -1" would be read as "(a f) - 1", but it looks like "a f (-1)"
+        /// </summary>
+        private void CheckMinusAfterCall()
+        {
+            if (!IsToken(TokenKind.Operator, "-") || _index + 1 >= Tokens.Count)
+                return;
+            var (name, minus, number) = (Tokens[_index - 1], Tokens[_index], Tokens[_index + 1]);
+            if (name.Start + name.Length == minus.Start || minus.Start + minus.Length != number.Start || number.Kind == TokenKind.EndOfLine)
+                return;
+            var shown = number.Kind is TokenKind.Number or TokenKind.Identifier or TokenKind.Keyword ? number.ToString() : "...";
+            throw new ParsingException($"'{name} -{shown}' is misleading. Write '{name} - {shown}' to subtract, "
+                + $"or '{name} (-{shown})' to give a negative number to the function.", CurrentPosition);
         }
 
         /// <summary>

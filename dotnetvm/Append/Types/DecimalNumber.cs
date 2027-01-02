@@ -151,16 +151,8 @@ namespace Append.Types
             if (value.TypeId != TypeId.Float ? !IsFinite(value) : !double.IsFinite(value.Data.Float))
                 return Value.FromString(value.ToString());
             var text = value.TypeId != TypeId.Float ? Get(value).ToString("F" + count, CultureInfo.InvariantCulture)
-                : value.Data.Float.ToString("F" + count, CultureInfo.InvariantCulture);
+                : Rounding.ToText(value.Data.Float, (int)count);
             return Value.FromString(text.StartsWith('-') && text.All(c => c is '-' or '0' or '.') ? text[1..] : text);
-        }
-
-        public static Value Round(Value value, Value decimals)
-        {
-            var count = decimals.Data.Int;
-            if (count is < 0 or > MaxDecimals)
-                throw new RunException($"The number of decimals must be between 0 and {MaxDecimals} but it is {decimals}.");
-            return IsFinite(value) ? Value.FromDecimal(decimal.Round(Get(value), (int)count, MidpointRounding.AwayFromZero)) : value;
         }
 
         public static Value? Parse(Value text)

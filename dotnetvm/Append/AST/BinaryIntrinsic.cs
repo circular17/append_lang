@@ -52,7 +52,6 @@ namespace Append.AST
 
                 new BinaryIntrinsic("decimals", TypeId.Decimal, TypeId.Int, DecimalNumber.ToText, TypeId.String),
                 new BinaryIntrinsic("decimals", TypeId.Float, TypeId.Int, DecimalNumber.ToText, TypeId.String),
-                new BinaryIntrinsic("round", TypeId.Decimal, TypeId.Int, DecimalNumber.Round, TypeId.Decimal),
                 new BinaryIntrinsic("string", TypeId.Decimal, TypeId.String, CultureFormat.ToText, TypeId.String),
 
                 new BinaryIntrinsic("+", TypeId.Percent, TypeId.Percent, PercentNumber.Add, TypeId.Percent),
@@ -79,7 +78,6 @@ namespace Append.AST
                 new BinaryIntrinsic(">=", TypeId.Percent, TypeId.Percent, (l, r) => Value.FromBool(DecimalNumber.IsLessOrEqual(r, l)), TypeId.Bool),
                 new BinaryIntrinsic(">", TypeId.Percent, TypeId.Percent, (l, r) => Value.FromBool(DecimalNumber.IsLess(r, l)), TypeId.Bool),
                 new BinaryIntrinsic("decimals", TypeId.Percent, TypeId.Int, PercentNumber.ToText, TypeId.String),
-                new BinaryIntrinsic("round", TypeId.Percent, TypeId.Int, (l, r) => PercentNumber.FromDecimal(DecimalNumber.Round(l, r)), TypeId.Percent),
                 new BinaryIntrinsic("string", TypeId.Percent, TypeId.String, CultureFormat.ToText, TypeId.String),
 
                 new BinaryIntrinsic("+", TypeId.Angle, TypeId.Angle, AngleNumber.Add, TypeId.Angle),
@@ -105,7 +103,6 @@ namespace Append.AST
                 new BinaryIntrinsic(">=", TypeId.Angle, TypeId.Angle, (l, r) => Value.FromBool(DecimalNumber.IsLessOrEqual(r, l)), TypeId.Bool),
                 new BinaryIntrinsic(">", TypeId.Angle, TypeId.Angle, (l, r) => Value.FromBool(DecimalNumber.IsLess(r, l)), TypeId.Bool),
                 new BinaryIntrinsic("decimals", TypeId.Angle, TypeId.Int, AngleNumber.ToText, TypeId.String),
-                new BinaryIntrinsic("round", TypeId.Angle, TypeId.Int, (l, r) => AngleNumber.FromDecimal(DecimalNumber.Round(l, r)), TypeId.Angle),
                 new BinaryIntrinsic("string", TypeId.Angle, TypeId.String, CultureFormat.ToText, TypeId.String),
 
                 new BinaryIntrinsic("^", TypeId.Int, TypeId.Int, (l, r) => Value.FromInt(Number.Power(l.Data.Int, r.Data.Int)), TypeId.Int),

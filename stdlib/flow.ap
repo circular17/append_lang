@@ -155,3 +155,20 @@ any T func xs: T-flow 'indexed' -> (T, int)-flow {
   })
   xs from 0
 }
+
+// The values of all the flows, one flow after the other. Each flow is only started when it is needed.
+any T func flows: T-flow-flow 'flatten' -> T-flow => #flow (() => {
+  var left = flows
+  yes loop {
+    let #flow @pull = left
+    let (@xs, @rest) = () pull \ require
+    let #flow @pullFirst = xs
+    () pullFirst
+    | #ok (@x, @others) -> {
+      let following: T-flow-flow = #flow (() => #ok (others, rest))
+      return #ok (x, following flatten)
+    }
+    | #none -> left := rest
+  }
+})
+any T func lists: [T]-flow 'flatten' -> T-flow => lists map (@xs => xs flow) \ flatten
