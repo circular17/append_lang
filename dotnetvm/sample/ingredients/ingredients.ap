@@ -23,7 +23,7 @@ func text: string 'readNumber' -> float? {
 
 func form: [string -> string] 'number' name: string -> float? => form[name] require \ readNumber
 
-func form: [string -> string] 'level' name: string -> int => form number name \ default 5.0 \ int \ clamp 0; 10
+func form: [string -> string] 'level' name: string -> int => form number name \ default 5.0 \ round \ clamp 0; 10
 
 func form: [string -> string] 'readSupplement' -> supplement? {
   let name = form["name"] default "" \ trim

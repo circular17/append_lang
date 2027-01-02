@@ -120,10 +120,12 @@ let needLine = <<
   <tr class="{state}"><td>{name}</td><td><meter max="1" value="{part}"></meter></td><td>{percent}</td><td><small>{amount} / {goal} {unit}</small></td></tr>
 >>
 
-func x: float 'short' -> string => x decimal \ round (x < 10.0 ? 1 else 0) \ string "fr-FR"
+// With one decimal only for small numbers
+func x: float 'short' -> string => x < 10.0 ? (x decimal \ round 1 \ string "fr-FR") else (x round \ string)
+
 // A decimal is written without useless zeros: "150" and not "150.0"
 func x: float 'exact' -> string => x decimal \ string "fr-FR"
-func x: float 'percentage' -> string => "{x * 100 \ decimals 0} %"
+func x: float 'percentage' -> string => "{x * 100 \ round} %"
 
 func name: string 'showDiet' chosen: string -> #html string
   => option fillHtml {. name, selected = name = chosen ? selected else nothing }
@@ -139,7 +141,7 @@ func (@s: supplement, @index: int) 'showSupplement' -> #html string {
 
 func s: suggestion 'showSuggestion' -> #html string => suggestionLine fillHtml {.
   code = s.food.code, name = s.food.name, grams = s.food.kind.portion exact
-  score = s.score decimals 0
+  score = s.score round
   nutrition = s.nutrition percentage, climate = s.climate percentage
   social = s.food.social | #ok @word -> " · origine à vérifier ({word})" | #none -> ""
   reasons = s.reasons map (@name, @part) => "{name} +{part percentage}" \ join ", "
@@ -188,6 +190,6 @@ func p: profile 'showPage' (@foods: [food], @search: string) -> #html string {
     supplements = p.supplements indexed \ map showSupplement
     amounts = nutrients where (@n => n.need > 0.0) \ map showAmount
     suggestions = suggestions isEmpty ? [nothingMissing] else suggestions
-    needs = nutrients map @n => n showNeed (intake, vegan, !(day where (@f => !(f.amounts has n.id)) \ isEmpty))
+    needs = nutrients map @n => n showNeed (intake, vegan, day where (@f => !(f.amounts has n.id)) \ !isEmpty)
   }
 }
