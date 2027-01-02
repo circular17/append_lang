@@ -23,4 +23,12 @@ Then open http://localhost:8080/. The choices are kept in `profile.json`, beside
 - **Climate**: a rough value for each kind of food, not for each food.
 - **Social**: a short list of products that are often concerned by forced labour or child labour in some countries. It is a reason to look at the origin, not a judgement on a product.
 
+## Not done yet
+
+- **Climate for each food**, with [Agribalyse](https://agribalyse.ademe.fr/) of ADEME, which uses the same codes as Ciqual
+- **Social**: a list with its sources
+- **Other foods**, with the tables of the USDA
+- **Needs**: vitamins D2 and D3 separately, forms of vitamin A, absorption of B12 at each meal, age and sex
+- **`prepare.py` in Append**: an XLSX file is an archive containing XML, and Append cannot read either of them
+
 The needs are general reference values for an adult, and do not replace medical advice.

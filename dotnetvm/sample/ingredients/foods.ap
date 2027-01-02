@@ -11,7 +11,7 @@ let diets: [diet] = [
 ]
 
 // The names of the group and of the details are the ones of the table. Without details, the whole group is taken,
-// except the foods containing one of the words of "without".
+// except the foods containing one of the expressions of "without". All these expressions are looked for in "words".
 // "level" is the one of the first diet that accepts it. "carbon" is in kg of CO2 equivalent for a kilogram: these are
 // rough values for a whole kind, rounded from the world averages of Poore and Nemecek (2018).
 type kind = {. group: string, details: [string] = [], without: [string] = [], level: int = 0, portion: float, carbon: float }
@@ -20,7 +20,8 @@ let kinds: [kind] = [
   {. group = "fruits", details = ["fruits crus"], portion = 150, carbon = 0.7 }
   {. group = "fruits", details = ["fruits séchés"], portion = 30, carbon = 3 }
   {. group = "légumineuses", details = ["légumineuses cuites"], portion = 150, carbon = 0.8 }
-  {. group = "pommes de terre et autres tubercules", without = ["flocons", "chips", "frites", "crue", "cru", "a cuire", "tapioca", "surgele", "dauphine", "duchesse", "rosti"], portion = 180, carbon = 0.5 }
+  {. group = "pommes de terre et autres tubercules", without = ["flocons", "chips", "frites", "crue", "cru", "a cuire", "tapioca",
+     "surgelee", "surgelees", "dauphine", "duchesse", "rostis"], portion = 180, carbon = 0.5 }
   {. group = "fruits à coque et graines oléagineuses", portion = 30, carbon = 1.5 }
   {. group = "pâtes, riz et céréales", details = ["pâtes, riz et céréales cuits"], portion = 180, carbon = 1 }
   {. group = "pains et assimilés", details = ["pains"], portion = 60, carbon = 1.5 }
@@ -54,7 +55,19 @@ type food = {.
 
 // Foods often produced with child labour or forced labour in some countries. This is not the case of all of them:
 // the origin or a fair trade label tells more.
-let watched = ["cacao", "cajou", "noix du brésil", "de coco", "(coco", "noisette", "banane", "crevette", "vanille", "palme", "palmiste", "sésame"]
+type watch = {. name: string, words: [string], without: [string] = [] }
+let watched: [watch] = [
+  {. name = "cacao", words = ["cacao", "chocolat"] }
+  {. name = "noix de cajou", words = ["cajou"] }
+  {. name = "noix du Brésil", words = ["noix du bresil"] }
+  {. name = "noix de coco", words = ["coco"], without = ["haricot coco"] }
+  {. name = "noisette", words = ["noisette", "noisettes"] }
+  {. name = "banane", words = ["banane", "bananes"] }
+  {. name = "crevette", words = ["crevette", "crevettes"] }
+  {. name = "vanille", words = ["vanille"] }
+  {. name = "huile de palme", words = ["palme", "palmiste"] }
+  {. name = "sésame", words = ["sesame"] }
+]
 
 let accents: [codepoint -> string] = [
   "à" -> "a", "â" -> "a", "ä" -> "a", "ç" -> "c", "é" -> "e", "è" -> "e", "ê" -> "e", "ë" -> "e", "î" -> "i", "ï" -> "i"
@@ -75,13 +88,19 @@ func f: food 'family' -> string => f.name split "," \ first \ default f.name \ s
 func f: food 'isAllowed' d: diet -> bool => f.level <= d.level
 
 // Some words tell that what should come from plants contains something else
+// " epinard cru " for "Épinard, cru": with a space around each word, " lardon " is not found in "pélardon"
+func s: string 'words' -> string {
+  let letters = s simplified \ codes \ map @c => c >= "a" & c <= "z" ? c else " "
+  " {letters join \ split " " \ without "" \ join " "} "
+}
+
 func words: string 'hasOneOf' parts: [string] -> bool {
-  parts loop @p { words has p ? return yes }
+  parts loop @p { words has " {p} " ? return yes }
   no
 }
 func words: string 'realLevel' level: int -> int {
-  words hasOneOf ["canard", "viande", "lardon"] ? return 3
-  words hasOneOf [" oeuf", " lait ", "au beurre", "a la creme", "brioche"] ? level max 1 else level
+  words hasOneOf ["canard", "viande", "lardon", "lardons"] ? return 3
+  words hasOneOf ["oeuf", "oeufs", "lait", "au beurre", "a la creme", "brioche"] ? level max 1 else level
 }
 
 // "-" is unknown. "traces" and "< 0,5" are so small that they count as nothing, to promise nothing wrong.
@@ -97,7 +116,7 @@ func line: string 'readFood' names: [string] -> food? {
   let cells = line split ";"
   let kind = cells[1] findKind cells[2] \ require
   let name = cells[3]
-  let words = name simplified
+  let words = name words
   words hasOneOf (["aliment moyen"] ++ kind.without) ? return #none
 
   var amounts: [string -> float] = []
@@ -106,7 +125,7 @@ func line: string 'readFood' names: [string] -> food? {
     | #ok @amount -> amounts[names[i]] := amount
     | #none -> ()
   }
-  let social: string? = watched where @w => words has (w simplified) \ first
+  let social: string? = watched where (@w => words hasOneOf w.words & !(words hasOneOf w.without)) \ map @.name \ first
   {. code = cells[0], name, kind, level = words realLevel kind.level, social, amounts }
 }
 
