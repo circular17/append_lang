@@ -35,7 +35,7 @@ labels[10 adder] \ print
 // Sort by a value contained in a tag
 func #person (_: string, @age: int) 'age' => age
 let people = [#person ("Ada", 36), #person ("Alan", 41), #person ("Grace", 25)]
-people sort @a; @b => a age < b age \ loop print
+people sort @a; @b => { a age < b age } loop print
 
 // A lambda or a loop can directly name the values as well
 let sizes = [(3, 4), (10, 2)]

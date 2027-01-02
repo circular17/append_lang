@@ -16,7 +16,7 @@ func p: person 'describe' -> string
   | {. @name } -> "{name} is an adult"
 
 let people = [ada, {. name = "Tom", age = 12 }]
-people map describe \ loop print
+people map describe loop print
 
 // A field with the same name as its variable is written once
 func name: string 'baby' -> person {

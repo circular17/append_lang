@@ -48,7 +48,7 @@ namespace Append.Test
 @"func start: int 'factorialNoReturn' {
   var N: int = start
   var result: int = 1
-  loop {
+  yes loop {
     result := result * N
     N := N - 1
     N <= 1 ? break

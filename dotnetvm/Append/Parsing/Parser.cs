@@ -285,6 +285,8 @@ namespace Append.Parsing
                 return new ParsingException("'use' is written at the beginning of the file, before everything else except 'export'.", CurrentPosition);
             else if (IsKeyword("export"))
                 return new ParsingException("'export' is written only once, at the very beginning of the file.", CurrentPosition);
+            else if (_index == _lambdaEnd)
+                return new ParsingException(ASTLoop.BracesInLambda, CurrentPosition);
             else if (FindMisplacedWhile() is Token word)
                 return new ParsingException("To repeat while a condition is true, write for example 'x < 10 loop { ... }'.", word.Start);
             else
@@ -363,41 +365,26 @@ namespace Append.Parsing
                 instruction = At(position, new ASTNext());
                 return true;
             }
-            else if (TryKeyword("loop"))
-            {
-                instruction = At(position, new ASTLoop(new ASTConst(Value.FromBool(true)), ParseLoopBody()));
-                return true;
-            }
+            else if (IsKeyword("loop"))
+                throw new ParsingException("'loop' applies to the value before it, for example a condition or a list." + ASTLoop.Forever, position);
             else if (TryExpression(out ASTNode? expr))
             {
-                if (TryLoopKeyword())
-                    instruction = At(position, ParseLoop(expr));
-                else
-                    instruction = expr;
+                var isAfterLambda = _index == _lambdaEnd;
+                if (isAfterLambda && expr is ASTLambda)
+                    throw UnexpectedToken();
+                instruction = expr;
+                // "loop" applies to the same value as a pipe would, and can start a new line as well
+                if (_pipeAllowed && !_isElse && IsKeyword("loop", SkipLines(_index)))
+                {
+                    _index = SkipLines(_index) + 1;
+                    var loop = ParseLoop(expr);
+                    loop.IsAfterLambda = isAfterLambda;
+                    instruction = At(position, loop);
+                }
                 return true;
             }
 
             instruction = null;
-            return false;
-        }
-
-        /// <summary>
-        /// Goes after "loop", which can be preceded by a pipe
-        /// </summary>
-        private bool TryLoopKeyword()
-        {
-            var start = _index;
-            if (_pipeAllowed && !_isElse)
-            {
-                SkipEOL();
-                if (TryToken(TokenKind.Operator, Operations.Piping))
-                    SkipEOL();
-                else
-                    _index = start;
-            }
-            if (TryKeyword("loop"))
-                return true;
-            _index = start;
             return false;
         }
 
@@ -492,13 +479,16 @@ namespace Append.Parsing
 
             int? SkipName(int index)
                 => IsToken(TokenKind.Capture, index) || IsToken(TokenKind.AnyValue, index) ? index + 1 : SkipPattern(index);
+        }
 
-            int SkipLines(int index)
-            {
-                while (IsToken(TokenKind.EndOfLine, index))
-                    index++;
-                return index;
-            }
+        /// <summary>
+        /// Position after the ends of line
+        /// </summary>
+        private int SkipLines(int index)
+        {
+            while (IsToken(TokenKind.EndOfLine, index))
+                index++;
+            return index;
         }
 
         private const string LoopBodyExpected = "The instructions of a loop are written between braces: 'loop { ... }'.";
@@ -1245,8 +1235,10 @@ namespace Append.Parsing
             return true;
         }
 
-        private bool IsKeyword(string keyword)
-            => IsToken(TokenKind.Keyword) && Tokens[_index].ToString() == keyword;
+        private bool IsKeyword(string keyword) => IsKeyword(keyword, _index);
+
+        private bool IsKeyword(string keyword, int index)
+            => IsToken(TokenKind.Keyword, index) && Tokens[index].ToString() == keyword;
 
         private bool TryKeyword(string keyword)
         {
@@ -1627,6 +1619,8 @@ namespace Append.Parsing
                 _index++;
                 return;
             }
+            else if (_index == _lambdaEnd)
+                throw UnexpectedToken();
             else
                 throw new ExpectedTokenException(kind);
         }
@@ -1840,10 +1834,7 @@ namespace Append.Parsing
                 if (IsKeyword("except"))
                     throw new ParsingException("Write 'except' without a pipe.", position);
                 if (IsKeyword("loop"))
-                {
-                    _index = beforePipe; // see TryLoopKeyword
-                    return expr;
-                }
+                    throw new ParsingException("Write 'loop' without a pipe.", position);
                 expr = ParseFunctionAfterPipe(expr);
             }
             return expr;
@@ -2095,7 +2086,12 @@ namespace Append.Parsing
         private int _lambdaPatternPosition = -1;
 
         /// <summary>
-        /// Function without name: "@a; @b => body" or "(@a, @b) => body". The body stops before a pipe or a case.
+        /// Position of the last "loop" that ended the body of a lambda without braces, or -1
+        /// </summary>
+        private int _lambdaEnd = -1;
+
+        /// <summary>
+        /// Function without name: "@a; @b => body" or "(@a, @b) => body". The body stops before a pipe, a case or a loop.
         /// </summary>
         private ASTLambda ParseLambda()
         {
@@ -2135,8 +2131,8 @@ namespace Append.Parsing
             if (!TryBlockOrInstruction(out var body))
                 throw new InstructionExpectedException();
             (_casesAllowed, _pipeAllowed, _isElse) = allowed;
-            if (body is ASTLoop loop && !hasBraces && !IsToken(TokenKind.CloseBracket))
-                loop.IsInLambda = true;
+            if (!hasBraces && IsKeyword("loop"))
+                _lambdaEnd = _index;
             return At(position, new ASTLambda([.. parameters], body));
         }
 

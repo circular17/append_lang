@@ -33,7 +33,7 @@ func j: json 'describe' -> string
   | @fields: [string -> json] -> "an object with {fields keys \ join ", "}"
 
 let data: json = << [1, "two", [3, true], null, {"a": 5, "b": 0}] >> parseJson \ recover #null
-data | @l: [json] -> l map describe \ loop print | _ -> ()
+data | @l: [json] -> l map describe loop print | _ -> ()
 
 // Tags have no equivalent, so the program chooses how to write them
 type shape = #circle float | #square float

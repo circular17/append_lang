@@ -542,8 +542,8 @@ func l: [int] 'countIf' test: (int => bool) -> int {
 [1, 5, 8] countIf @x => x > 4
 ```
 
-- **The body of a lambda stops before `\`, `except` and `|`**, so `a map @x => x * 2 \ print` prints the whole list. To have a pipe or cases inside the lambda, put brackets or braces: `a map @x => (x | 0 -> "zero" | _ -> "other")`.
-- Braces also show where the body ends, so `loop` can follow directly: `a sort @x; @y => { x > y } loop @x { ... }`. Without them, write `\ loop`, otherwise it would be in the lambda.
+- **The body of a lambda stops before `\`, `|`, `except` and `loop`**, so `a map @x => x * 2 \ print` prints the whole list. To have a pipe or cases inside the lambda, put brackets or braces: `a map @x => (x | 0 -> "zero" | _ -> "other")`.
+- In the same way, `a sort @x; @y => { x > y } loop @x { ... }` goes through the sorted list. The braces only make it easier to read. To have a loop inside the lambda, braces are needed: `@l => { l loop print }`.
 - A function used as a value keeps the variables that it uses outside of it, **as they were when it was created**. Changing them afterwards has no effect on it.
 - It cannot modify the variables outside of it. An existing function that does so can only be called.
 - `return` and `require` leave the lambda, not the function around it.
@@ -1234,7 +1234,7 @@ A flow gives values one after the other, and calculates each one only when it is
 func n: int 'multiples' -> int-flow
   => 1..=inf \ flow \ map @i => i * n
 
-7 multiples \ loop @x {
+7 multiples loop @x {
   x > 30 ? break
   x print
 }
@@ -1278,18 +1278,34 @@ i < 10 loop {
   i = 3 ? next                       // goes to the next iteration
   i = 7 ? break                      // exits the loop
 }
-loop { ... }                         // until break or return
+yes loop { ... }                     // until break or return
 
 a loop @x { x print }                // for each value of a list
 a loop @x; @i { "{i}: {x}" print }   // with its index, which starts at 0
 1..=10 loop @i { i print }           // or of a range
 1..=3 loop { "hip" print }           // three times
-a where @x => x > 1 \ loop print   // a function called with each value
+a where @x => x > 1 loop print     // a function called with each value
 
 results loop                         // the cases apply to each value
 | #err @message -> message print
 | @x -> x print
 ```
+
+`loop` is not a function, so there is no `\` before it. But it applies to the same value as a pipe at this place, and can also start a new line:
+
+```
+names
+\ where @n => n != ""
+\ sort '<'
+loop print
+
+c ? a else b loop print              // goes through one list or the other
+c ? "none" print else { b loop print }   // goes through b
+```
+
+It is easier to read on a new line after a column of pipes. On one line, prefer to show where a lambda ends, as in `people sort @a; @b => { a age < b age } loop print`, or to give a name to the function, as in `people sort younger loop print`.
+
+There is always a value before `loop`, so `yes loop { ... }` repeats forever.
 
 The instructions of a loop are always between braces. An expression after `loop` is a function, which is called with each value: `a loop print`, `a loop @x => x print`, `a loop f`. What it returns is ignored. `a loop @x { ... }` is not a lambda but a part of the code around it, so it can modify its variables and use `break`, `next` and `return`. An existing function is called directly, so it can modify the variables outside of it as usual.
 

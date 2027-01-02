@@ -32,15 +32,20 @@ namespace Append.AST
         public ASTNode? Function { get; set; }
 
         /// <summary>
-        /// Whether the loop is the body of a lambda without braces nor brackets, although it may be meant for the result: 
-        /// "a map @x => x + 1 loop ..."
+        /// Whether the loop follows a lambda without braces, although it may be meant to be inside: "a f @x => x loop ..."
         /// </summary>
-        public bool IsInLambda { get; set; }
+        public bool IsAfterLambda { get; set; }
+
+        internal const string Forever = " To repeat forever, write 'yes loop { ... }'.";
+
+        internal const string BracesAfterElse = " To have the loop only after 'else', write braces around it: 'else { ... loop ... }'.";
+
+        internal const string BracesInLambda = "To have a loop inside a lambda, write braces around it: '=> { ... loop ... }'.";
 
         /// <summary>
         /// Advice to add to an error about what the loop applies to
         /// </summary>
-        internal string LambdaHint => IsInLambda ? " The loop is inside the lambda here. To have it after, write the body of the lambda between braces: '=> { ... } loop'." : "";
+        internal string LambdaHint => IsAfterLambda ? $" The lambda stops before 'loop'. {BracesInLambda}" : "";
 
         /// <summary>
         /// Whether the body consists of cases for the current value
@@ -107,12 +112,7 @@ namespace Append.AST
 
         internal override string ToString(int surroundingPriority)
         {
-            string conditionStr;
-            if (Condition is ASTConst c && c.Value.TypeId == TypeId.Bool
-                && c.Value.Data.Bool == true)
-                conditionStr = "";
-            else
-                conditionStr = $"{Condition.ToString(Operations.Priorty(Operations.Case))} ";
+            var conditionStr = $"{Condition.ToString(Operations.Priorty(Operations.Case))} ";
 
             if (HasCases)
                 return $"{conditionStr}loop{Environment.NewLine}{Body}";
