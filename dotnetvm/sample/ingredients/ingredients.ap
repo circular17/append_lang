@@ -41,6 +41,7 @@ func p: profile 'change' (@action: string, @form: [string -> string]) -> profile
   action
   | "settings" -> p with {.
       diet = form["diet"] default p.diet
+      rare = form has "rare"      // the browser sends nothing for a box that is not checked
       weights = {. nutrition = form level "nutrition", climate = form level "climate", social = form level "social" }
     }
   | "add" -> {

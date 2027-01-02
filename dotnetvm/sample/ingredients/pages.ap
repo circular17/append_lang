@@ -10,6 +10,7 @@ type chosen = {. code: string, grams: float }
 // What is kept in the file
 type profile = {.
   diet: string = "omnivore"
+  rare: bool = no        // whether to suggest also foods that are hard to find
   weights: weights = {. }
   chosen: [chosen] = []
   supplements: [supplement] = []
@@ -31,6 +32,7 @@ let page = <<
           <h2>Ce qui compte pour moi</h2>
           <form method="post" action="/settings">
             <label>Régime <select name="diet" onchange="this.form.submit()">{diets}</select></label>
+            <label>Proposer aussi des aliments difficiles à trouver <input type="checkbox" name="rare" {rare} onchange="this.form.submit()"></label>
             <label>Nutrition <input type="range" name="nutrition" min="0" max="10" value="{nutrition}" onchange="this.form.submit()"></label>
             <label>Climat <input type="range" name="climate" min="0" max="10" value="{climate}" onchange="this.form.submit()"></label>
             <label>Social <input type="range" name="social" min="0" max="10" value="{social}" onchange="this.form.submit()"></label>
@@ -80,6 +82,7 @@ let page = <<
 
 let option = << <option {selected}>{name}</option> >>
 let selected: #html string = #html "selected"
+let checked: #html string = #html "checked"
 let nothing: #html string = #html ""
 
 let nothingMissing: #html string = #html "<li>Un ingrédient de plus dépasserait les limites, ou il ne manque plus rien.</li>"
@@ -135,7 +138,7 @@ func x: float 'percentage' -> string => "{x * 100 \ round} %"
 func name: string 'showDiet' chosen: string -> #html string
   => option fillHtml {. name, selected = name = chosen ? selected else nothing }
 
-func f: food 'showFound' -> #html string => foundLine fillHtml {. code = f.code, name = f.name, grams = f.kind.portion exact }
+func f: food 'showFound' -> #html string => foundLine fillHtml {. code = f.code, name = f.name, grams = f.portion exact }
 
 func n: nutrient 'showAmount' -> #html string => amountLine fillHtml {. id = n.id, name = n.name, unit = n.unit }
 
@@ -145,7 +148,7 @@ func (@s: supplement, @index: int) 'showSupplement' -> #html string {
 }
 
 func s: suggestion 'showSuggestion' -> #html string => suggestionLine fillHtml {.
-  code = s.food.code, name = s.food.name, grams = s.food.kind.portion exact
+  code = s.food.code, name = s.food.name, grams = s.food.portion exact
   score = s.score round
   filled = s.filled percentage, climate = s.climate percentage
   social = s.food.social | #ok @word -> " · origine à vérifier ({word})" | #none -> ""
@@ -190,14 +193,16 @@ func p: profile 'showPage' (@foods: [food], @search: string) -> #html string {
     }
   }
 
-  let words = search trim \ simplified
-  let found: [food] = words isEmpty ? [] else { foods where (@f => f isAllowed diet & (f.name simplified \ has words)) \ take 15 }
+  // At the beginning of a word, so "oeuf" does not find "boeuf"
+  let words = search words \ trim
+  let found: [food] = words isEmpty ? [] else { foods where (@f => f isAllowed diet & (f.name words \ has " {words}")) \ take 15 }
 
   let lowIron = nutrients where (@n => n.id = "fer" & (intake coverage (n, vegan)) < 1.0) \ !isEmpty
   let otherIron = day where (@f => f.usable has "fer") \ !isEmpty
-  let suggestions = foods suggest (diet, p.weights, intake, families) \ map showSuggestion
+  let suggestions = foods where (@f => !f.isPart & (p.rare or !f.rare)) \ suggest (diet, p.weights, intake, families) \ map showSuggestion
   page fillHtml {.
     diets = diets map @d => d.name showDiet p.diet
+    rare = p.rare ? checked else nothing
     nutrition = p.weights.nutrition, climate = p.weights.climate, social = p.weights.social
     search, found = found map showFound
     chosen = lines

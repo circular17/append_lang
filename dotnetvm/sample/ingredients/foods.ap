@@ -1,5 +1,5 @@
 // The foods of the table Ciqual that can be ingredients
-export diet, diets, kind, kinds, food, readFoods, isAllowed, family, simplified
+export diet, diets, kind, kinds, food, readFoods, isAllowed, family, words
 
 // What is eaten, from the most restrictive diet to the least one
 type diet = {. name: string, level: int }
@@ -46,11 +46,48 @@ let kinds: [kind] = [
   {. group = "viandes cuites", details = ["poulet", "dinde"], level = 3, portion = 100, carbon = 10 }
 ]
 
+// Portions in grams for the foods that are eaten in smaller amounts than the others of their kind. This is for the names
+// beginning with one of these expressions, and the first line that applies is taken.
+type serving = {. grams: float, names: [string] }
+let servings: [serving] = [
+  {. grams = 3, names = ["laitue de mer"] }
+  {. grams = 5, names = ["citron zeste", "champignon truffe"] }
+  {. grams = 10, names = ["noix du bresil", "piment"] }
+  {. grams = 15, names = ["lin", "chia", "sesame", "tahin", "luzerne graine"] }
+  {. grams = 20, names = ["chanvre", "beurre de cacahuete", "cresson alenois", "oseille", "tamarin", "tomate concentre",
+     "tomate double concentre"] }
+  {. grams = 30, names = ["moringa", "graine germee", "citron", "sureau", "cerise acerola", "canneberge ou cranberry crue"] }
+  {. grams = 35, names = ["oeuf jaune"] }
+  {. grams = 50, names = ["epinard cru", "epinard jeunes pousses", "chou frise cru", "chou kale cru", "salade ou chicoree",
+     "salade sucrine", "salade feuille", "salade verte", "mesclun", "laitue", "batavia", "scarole crue", "mache", "roquette", "chicoree",
+     "pissenlit", "cresson", "pourpier", "oignon cru", "oignon rouge cru", "oignon jaune cru", "oignon surgele"] }
+  {. grams = 100, names = ["chataigne", "endive crue", "champignon"] }
+]
+
+// Foods that are not in usual shops, in metropolitan France. It is a rough list, for the names beginning like this.
+let rare = [
+  "moringa", "crosne", "tetragone", "salicorne", "chayote", "gombo", "cresson alenois", "pourpier", "oseille", "cardon"
+  "pissenlit", "bambou pousse crue", "champignon chanterelle", "champignon morille", "champignon truffe", "champignon oronge"
+  "champignon cepe", "champignon rose", "graine germee de radis", "graine germee de lentille", "graine germee de luzerne"
+  "taro", "igname", "manioc", "cerise acerola", "anone", "feijoa", "tamarin", "sureau", "mure noire", "fruit du jacquier"
+  "datte du desert", "dourian", "kaki de brousse", "longan", "pamplemousse chinois", "carambole", "ramboutan", "goyave"
+  "canneberge ou cranberry crue", "figue de barbarie", "nefle", "luzerne", "noix de coco amande immature", "frik", "mil"
+  "mahi mahi", "vivaneau", "carpe", "brochet", "perche", "anguille", "clam", "grenouille", "lait de jument", "lait de bufflesse"
+  "huile d avocat", "huile de noyaux", "huile de coton", "huile ou beurre de karite", "huile ou beurre de cacao"
+  "huile de pavot", "huile de cameline", "huile de son de riz", "huile ou graisse de palmiste", "agar algue frais"
+  "spiruline algue fraiche", "criste marine", "maerl", "haricot de mer", "gracilaire", "fucus", "ao nori", "lichen de mer"
+  "ascophylle", "kombu royal"
+]
+
+// Parts of a food that is bought whole: they can be chosen, but they are not suggested
+let parts = ["oeuf jaune", "oeuf blanc"]
+
 // "amounts" gives what is in 100 g, with the names of the columns. What is unknown is not in it.
+// "portion" is in grams. "rare" tells that it is hard to find, and "isPart" that it is not bought alone.
 // "usable" gives the part that the body can use, when it is clearly less than for usual foods.
 // "social" tells why the origin of the food deserves attention.
 type food = {.
-  code: string, name: string, kind: kind, level: int, social: string?
+  code: string, name: string, kind: kind, portion: float, rare: bool, isPart: bool, level: int, social: string?
   amounts: [string -> float], usable: [string -> float]
 }
 
@@ -96,6 +133,7 @@ func s: string 'words' -> string {
 }
 
 func words: string 'hasOneOf' parts: [string] -> bool => parts where @p => words has " {p} " \ !isEmpty
+func words: string 'beginsWith' names: [string] -> bool => names where (@n => words startsWith " {n} ") \ !isEmpty
 func words: string 'realLevel' level: int -> int {
   words hasOneOf ["canard", "viande", "lardon", "lardons"] ? return 3
   words hasOneOf ["oeuf", "oeufs", "lait", "au beurre", "a la creme", "brioche", "gnocchi"] ? level max 1 else level
@@ -138,7 +176,9 @@ func line: string 'readFood' names: [string] -> food? {
   }
   let social: string? = watched where (@w => words hasOneOf w.words & !(words hasOneOf w.without)) \ map @.name \ first
   let level = words realLevel kind.level
-  {. code = cells[0], name, kind, level, social, amounts, usable = words usablePart level }
+  let serving = servings where (@s => words beginsWith s.names) \ map @.grams \ first
+  {. code = cells[0], name, kind, portion = serving default kind.portion, rare = words beginsWith rare
+    isPart = words beginsWith parts, level, social, amounts, usable = words usablePart level }
 }
 
 func path: string 'readFoods' -> [food] | err {
