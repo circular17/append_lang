@@ -151,41 +151,8 @@ namespace Append.Types
             if (value.TypeId != TypeId.Float ? !IsFinite(value) : !double.IsFinite(value.Data.Float))
                 return Value.FromString(value.ToString());
             var text = value.TypeId != TypeId.Float ? Get(value).ToString("F" + count, CultureInfo.InvariantCulture)
-                : FloatToText(value.Data.Float, (int)count);
+                : Rounding.ToText(value.Data.Float, (int)count);
             return Value.FromString(text.StartsWith('-') && text.All(c => c is '-' or '0' or '.') ? text[1..] : text);
-        }
-
-        /// <summary>
-        /// The format "F" of .NET rounds a half to the nearest even digit, so the exact value of the float is used here
-        /// </summary>
-        private static string FloatToText(double number, int count)
-        {
-            var bits = BitConverter.DoubleToInt64Bits(number);
-            var exponent = (int)(bits >> 52 & 0x7FF);
-            BigInteger digits = bits & 0xFFFFFFFFFFFFF | (exponent == 0 ? 0 : 1L << 52);
-            digits *= BigInteger.Pow(10, count);
-            var shift = Math.Max(exponent, 1) - 1075;
-            digits = shift >= 0 ? digits << shift : digits + (BigInteger.One << -shift - 1) >> -shift;
-            var text = digits.ToString(CultureInfo.InvariantCulture).PadLeft(count + 1, '0');
-            return (number < 0 ? "-" : "") + text[..^count] + (count > 0 ? "." + text[^count..] : "");
-        }
-
-        public static Value Round(Value value, Value decimals)
-        {
-            var count = decimals.Data.Int;
-            if (count is < 0 or > MaxDecimals)
-                throw new RunException($"The number of decimals must be between 0 and {MaxDecimals} but it is {decimals}.");
-            return IsFinite(value) ? Value.FromDecimal(decimal.Round(Get(value), (int)count, MidpointRounding.AwayFromZero)) : value;
-        }
-
-        /// <summary>
-        /// Rounds to the number that is written with these decimals, as multiplying by a power of 10 would not be exact
-        /// </summary>
-        public static Value RoundFloat(Value value, Value decimals)
-        {
-            var text = StringTypeDef.GetValue(ToText(value, decimals));
-            return double.IsFinite(value.Data.Float)
-                ? Value.FromFloat(double.Parse(text, CultureInfo.InvariantCulture)) : value;
         }
 
         public static Value? Parse(Value text)

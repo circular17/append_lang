@@ -2778,6 +2778,31 @@ namespace Append.Test
             Gives("(2.5 round 0, -2.5 round 0, 1.25 round 1, 5 round 1)", "(3.0, -3.0, 1.3, 5.0)");
             Gives("(-0.01 round 1, 1 / 3 \\ round 3, 1e300 round 2)", "(0.0, 0.333, 1E+300)");
             Gives("(inf float \\ round 1, undef float \\ round 1)", "(inf, undef)");
+            Gives("(2.1 round, 2.5 round, -2.5 round, 3.5 round)", "(2, 3, -3, 4)");
+            Gives("let modes: [roundingMode] = [#up, #down, #halfUp, #halfDown, #halfEven]\n[2.1, 2.5, -2.5, 3.5, -2.1] map @x => { modes map @m => x round m }", "[[3, 2, 2, 2, 2], [3, 2, 3, 2, 2], [-2, -3, -2, -3, -2], [4, 3, 4, 3, 4], [-2, -3, -2, -2, -2]]");
+            Gives("let modes: [roundingMode] = [#up, #down, #halfUp, #halfDown, #halfEven]\nlet l: [decimal] = [2.1, 2.5, -2.5, 3.5, -2.1]\nl map @x => { modes map @m => x round m }", "[[3, 2, 2, 2, 2], [3, 2, 3, 2, 2], [-2, -3, -2, -3, -2], [4, 3, 4, 3, 4], [-2, -3, -2, -2, -2]]");
+            Gives("(2.345 round 2; #down, 0.125 round 2; #halfEven, -1.25 round 1; #up)", "(2.34, 0.12, -1.2)");
+            Gives("(0.125 decimal \\ round 2; #halfEven, 1.005 decimal \\ round 2, 0.5 decimal \\ round 28)", "(0.12, 1.01, 0.5)");
+            Gives("(1e100 round, -1e100 round, (undef float) round, (inf decimal) round, 1e25 decimal \\ round)", "(inf, -inf, undef, inf, inf)");
+            Gives("(inf float) round #down", "inf");
+            Gives("(79228162514264337593543950335 decimal) round 3", "79228162514264337593543950335");
+            Gives("(12.5% round, 12.34% round 1; #up, 22.5° round #down)", "(13%, 12.4%, 22°)");
+            Gives("(5 round, 5 round 1)", "(5, 5.0)");
+            Gives("[10, 20, 30][1.6 round]", "30");
+            Gives("[1.5, 2.5] map round", "[2, 3]");
+            Fails("1.5 decimal \\ round 29", "line 1, column 15: The number of decimals must be between 0 and 28 but it is 29.");
+            Fails("1.5 round #foo", "line 1, column 5: There is no function 'round' for (float, #foo). "
+                + "It exists for (float) or (float, roundingMode) or (decimal) or (decimal, roundingMode) or other types.");
+            Fails("1.5 round -1", "line 1, column 11: 'round -1' is misleading. Write 'round - 1' to subtract, "
+                + "or 'round (-1)' to give a negative number to the function.");
+            Fails("let n = 2\n\"abc\" take -n", "line 2, column 12: 'take -n' is misleading. Write 'take - n' to subtract, "
+                + "or 'take (-n)' to give a negative number to the function.");
+            Fails("2 * 1.5 round -inf", "line 1, column 15: 'round -inf' is misleading. Write 'round - inf' to subtract, "
+                + "or 'round (-inf)' to give a negative number to the function.");
+            Fails("1.5 round -(1 + 1)", "line 1, column 11: 'round -...' is misleading. Write 'round - ...' to subtract, "
+                + "or 'round (-...)' to give a negative number to the function.");
+            Gives("let n = 5\n(n -1, 1.5 round - 1, 1.5 round-1, \"abc\" take (-1))", "(4, 1, 1, \"\")");
+            Gives("1.5 round -\n1", "1");
             Fails("1.5 round (-1)", "line 1, column 5: The number of decimals must be between 0 and 1000 but it is -1.");
             Fails("let d: decimal = 2.345 round 2", "line 1, column 24: The variable 'd' is of type decimal but the value is of type float. "
                 + "Write 'decimal' after the first number to calculate exactly.");

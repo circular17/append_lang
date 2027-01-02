@@ -8,3 +8,27 @@ any T like int func a: T 'max' b: T -> T => a < b or b = undef ? b else a
 
 any T like int func x: T 'clamp' low: T; high: T -> T
   => low > high ? undef else (x max low \ min high)
+
+// Up and down are towards inf and -inf, for any number, or only when it is exactly in the middle.
+// Without mode, what is in the middle is rounded away from zero.
+type roundingMode = #up | #down | #halfUp | #halfDown | #halfEven
+
+// To the nearest integer. A percentage or an angle keeps its unit.
+func x: float 'round' -> int native
+func x: float 'round' mode: roundingMode -> int native
+func x: decimal 'round' -> int native
+func x: decimal 'round' mode: roundingMode -> int native
+func x: percent 'round' -> percent native
+func x: percent 'round' mode: roundingMode -> percent native
+func x: angle 'round' -> angle native
+func x: angle 'round' mode: roundingMode -> angle native
+
+// With a number of decimals
+func x: float 'round' decimals: int -> float native
+func x: float 'round' decimals: int; mode: roundingMode -> float native
+func x: decimal 'round' decimals: int -> decimal native
+func x: decimal 'round' decimals: int; mode: roundingMode -> decimal native
+func x: percent 'round' decimals: int -> percent native
+func x: percent 'round' decimals: int; mode: roundingMode -> percent native
+func x: angle 'round' decimals: int -> angle native
+func x: angle 'round' decimals: int; mode: roundingMode -> angle native
